@@ -1,0 +1,20 @@
+--- a/media/codec2/vndk/C2Store.cpp
++++ b/media/codec2/vndk/C2Store.cpp
+@@ -1295,6 +1295,7 @@
+     emplace("libcodec2_soft_hevcdec.so");
+     emplace("libcodec2_soft_hevcenc.so");
+     emplace("libcodec2_soft_iamfdec.so");
++    emplace("libcodec2_soft_ddpdec.so");
+     emplace("libcodec2_soft_mp3dec.so");
+     emplace("libcodec2_soft_mpeg2dec.so");
+     emplace("libcodec2_soft_mpeg4dec.so");
+--- a/media/module/codecserviceregistrant/Android.bp
++++ b/media/module/codecserviceregistrant/Android.bp
+@@ -35,6 +35,7 @@
+         "libcodec2_soft_hevcdec",
+         "libcodec2_soft_hevcenc",
+         "libcodec2_soft_iamfdec",
++        "libcodec2_soft_ddpdec",
+         "libcodec2_soft_mp3dec",
+         "libcodec2_soft_mpeg2dec",
+         "libcodec2_soft_mpeg4dec",
