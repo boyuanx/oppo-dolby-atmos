@@ -1,0 +1,47 @@
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/media_codecs.xml
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/seccomp_policy
+ab1814d697f5c18ef54c9b046498992d1b5c77eb08e6bb2d8fc85a942d364c59  -
+496
+Enforcing
+{"moduledir":"/data/adb/modules","mountsource":"KSU","partitions":["apex"],"extra_mount":[],"umount":false,"disable_umount":true}
+Error: AnyHow(No such file or directory (os error 2))
+mount rc=1
+/apex/com.android.media.swcodec/etc/atmos_mmrs_lab.txt
+/apex/com.android.media.swcodec/etc
+init-view
+text-only
+codec-view
+text-only
+text-only
+7207 57 0:189 /apex/com.android.media.swcodec/etc /apex/com.android.media.swcodec/etc ro,relatime - tmpfs KSU rw,seclabel
+7208 7207 7:56 /etc/media_codecs.xml /apex/com.android.media.swcodec/etc/media_codecs.xml ro,nodev,noatime - ext4 /dev/block/
+7209 7207 7:56 /etc/mediaswcodec.32rc /apex/com.android.media.swcodec/etc/mediaswcodec.32rc ro,nodev,noatime - ext4 /dev/bloc
+7210 7207 7:56 /etc/flag.val /apex/com.android.media.swcodec/etc/flag.val ro,nodev,noatime - ext4 /dev/block/loop7 ro,dirsync
+7211 7207 7:56 /etc/aconfig_flags.pb /apex/com.android.media.swcodec/etc/aconfig_flags.pb ro,nodev,noatime - ext4 /dev/block/
+7212 7207 7:56 /etc/seccomp_policy/crash_dump.no_mmap_mprotect_prctl.arm64.policy /apex/com.android.media.swcodec/etc/seccomp
+7213 7207 7:56 /etc/seccomp_policy/crash_dump.arm64.policy /apex/com.android.media.swcodec/etc/seccomp_policy/crash_dump.arm6
+7214 7207 7:56 /etc/seccomp_policy/code_coverage.arm64.policy /apex/com.android.media.swcodec/etc/seccomp_policy/code_coverag
+7215 7207 7:56 /etc/seccomp_policy/mediaswcodec.policy /apex/com.android.media.swcodec/etc/seccomp_policy/mediaswcodec.policy
+7216 7207 7:56 /etc/flag.map /apex/com.android.media.swcodec/etc/flag.map ro,nodev,noatime - ext4 /dev/block/loop7 ro,dirsync
+7217 7207 7:56 /etc/flag.info /apex/com.android.media.swcodec/etc/flag.info ro,nodev,noatime - ext4 /dev/block/loop7 ro,dirsy
+7218 7207 7:56 /etc/package.map /apex/com.android.media.swcodec/etc/package.map ro,nodev,noatime - ext4 /dev/block/loop7 ro,d
+7219 7207 7:56 /etc/ld.config.txt /apex/com.android.media.swcodec/etc/ld.config.txt ro,nodev,noatime - ext4 /dev/block/loop7
+7220 7207 7:56 /etc/mediaswcodec.rc /apex/com.android.media.swcodec/etc/mediaswcodec.rc ro,nodev,noatime - ext4 /dev/block/lo
+0ff0204c07a6ea1039cd947bec4329e2231db3d0f3130a9b11958d2bb64aac2b  -
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/media_codecs.xml
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/seccomp_policy
+ab1814d697f5c18ef54c9b046498992d1b5c77eb08e6bb2d8fc85a942d364c59  -
+496
+Enforcing
+cleanup-ok
+absent
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/media_codecs.xml
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/seccomp_policy
+ab1814d697f5c18ef54c9b046498992d1b5c77eb08e6bb2d8fc85a942d364c59  -
+496
+Enforcing

@@ -1,0 +1,15 @@
+{
+  "changes": {},
+  "processes": {
+    "audioserver": "restarted",
+    "media.extractor": "continuous",
+    "media.hwcodec": "continuous",
+    "media.swcodec": "continuous",
+    "mediaserver": "continuous",
+    "servicemanager": "continuous",
+    "system_server": "restarted",
+    "vndservicemanager": "continuous",
+    "zygote64": "restarted"
+  },
+  "same_kernel_boot": true
+}

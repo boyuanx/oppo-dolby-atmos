@@ -1,0 +1,8 @@
+Stopping: local.audio.atmosprobe
+Starting: Intent { cmp=local.audio.atmosprobe/.Probe (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: local.audio.atmosprobe/.Probe
+TotalTime: 143
+WaitTime: 146
+Complete

@@ -1,0 +1,26 @@
+336701fff85bc98518590e60c260d25ec8aa85e90a96f6a49e29d569b89ce7e8  /sdcard/Download/atmos_vintf9_trial.zip
+  _  __                    _ ____  _   _
+ | |/ /___ _ __ _ __   ___| / ___|| | | |
+ | ' // _ \ '__| '_ \ / _ \ \___ \| | | |
+ | . \  __/ |  | | | |  __/ |___) | |_| |
+ |_|\_\___|_|  |_| |_|\___|_|____/ \___/
+
+- Module size: 467 B
+- Installing to /data/adb/modules_update/atmos_vintf9_trial
+- Extracting module files
+- Running module installer
+- Using mmrs metainstall
+- Current boot slot: _a
+- Device is system-as-root
+**********************************
+ Temporary default9 manifest test
+ by Local audio lab
+**********************************
+*********************
+ Powered by KernelSU
+*********************
+- Extracting module files
+- Done
+- Handle partition /vendor
+- Installation complete
+- Module installed successfully!

@@ -1,0 +1,5 @@
+Android/sdk_phone64_arm64/emu64a:16/BE2A.250530.026.D1/13818094:userdebug/test-keys
+Enforcing
+474e73e3ccb4f2161a680104de274ed4a452cd596446ef942c477c1610ab7d81  adapter
+b18ccede821426ddddb4605656d84e023414da10c45e469a4bb6f2983ab57560  aidl_service
+exit=1

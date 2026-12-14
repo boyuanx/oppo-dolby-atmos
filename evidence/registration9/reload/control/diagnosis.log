@@ -1,0 +1,5 @@
+W/libbinder.ServiceManagerCppClient( 2715): Service vold didn't start. Returning NULL
+E/StorageManagerService( 2715): Attempt to invoke interface method 'void android.os.IVold.onSecureKeyguardStateChanged(boolean)' on a null object reference
+E/StorageManagerService( 2715): java.lang.NullPointerException: Attempt to invoke interface method 'void android.os.IVold.onSecureKeyguardStateChanged(boolean)' on a null object reference
+I/ActivityManager( 2715): About to commit checkpoint
+I/ShutdownThread( 2715): Rebooting, reason: Checkpoint commit failed

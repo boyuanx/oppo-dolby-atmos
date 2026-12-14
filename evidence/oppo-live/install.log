@@ -1,0 +1,56 @@
+  _  __                    _ ____  _   _
+ | |/ /___ _ __ _ __   ___| / ___|| | | |
+ | ' // _ \ '__| '_ \ / _ \ \___ \| | | |
+ | . \  __/ |  | | | |  __/ |___) | |_| |
+ |_|\_\___|_|  |_| |_|\___|_|____/ \___/
+
+- Module size: 3.42 MB
+- Installing to /data/adb/modules_update/atmos_swcodec_trial
+- Extracting module files
+- Running module installer
+- Using mmrs metainstall
+cp: '/system/vendor/.' and '/vendor/.' are the same file
+cp: '/system/product/.' and '/product/.' are the same file
+cp: '/system/system_ext/.' and '/system_ext/.' are the same file
+- Current boot slot: _a
+- Device is system-as-root
+Archive:  /data/local/tmp/atmos_trial_ad00e6.zip
+  inflating: module.prop
+***********************************
+ Oppo software audio decoder trial
+ by Local audio lab
+***********************************
+*********************
+ Powered by KernelSU
+*********************
+Archive:  /data/local/tmp/atmos_trial_ad00e6.zip
+  inflating: customize.sh
+- Extracting module files
+Archive:  /data/local/tmp/atmos_trial_ad00e6.zip
+  inflating: module.prop
+  inflating: skip_mount
+  inflating: system/apex/com.android.media.swcodec/bin/mediaswcodec
+  inflating: system/apex/com.android.media.swcodec/etc/media_codecs.xml
+  inflating: system/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+  inflating: system/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+  inflating: system/apex/com.android.media.swcodec/lib64/libdapparamstorage.so
+  inflating: system/apex/com.android.media.swcodec/lib64/libdeccfg.so
+  inflating: system/apex/com.android.media.swcodec/lib64/libdmshal.so
+  inflating: customize.sh
+- Done
+- Installation complete
+- Module installed successfully!
+bin/mediaswcodec 0 2000 755 u:object_r:mediaswcodec_exec:s0
+84a87dc1be56fb10815cb6e4d35e672a21a00a4c71e69fd82195f855291fad5d  bin/mediaswcodec
+etc/media_codecs.xml 1000 1000 644 u:object_r:system_file:s0
+f4f87159bec4b10a623c7eee98dbd2b5f02fe4c085a4ae11428bb4f387164af8  etc/media_codecs.xml
+lib64/libcodec2_soft_ddpdec.so 1000 1000 644 u:object_r:system_lib_file:s0
+a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0  lib64/libcodec2_soft_ddpdec.so
+lib64/libcodec2_store_dolby.so 1000 1000 644 u:object_r:system_lib_file:s0
+6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300  lib64/libcodec2_store_dolby.so
+lib64/libdapparamstorage.so 1000 1000 644 u:object_r:system_lib_file:s0
+72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f  lib64/libdapparamstorage.so
+lib64/libdeccfg.so 1000 1000 644 u:object_r:system_lib_file:s0
+c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7  lib64/libdeccfg.so
+lib64/libdmshal.so 1000 1000 644 u:object_r:system_lib_file:s0
+b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7  lib64/libdmshal.so

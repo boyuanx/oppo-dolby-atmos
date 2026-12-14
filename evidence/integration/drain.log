@@ -1,0 +1,30 @@
+3 drain
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+drain=0
+output_eos=0 separate=0
+stop=0 frames=32 bytes=182780
+decode=21
+afd5279b590f2ddb2c96a64b660ce6c90ba8611a5359d4c2b34641726be25345  3-drain.pcm
+3 short
+output_eos=1 separate=0
+stop=0 frames=100 bytes=600572
+decode=0
+f21ea12631252735125d207010e796d2fd1e5d5e9d3d6619c2b94506b2f11b0c  3-short.pcm
+4 drain
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+drain=0
+output_eos=0 separate=0
+stop=0 frames=32 bytes=182780
+decode=21
+afd5279b590f2ddb2c96a64b660ce6c90ba8611a5359d4c2b34641726be25345  4-drain.pcm
+4 short
+output_eos=1 separate=0
+stop=0 frames=100 bytes=600572
+decode=0
+f21ea12631252735125d207010e796d2fd1e5d5e9d3d6619c2b94506b2f11b0c  4-short.pcm

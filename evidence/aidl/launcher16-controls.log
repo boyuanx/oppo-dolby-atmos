@@ -1,0 +1,6 @@
+Android/sdk_phone64_arm64/emu64a:16/BE2A.250530.026.D1/13818094:userdebug/test-keys
+Enforcing
+8f9ae3b4b4fbf4d28fcd807da24b92568392fb952ac7cf16de130cf6af8e9f66  adapter
+23c6a9e994c80c85af1d6322b52535d575dfbcd7f711ee9acd2f505ae6c3057a  aidl_service
+exit=1
+33	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]

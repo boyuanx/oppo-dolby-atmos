@@ -1,0 +1,7 @@
+I/Codec2Client( 2566): Available Codec2 services: "default" "software" "__ApexCodecs__"
+I/CCodec  ( 2566): Created component [c2.android.aac.decoder] for [c2.android.aac.decoder]
+I/CCodecConfig( 2566): query failed after returning 3 values (BAD_INDEX)
+I/CCodecConfig( 2566): query failed after returning 3 values (BAD_INDEX)
+I/CCodec  ( 2566): Created component [c2.dolby.eac3.decoder] for [c2.dolby.eac3.decoder.eac3-joc]
+I/CCodecConfig( 2566): query failed after returning 3 values (BAD_INDEX)
+I/CCodecConfig( 2566): query failed after returning 3 values (BAD_INDEX)

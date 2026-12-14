@@ -1,0 +1,9 @@
+{
+  "remote_aac": true,
+  "public_aac": true,
+  "remote_dolby": true,
+  "public_discovery": true,
+  "public_reference": true,
+  "software_ownership": true,
+  "software_public": true
+}

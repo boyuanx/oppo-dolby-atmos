@@ -1,0 +1,21 @@
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/data/local/tmp/swlab/extra4/libcodec2_soft_ddpdec.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2361 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=2361 bytes=14492156

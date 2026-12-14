@@ -1,0 +1,14 @@
+aidl_cross isolated vendor file layout only
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy
+PASS expected gaps: etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy
+PASS expected gaps: none
+PASS expected gaps: etc/media_codecs_canoe_v2.xml
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml, executable service
+aidl_cross_audio_v1 isolated vendor file layout only
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy
+PASS expected gaps: etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy
+PASS expected gaps: none
+PASS expected gaps: etc/media_codecs_canoe_v2.xml
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+PASS expected gaps: etc/media_codecs_canoe_v2.xml, etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml, executable service

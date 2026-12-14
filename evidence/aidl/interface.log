@@ -1,0 +1,10 @@
+client_pid=2445
+server_pid=2446
+store=vendor.componentStore.dolby
+adapter_status=0
+binder_remote=1 version=1 hash=d4c3897135ef9475dee2021ac39a41ae79c7690e
+component=c2.dolby.ac4.decoder media=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder media=audio/eac3-joc rank=8
+configurable=c2.dolby.eac3.decoder
+negative_status=2 empty=1
+exit=0

@@ -1,0 +1,13 @@
+7252 7116 254:5 / /data rw,nosuid,nodev,noatime master:29 - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=panic
+7253 7252 254:5 /data /data/user/0 rw,nosuid,nodev,noatime master:29 - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=panic
+7256 7255 254:5 /data /data_mirror/data_ce/null/0 rw,nosuid,nodev,noatime master:29 - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=pa
+Error: AnyHow(No such file or directory (os error 2))
+status=1
+7265 7170 254:5 /adb/modules/text_check/system/apex/com.android.media.swcodec/bin/mediaswcodec /apex/com.android.media.swcodec/bin/mediaswcodec ro,noatime master:29 - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=panic
+7266 7170 0:189 /apex/com.android.media.swcodec/lib64 /apex/com.android.media.swcodec/lib64 ro,relatime - tmpfs KSU rw,seclabel
+7365 7266 254:5 /adb/modules/text_check/system/apex/com.android.media.swcodec/lib64/libdmshal.so /apex/com.android.media.swcodec/lib64/libdmshal.so ro,noatime - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=panic
+7369 7170 254:5 /adb/modules/text_check/system/apex/com.android.media.swcodec/etc/media_codecs.xml /apex/com.android.media.swcodec/etc/media_codecs.xml ro,noatime master:29 - ext4 /dev/block/dm-5 rw,seclabel,resgid=1065,errors=panic
+0
+0
+Enforcing
+493

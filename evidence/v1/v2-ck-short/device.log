@@ -1,0 +1,11 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+450709819556a6c91ffc1220503716729cf1f8884e89d0b1fb28f7c671dfae91
+Enforcing
+aidl
+running
+36	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+37	android.hardware.media.c2.IComponentStore/default1: [android.hardware.media.c2.IComponentStore]
+38	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+u:r:mediacodec:s0              media          464     1   11457988  38092 0                   0 S android.hardware.media.c2-default-service
+u:r:mediacodec:s0              media          465     1   11701544  33780 0                   0 S android.hardware.media.c2-service-goldfish
+34b82fd4bb612604bbbce7e607086e756ba8532e457fe43aaf3fdb3837f47c38  /vendor/etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy

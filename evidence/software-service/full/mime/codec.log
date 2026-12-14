@@ -1,0 +1,14 @@
+I/Codec2Client( 3239): Available Codec2 services: "default" "software" "__ApexCodecs__"
+I/CCodec  ( 3239): Created component [c2.android.aac.decoder] for [c2.android.aac.decoder]
+I/CCodecConfig( 3239): query failed after returning 21 values (BAD_INDEX)
+D/CCodec  ( 3239):   string mime = "audio/mp4a-latm"
+D/CCodec  ( 3239):   string mime = "audio/raw"
+I/CCodecConfig( 3239): query failed after returning 21 values (BAD_INDEX)
+D/CCodecBuffers( 3239):   string mime = "audio/raw"
+I/CCodec  ( 3239): Created component [c2.dolby.eac3.decoder] for [c2.dolby.eac3.decoder.eac3-joc]
+I/CCodecConfig( 3239): query failed after returning 11 values (BAD_INDEX)
+D/CCodecConfig( 3239): config failed => CORRUPTED
+D/CCodec  ( 3239):   string mime = "audio/eac3-joc"
+D/CCodec  ( 3239):   string mime = "audio/raw"
+I/CCodecConfig( 3239): query failed after returning 11 values (BAD_INDEX)
+D/CCodecBuffers( 3239):   string mime = "audio/raw"

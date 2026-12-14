@@ -1,0 +1,6 @@
+I/Codec2Client(31614): Available Codec2 services: "default" "software" "__ApexCodecs__"
+I/CCodec  (31614): Created component [c2.android.aac.decoder] for [c2.android.aac.decoder]
+I/CCodecConfig(31614): query failed after returning 21 values (BAD_INDEX)
+D/CCodec  (31614):   string mime = "audio/mp4a-latm"
+D/CCodec  (31614):   string mime = "audio/raw"
+I/CCodecConfig(31614): query failed after returning 21 values (BAD_INDEX)

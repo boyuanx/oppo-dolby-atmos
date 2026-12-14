@@ -1,0 +1,22 @@
+{
+  "default9_live_in_shell": [
+    false,
+    false
+  ],
+  "marker_in_shell": [
+    "unknown",
+    "absent"
+  ],
+  "observation": "no observed service restart",
+  "processes": {
+    "audioserver": "continuous",
+    "media.extractor": "continuous",
+    "media.hwcodec": "continuous",
+    "media.swcodec": "continuous",
+    "mediaserver": "continuous",
+    "servicemanager": "continuous",
+    "system_server": "continuous",
+    "vndservicemanager": "continuous",
+    "zygote64": "continuous"
+  }
+}

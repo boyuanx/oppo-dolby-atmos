@@ -1,0 +1,2 @@
+end 45695 frames, peak 0 first/last above 500 [] []
+extended 51839 frames, peak 32764 first/last above 500 [46969] [48555]

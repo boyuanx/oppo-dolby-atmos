@@ -1,0 +1,18 @@
+os3
+CANNOT LINK EXECUTABLE "/data/local/tmp/hal3/vendor.dolby.media.c2-default-service-dax": cannot locate symbol "_ZNK7android19GraphicBufferSource25getHGraphicBufferProducerEv" referenced by "/data/local/tmp/mix/libcodec2_hidl@1.0.so"...
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+service_exit=1
+os4
+CANNOT LINK EXECUTABLE "/data/local/tmp/hal4/vendor.hardware.media.c2.custom": cannot locate symbol "_ZN7android27SetMetadataToGralloc4HandleE19android_dataspace_tRKNSt3__110shared_ptrIKN13C2StreamParamI6C2Info25C2HdrStaticMetadataStructLi6154EvE6outputEEERKNS2_IKNS3_IS4_26C2HdrDynamicMetadataStructLi6163EvE6outputEEERK19C2ConstGraphicBlock" referenced by "/system/lib64/libsfplugin_ccodec.so"...
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+service_exit=1

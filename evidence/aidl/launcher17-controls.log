@@ -1,0 +1,5 @@
+8693bdfaaf3aa320872ce9d28febb0e6f4c088f0ad6f35416c4f7f3033759f01  aidl_service_audio
+19c6b1df1c5cfb54f1c545c23492c15181ea54a5151bd1904e7624cbf583487f  adapter_audio
+exit=2
+35	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+36	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]

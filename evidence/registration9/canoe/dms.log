@@ -1,0 +1,1 @@
+[   20.969636][  T254] SELinux: avc:  denied  { find } for pid=952 uid=1046 name=vendor.dolby.dms.IDms/default scontext=u:r:mediacodec:s0 tcontext=u:object_r:default_android_service:s0 tclass=service_manager permissive=0

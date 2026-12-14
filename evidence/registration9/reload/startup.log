@@ -1,0 +1,27 @@
+[    1.913488][    T1] init: ... started service 'servicemanager' has pid 257
+[    2.164020][  T257] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[    4.105658][    T1] init: ... started service 'zygote' has pid 419
+[    4.531825][    T1] init: ... started service 'audioserver' has pid 476
+[   33.057666][  T257] servicemanager: Caller(pid=2502,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   41.445815][  T257] servicemanager: Caller(pid=2560,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   52.423281][    T1] init: Service 'servicemanager' (pid 257) received SIGKILL
+[   53.559110][    T1] init: ... started service 'zygote' has pid 2611
+[   53.577011][    T1] init: ... started service 'audioserver' has pid 2615
+[   53.729098][    T1] init: ... started service 'servicemanager' has pid 2642
+[   53.783937][ T2642] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[   62.364037][ T2642] servicemanager: Caller(pid=2952,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   65.853550][ T2642] servicemanager: Caller(pid=3145,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   65.858116][ T2642] servicemanager: Caller(pid=3145,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[   65.881095][    T1] init: starting service 'vendor-dolby-media-c2-hal'...
+[   65.888657][    T1] init: ... started service 'vendor-dolby-media-c2-hal' has pid 3164
+[   65.893770][    T1] init: Control message: Processed ctl.interface_start for 'aidl/android.hardware.media.c2.IComponentStore/default9' from pid: 2642 (/system/bin/servicemanager)
+[   65.938351][ T2642] servicemanager: Caller(pid=3164,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   65.963278][ T2642] servicemanager: Caller(pid=3164,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   66.329131][ T2642] servicemanager: Caller(pid=2740,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   67.154035][ T2642] servicemanager: Caller(pid=3153,uid=10121,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   68.269664][   T78] init: Received sys.powerctl='reboot,Checkpoint commit failed' from pid: 2740 (system_server)
+[   68.277102][    T1] init: Entering shutdown mode
+[   68.323504][    T1] init: Sending SIGTERM to service 'vendor-dolby-media-c2-hal' (pid 3164) process group...
+[   69.325200][    T1] init: Service 'vendor-dolby-media-c2-hal' (pid 3164) received SIGTERM
+[   69.326478][    T1] init: Sending SIGKILL to service 'vendor-dolby-media-c2-hal' (pid 3164) process group...
+[   97.325655][ T3588] init: Reboot monitor still running, forced reboot in 270000 ms

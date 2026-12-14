@@ -1,0 +1,10 @@
+AppleMusicPID=27630
+CodecPID=31673
+    Pid: 27630
+        Name: c2.dolby.eac3.decoder.eac3-joc
+Output thread name AudioOut_5D, tid 18932, type 7 (SPATIALIZER):
+  Sample rate: 48000 Hz
+  HAL format: 0x6 (AUDIO_FORMAT_PCM_24_BIT_PACKED)
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+             61    yes   27630/  10061  645081      45 A  0x000 00000001 0002D63F  48000  3   1  0   -30     0     0     0          -30      false 002BDF40  23064   22104 A         0        0      false        false  532.28 t    1    0   0      0    1

@@ -1,0 +1,4 @@
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+dlopen failed: library "libbinder.so" not found: needed by /apex/com.android.media.swcodec/lib64/libdmshal.so in namespace (default)

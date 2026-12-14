@@ -1,0 +1,9 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+2000
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+status=0

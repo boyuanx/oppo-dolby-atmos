@@ -1,0 +1,13 @@
+12-14 11:05:30.930   257   257 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:05:30.936   257   257 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:05:30.939   257   257 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:05:30.943   257   257 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:05:43.323   257   257 I servicemanager: Caller(pid=1917,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:05:44.197   257   257 I servicemanager: getDeviceHalManifest: Reloading VINTF information.
+12-14 11:05:44.198   257   257 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:05:44.205   257   257 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:05:44.207   257   257 I servicemanager: getFrameworkHalManifest: Reloading VINTF information.
+12-14 11:05:44.210   257   257 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:05:44.214   257   257 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:05:44.573   257   257 I servicemanager: Caller(pid=2229,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:05:45.032   257   257 I servicemanager: Caller(pid=2398,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.

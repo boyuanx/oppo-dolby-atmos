@@ -1,0 +1,18 @@
+1
+Enforcing
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+running
+u:r:mediaswcodec:s0            mediacodec     505     1   12148800  46744 binder_thread_read  0 S media.swcodec
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/bin
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/lib64
+total 20
+-rwxr-xr-x 1 root shell u:object_r:mediaswcodec_exec:s0  51496 1969-12-31 16:00 mediaswcodec
+      1
+     97 system
+-rw-r--r-- 1 system system u:object_r:system_file:s0  25982 1969-12-31 16:00 /apex/com.android.media.swcodec/etc/media_codecs.xml
+10.0.2.0/24 dev eth0 proto kernel scope link src 10.0.2.15
+10.0.2.0/24 dev wlan0 proto kernel scope link src 10.0.2.16
+AtmosSwTest
+arm64-v8a
+Service android.hardware.media.c2.IComponentStore/software: found

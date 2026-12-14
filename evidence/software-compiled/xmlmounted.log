@@ -1,0 +1,18 @@
+d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259  /apex/com.android.media.swcodec/etc/media_codecs.xml
+d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259  /proc/1/root/apex/com.android.media.swcodec/etc/media_codecs.xml
+d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259  /proc/2176/root/apex/com.android.media.swcodec/etc/media_codecs.xml
+running
+Enforcing
+  259 servicemanager
+  270 vold
+  452 audioserver
+  503 mediaserver
+  587 system_server
+ 2176 media.swcodec
+2176
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no

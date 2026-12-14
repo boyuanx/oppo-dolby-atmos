@@ -1,0 +1,9 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+aidl
+202604
+Enforcing
+b18ccede821426ddddb4605656d84e023414da10c45e469a4bb6f2983ab57560  aidl_service
+CANNOT LINK EXECUTABLE "./aidl_service": cannot locate symbol "_ZN7android27SetMetadataToGralloc4HandleE19android_dataspace_tRKNSt3__110shared_ptrIKN13C2StreamParamI6C2Info25C2HdrStaticMetadataStructLi6154EvE6outputEEERKNS2_IKNS3_IS4_26C2HdrDynamicMetadataStructLi6163EvE6outputEEERK19C2ConstGraphicBlock" referenced by "/system/lib64/libsfplugin_ccodec.so"...
+exit=1
+35	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+36	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]

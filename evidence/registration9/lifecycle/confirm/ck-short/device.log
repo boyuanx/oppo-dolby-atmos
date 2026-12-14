@@ -1,0 +1,11 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+efb15d87779a2a66004b02eaa661e994cada1e0a0bf3ad46689452380b65e74c
+Enforcing
+aidl
+running
+36	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+37	android.hardware.media.c2.IComponentStore/default9: [android.hardware.media.c2.IComponentStore]
+38	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+u:r:mediacodec:s0              media          441     1   11655400  34060 binder_thread_read  0 S android.hardware.media.c2-service-goldfish
+u:r:mediacodec:s0              mediacodec    2729     1   11497000  38764 binder_thread_read  0 S vendor.dolby.media.c2-default-service-dax
+34b82fd4bb612604bbbce7e607086e756ba8532e457fe43aaf3fdb3837f47c38  /vendor/etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy

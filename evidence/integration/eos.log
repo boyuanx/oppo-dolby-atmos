@@ -1,0 +1,80 @@
+3 last tone
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=32 bytes=6144 eos=1
+output_eos=1 separate=0
+stop=0 frames=32 bytes=182780
+decode=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  3-last-tone.pcm
+3 last joc
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2361 bytes=6144 eos=1
+output_eos=1 separate=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  3-last-joc.pcm
+3 empty tone
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=33 bytes=0 eos=1
+output_eos=1 separate=1
+stop=0 frames=33 bytes=182780
+decode=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  3-empty-tone.pcm
+3 empty joc
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2362 bytes=0 eos=1
+output_eos=1 separate=1
+stop=0 frames=2362 bytes=14492156
+decode=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  3-empty-joc.pcm
+4 last tone
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=32 bytes=6144 eos=1
+output_eos=1 separate=0
+stop=0 frames=32 bytes=182780
+decode=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  4-last-tone.pcm
+4 last joc
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2361 bytes=6144 eos=1
+output_eos=1 separate=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  4-last-joc.pcm
+4 empty tone
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=33 bytes=0 eos=1
+output_eos=1 separate=1
+stop=0 frames=33 bytes=182780
+decode=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  4-empty-tone.pcm
+4 empty joc
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2362 bytes=0 eos=1
+output_eos=1 separate=1
+stop=0 frames=2362 bytes=14492156
+decode=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  4-empty-joc.pcm

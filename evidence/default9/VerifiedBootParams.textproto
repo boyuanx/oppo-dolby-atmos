@@ -1,0 +1,5 @@
+# androidboot.vbmeta.size=6784 androidboot.vbmeta.hash_alg=sha256 androidboot.vbmeta.digest=c64331612eb22dc3ef1b749fba808d30f3748165c8f6b5cf2cddb63594705f6b
+major_version: 2
+param: "androidboot.vbmeta.size=6784"
+param: "androidboot.vbmeta.hash_alg=sha256"
+param: "androidboot.vbmeta.digest=c64331612eb22dc3ef1b749fba808d30f3748165c8f6b5cf2cddb63594705f6b"

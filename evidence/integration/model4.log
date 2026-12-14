@@ -1,0 +1,17 @@
+PASS vendor.hardware.media.c2.custom
+PASS libcodec2_soft_ac4dec.so
+PASS libcodec2_soft_aihc_dec.so
+PASS libcodec2_soft_aihc_enc.so
+PASS libcodec2_soft_aivc_dec.so
+PASS libcodec2_soft_aivc_enc.so
+PASS libcodec2_soft_common.so
+PASS libcodec2_soft_ddpdec.so
+PASS libcodec2_soft_mihc_dec.so
+PASS libcodec2_soft_mihc_enc.so
+PASS libcodec2_store_mi.so
+PASS libdapparamstorage.so
+PASS libdeccfg.so
+PASS libdmshal.so
+PASS libmisight.so
+PASS vendor.dolby.dms-V1-ndk.so
+OS 4 passed 16 of 16

@@ -1,0 +1,9 @@
+CPH2841_17.0.1.200(EX01)
+arm64-v8a
+Enforcing
+running
+31356
+u:r:mediaswcodec:s0            mediacodec   31356     1    3408384  37592 0                   0 S media.swcodec
+ef788ca91abb0c782f5e53848376ab3ebe89323d7a00e1ff5a616246fc6fd89e  etc/media_codecs.xml
+225ba0ffd80d701ae61447f51a54367ee4a2a5108348bd659dc327491d204633  etc/seccomp_policy/mediaswcodec.policy
+/dev/block/dm-69 /apex/com.android.media.swcodec ext4 ro,dirsync,seclabel,nodev,noatime 0 0

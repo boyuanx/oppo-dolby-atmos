@@ -1,0 +1,9 @@
+audio/mp4a-latm decoder=c2.android.aac.decoder
+audio/ac3 decoder=c2.dolby.eac3.decoder.ac3
+audio/eac3 decoder=c2.dolby.eac3.decoder.eac3
+audio/eac3-joc decoder=c2.dolby.eac3.decoder.eac3-joc
+audio/ac4 decoder=c2.dolby.ac4.decoder
+encoding 18 direct=false
+encoding 6 direct=false
+encoding 5 direct=false
+status=0

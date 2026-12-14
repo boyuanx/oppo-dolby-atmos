@@ -1,0 +1,11 @@
+INCOMPLETE vendor.dolby.media.c2-default-service-dax android.hardware.media.c2@1.1.so android.hardware.media.c2@1.2.so libcodec2_hidl@1.1.so libcodec2_hidl@1.2.so
+PASS libcodec2_soft_ac4dec.so
+PASS libcodec2_soft_common.so
+PASS libcodec2_soft_ddpdec.so
+PASS libcodec2_store_dolby.so
+PASS libdapparamstorage.so
+PASS libdeccfg.so
+PASS libdmshal.so
+PASS vendor.dolby.dms-V1-ndk.so
+PASS vendor.dolby.hardware.dms@2.0.so
+OS 3 passed 9 of 10

@@ -1,0 +1,114 @@
+os4 tone
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=32 bytes=182780
+decode=0
+release=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  final.pcm
+os4 joc
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+release=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  final.pcm
+os4 surround
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=100 bytes=600572
+decode=0
+release=0
+6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264  final.pcm
+os3 tone
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=32 bytes=182780
+decode=0
+release=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  final.pcm
+os3 joc
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+release=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  final.pcm
+os3 surround
+factory ready
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=100 bytes=600572
+decode=0
+release=0
+6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264  final.pcm

@@ -1,0 +1,16 @@
+store=default
+store=software
+store=__ApexCodecs__
+traits=42
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+component=c2.dolby.eac3.decoder mime=audio/eac3-joc owner=software
+AAC interface=yes Dolby interface=yes
+remote=c2.android.aac.decoder create=0 owner=software
+start=0
+queue=0 sent=96 callbacks=96 bytes=389120 nonzero=384696 eos=1 stop=0 release=0
+aac left=997.31Hz right=660.02Hz
+remote=c2.dolby.eac3.decoder create=0 owner=software
+start=0
+queue=0 sent=100 callbacks=100 bytes=600572 nonzero=431013 eos=1 stop=0 release=0
+JOC PCM matches short stereo reference
+status=0

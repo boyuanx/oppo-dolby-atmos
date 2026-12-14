@@ -1,0 +1,20 @@
+before
+277
+593
+running
+after
+277
+2811
+running
+android.hardware.media.c2.IComponentStore/default version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+android.hardware.media.c2.IComponentStore/default9 version=1 hash=d4c3897135ef9475dee2021ac39a41ae79c7690e
+audio/mp4a-latm decoder=c2.android.aac.decoder
+audio/ac3 decoder=c2.dolby.eac3.decoder.ac3
+audio/eac3 decoder=c2.dolby.eac3.decoder.eac3
+audio/eac3-joc decoder=c2.dolby.eac3.decoder.eac3-joc
+audio/ac4 decoder=c2.dolby.ac4.decoder
+encoding 18 direct=false
+encoding 6 direct=false
+encoding 5 direct=false
+default dev dummy0 table dummy0 proto static scope link
+default dev dummy0 table dummy0 proto static metric 1024 pref medium

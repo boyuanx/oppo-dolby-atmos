@@ -1,0 +1,10 @@
+PASS libcodec2_soft_ac4dec.so
+PASS libcodec2_soft_common.so
+PASS libcodec2_soft_ddpdec.so
+PASS libcodec2_store_dolby.so
+PASS libdapparamstorage.so
+PASS libdeccfg.so
+PASS libdmshal.so
+PASS vendor.dolby.dms-V1-ndk.so
+PASS vendor.dolby.hardware.dms@2.0.so
+OS 3 passed 9 of 9

@@ -1,0 +1,25 @@
+CPH2841_17.0.1.200(EX01)
+aidl
+_canoe_v2
+Service android.hardware.media.c2.IComponentStore/default: found
+Service android.hardware.media.c2.IComponentStore/software: found
+Service android.hardware.media.c2.IComponentStore/default9: not found
+Service android.hardware.media.c2.IComponentStore/vendor0_software: not found
+Service android.hardware.media.c2.IComponentStore/dolby: not found
+        <fqname>@1.2::IComponentStore/software</fqname>
+        <fqname>IComponentStore/software</fqname>
+        <fqname>IComponentStore/default</fqname>
+/odm/etc/selinux/precompiled_service_contexts:android.hardware.media.c2.IComponentStore/default9    u:object_r:hal_codec2_service:s0
+/vendor/etc/media_codecs_canoe_v2.xml:    <Include href="media_codecs_google_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2.xml:    <Include href="media_codecs_vendor_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2.xml:    <Include href="media_codecs_google_telephony.xml" />
+/vendor/etc/media_codecs_canoe_v2.xml:    <Include href="media_codecs_c2_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2.xml:    <Include href="media_codecs_google_c2.xml" />
+/vendor/etc/media_codecs_canoe_v2_vendor.xml:    <Include href="media_codecs_google_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2_vendor.xml:    <Include href="media_codecs_vendor_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2_vendor.xml:    <Include href="media_codecs_google_telephony.xml" />
+/vendor/etc/media_codecs_canoe_v2_vendor.xml:    <Include href="media_codecs_c2_audio.xml" />
+/vendor/etc/media_codecs_canoe_v2_vendor.xml:    <Include href="media_codecs_google_c2.xml" />
+/odm/etc/media_codecs_vendor_oplus.xml:    <Include href="media_codecs_ffmpeg.xml" />
+/odm/etc/media_codecs_vendor_oplus.xml:    <Include href="media_codecs_dolby_audio.xml" />
+/odm/etc/media_codecs_vendor_oplus.xml:    <Include href="media_codecs_odm.xml" />

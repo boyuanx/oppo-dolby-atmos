@@ -1,0 +1,75 @@
+{
+  "boot_hash": "178600cf58f3487045ebe98baebb791f6a275807f86407f2b3c9cada1329dab8",
+  "build": "CPH2841_17.0.1.200(EX01)",
+  "files": {
+    "/vendor/etc/atmos_mmrs_probe.txt": "d2028754ac1da67f34bee1196085b44c13092318fcbb430400e5d25236a56f28",
+    "/vendor/etc/init/vendor.dolby.media.c2-default-service-dax.rc": "absent",
+    "/vendor/etc/media_codecs_canoe_v2.xml": "4042894974a64bc2bf6b0c1e1549369fb2cdc83b76cd9c2d1e9d8d168b3f5683",
+    "/vendor/etc/media_codecs_dolby_audio.xml": "absent",
+    "/vendor/etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy": "absent",
+    "/vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml": "absent"
+  },
+  "music_route": [
+    "speaker"
+  ],
+  "observed_utc": "2026-12-14T18:15:46.936826+00:00",
+  "processes": {
+    "audioserver": {
+      "age_s": 17,
+      "pid": 21072,
+      "start_ticks": 7292323
+    },
+    "media.extractor": {
+      "age_s": 52426,
+      "pid": 31350,
+      "start_ticks": 2051493
+    },
+    "media.hwcodec": {
+      "age_s": 52426,
+      "pid": 31355,
+      "start_ticks": 2051494
+    },
+    "media.swcodec": {
+      "age_s": 52426,
+      "pid": 31356,
+      "start_ticks": 2051494
+    },
+    "mediaserver": {
+      "age_s": 52426,
+      "pid": 31351,
+      "start_ticks": 2051494
+    },
+    "servicemanager": {
+      "age_s": 72939,
+      "pid": 1222,
+      "start_ticks": 158
+    },
+    "system_server": {
+      "age_s": 17,
+      "pid": 21263,
+      "start_ticks": 7292385
+    },
+    "vndservicemanager": {
+      "age_s": 72939,
+      "pid": 1224,
+      "start_ticks": 158
+    },
+    "zygote64": {
+      "age_s": 17,
+      "pid": 21073,
+      "start_ticks": 7292323
+    }
+  },
+  "shell_view": {
+    "context": "android.hardware.media.c2.IComponentStore/default9    u:object_r:hal_codec2_service:s0",
+    "default9_live": false,
+    "donor_executable_label": "/(vendor|odm)/bin/hw/vendor\\.dolby\\.media\\.c2-default-service-dax            u:object_r:mediacodec_exec:s0",
+    "donor_init_state": null,
+    "lab_init_state": null,
+    "manager": "v3.3.2",
+    "stock_hal": "running",
+    "transport": "aidl",
+    "vendor_target": "/vendor"
+  },
+  "uptime_s": 72940.58
+}

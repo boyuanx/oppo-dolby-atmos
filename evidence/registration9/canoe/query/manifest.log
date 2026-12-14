@@ -1,0 +1,10 @@
+{
+  "device": {
+    "default": 2,
+    "default9": 1
+  },
+  "framework": {
+    "software": 2
+  },
+  "service": "Service android.hardware.media.c2.IComponentStore/default9: found"
+}

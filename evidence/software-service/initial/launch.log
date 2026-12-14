@@ -1,0 +1,4 @@
+running
+u:r:mediaswcodec:s0            mediacodec    2412     1   11722020  43860 binder_thread_read  0 S media.swcodec
+--------- beginning of main
+12-14 11:47:37.001  2412  2412 I SwCodecLab: software v2 expanded=1 registration=0

@@ -1,0 +1,41 @@
+os3-tone.log
+   1 AProcessor: AProcessor output buffer dump: discard 1536 samples, totally have compensated 1536 samples, codec latency is 1921 samples.
+   1 AProcessor: AProcessor output buffer dump: discard 385 samples, totally have compensated 1921 samples, codec latency is 1921 samples.
+   1 C2SoftDdpDec: Discard 1536 samples, totally have compensated 1536 samples, output delay is 1921 samples.
+   1 C2SoftDdpDec: Discard 385 samples, totally have compensated 1921 samples, output delay is 1921 samples.
+  34 DmsHalA : Cannot connect to AIDL DMS HAL service
+   2 ddpdec_client_joc: ddpdec_open JOCD_MODE Buffer assignment
+os3-short.log
+   1 AProcessor: AProcessor output buffer dump: discard 1536 samples, totally have compensated 1536 samples, codec latency is 1921 samples.
+   1 AProcessor: AProcessor output buffer dump: discard 385 samples, totally have compensated 1921 samples, codec latency is 1921 samples.
+   1 C2SoftDdpDec: Discard 1536 samples, totally have compensated 1536 samples, output delay is 1921 samples.
+   1 C2SoftDdpDec: Discard 385 samples, totally have compensated 1921 samples, output delay is 1921 samples.
+   1 DlbDap2QmfProcess: DAP input format is 0x417C with input channel mask 0x2D63F
+   1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x2D63F, outChannels=0x3)
+ 102 DmsHalA : Cannot connect to AIDL DMS HAL service
+   2 ddpdec_client_joc: ddpdec_open JOCD_MODE Buffer assignment
+os4-tone.log
+   1 AProcessor: AProcessor output buffer dump: discard 1536 samples, totally have compensated 1536 samples, codec latency is 1921 samples.
+   1 AProcessor: AProcessor output buffer dump: discard 385 samples, totally have compensated 1921 samples, codec latency is 1921 samples.
+   1 C2SoftDdpDec: Discard 1536 samples, totally have compensated 1536 samples, output delay is 1921 samples.
+   1 C2SoftDdpDec: Discard 385 samples, totally have compensated 1921 samples, output delay is 1921 samples.
+  34 DmsHalA : Cannot connect to AIDL DMS HAL service
+   2 ddpdec_client_joc: ddpdec_open JOCD_MODE Buffer assignment
+os4-surround.log
+   1 AProcessor: AProcessor output buffer dump: discard 1536 samples, totally have compensated 1536 samples, codec latency is 1921 samples.
+   1 AProcessor: AProcessor output buffer dump: discard 385 samples, totally have compensated 1921 samples, codec latency is 1921 samples.
+   1 C2SoftDdpDec: Discard 1536 samples, totally have compensated 1536 samples, output delay is 1921 samples.
+   1 C2SoftDdpDec: Discard 385 samples, totally have compensated 1921 samples, output delay is 1921 samples.
+   1 DlbDap2QmfProcess: DAP input format is 0x156 with input channel mask 0x3F
+   1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x3F, outChannels=0x3)
+ 102 DmsHalA : Cannot connect to AIDL DMS HAL service
+   2 ddpdec_client_joc: ddpdec_open JOCD_MODE Buffer assignment
+os4-short.log
+   1 AProcessor: AProcessor output buffer dump: discard 1536 samples, totally have compensated 1536 samples, codec latency is 1921 samples.
+   1 AProcessor: AProcessor output buffer dump: discard 385 samples, totally have compensated 1921 samples, codec latency is 1921 samples.
+   1 C2SoftDdpDec: Discard 1536 samples, totally have compensated 1536 samples, output delay is 1921 samples.
+   1 C2SoftDdpDec: Discard 385 samples, totally have compensated 1921 samples, output delay is 1921 samples.
+   1 DlbDap2QmfProcess: DAP input format is 0x417C with input channel mask 0x2D63F
+   1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x2D63F, outChannels=0x3)
+ 102 DmsHalA : Cannot connect to AIDL DMS HAL service
+   2 ddpdec_client_joc: ddpdec_open JOCD_MODE Buffer assignment

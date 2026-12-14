@@ -1,0 +1,13 @@
+[    1.692424][    T1] init: ... started service 'servicemanager' has pid 256
+[    1.874421][  T256] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[    3.681070][    T1] init: ... started service 'zygote' has pid 417
+[    4.113856][    T1] init: ... started service 'audioserver' has pid 474
+[   22.570800][  T256] servicemanager: Caller(pid=2410,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   52.418563][    T1] init: Service 'servicemanager' (pid 256) received SIGKILL
+[   53.763178][    T1] init: ... started service 'zygote' has pid 2598
+[   53.788074][    T1] init: ... started service 'audioserver' has pid 2600
+[   54.131937][    T1] init: ... started service 'servicemanager' has pid 2629
+[   54.174627][ T2629] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[   60.618744][ T2629] servicemanager: Caller(pid=2926,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   69.171064][   T78] init: Received sys.powerctl='reboot,Checkpoint commit failed' from pid: 2715 (system_server)
+[   69.187362][    T1] init: Entering shutdown mode

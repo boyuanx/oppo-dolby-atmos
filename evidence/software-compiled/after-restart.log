@@ -1,0 +1,15 @@
+running
+Enforcing
+  259 servicemanager
+  270 vold
+  452 audioserver
+  503 mediaserver
+  587 system_server
+ 2176 media.swcodec
+2176
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no

@@ -1,0 +1,16 @@
+{
+  "launcher": "aidl_cross_audio_v1",
+  "merged_sha256": "a2225ae7be8c4e80e0c09bd6fe83e02d33f1b5bad72ec6cc3407d5bb6be982b5",
+  "stock": {
+    "aidl_selected": true,
+    "declared_at_discovery": false,
+    "etc/init/vendor.dolby.media.c2-default-service-dax.rc": false,
+    "etc/media_codecs_dolby_audio.xml": false,
+    "etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy": false,
+    "etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml": false,
+    "live_at_capture": false,
+    "matrix_covers_v1": true,
+    "service_label": true,
+    "stock_contains_include": false
+  }
+}

@@ -1,0 +1,9 @@
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  combined.pcm
+2470373db2c3621d56a2852df070e140293e9a99fdaa07e5c06de3c86bec307f  joc.ec3
+Enforcing
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no

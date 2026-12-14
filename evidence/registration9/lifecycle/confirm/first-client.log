@@ -1,0 +1,16 @@
+audio/mp4a-latm decoder=c2.android.aac.decoder
+audio/ac3 decoder=null
+audio/eac3 decoder=null
+audio/eac3-joc decoder=null
+audio/ac4 decoder=null
+encoding 18 direct=false
+encoding 6 direct=false
+encoding 5 direct=false
+declared default
+declared default9
+declared software
+store default 1 1
+store software 1 1
+store default9 1 0
+store vendor0_software 0 0
+store dolby 0 0

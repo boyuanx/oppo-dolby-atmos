@@ -1,0 +1,2 @@
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+dlopen failed: library "libcodec2_store_dolby.so" not found: needed by /data/local/tmp/swlab/donor/libcodec2_soft_ddpdec.so in namespace (default)

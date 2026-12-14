@@ -1,0 +1,17 @@
+1
+Enforcing
+
+3249a2d9a81ed1265b73e259cd06f727d16b2e11addda506a843f1cea7de1796  /proc/sys/kernel/random/boot_id
+17.26 3.86
+init 1 1
+init 80 77
+servicemanager 255 182
+vold 271 200
+system_server 582 544
+zygote64 413 388
+audioserver 468 429
+mediaserver 553 488
+media.swcodec 557 495
+Service vold: found
+Service mount: found
+Service package: found

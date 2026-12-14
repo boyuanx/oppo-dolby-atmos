@@ -1,0 +1,20 @@
+12-14 11:04:19.060   256   256 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:04:19.068   256   256 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:04:19.071   256   256 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:04:19.080   256   256 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:04:50.882   256   256 I servicemanager: Caller(pid=2450,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:04:51.260   256   256 I servicemanager: Caller(pid=2497,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:04:52.063   256   256 I servicemanager: getDeviceHalManifest: Reloading VINTF information.
+12-14 11:04:52.068   256   256 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:04:52.080   256   256 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:04:52.084   256   256 I servicemanager: getFrameworkHalManifest: Reloading VINTF information.
+12-14 11:04:52.086   256   256 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:04:52.099   256   256 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:04:52.339   256   256 I servicemanager: Caller(pid=2645,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:02.906   256   256 I servicemanager: Caller(pid=2688,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:06.009   256   256 I servicemanager: Caller(pid=2710,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:06.135   256   256 I servicemanager: Caller(pid=2723,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:06.138   256   256 I servicemanager: Caller(pid=2723,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-14 11:05:06.181   256   256 I servicemanager: Caller(pid=2729,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:06.191   256   256 I servicemanager: Caller(pid=2729,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:05:07.231   256   256 I servicemanager: Caller(pid=2777,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.

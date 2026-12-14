@@ -1,0 +1,40 @@
+f7ed18e66670d75599a3ba063cca69babd9386cb796e5d1bcdaa30ce980e5d00  extra/libdmshal.so
+                 U android::Parcel::writeInt32(int)@LIBBINDER
+                 U android::Parcel::writeUint32(unsigned int)@LIBBINDER
+                 U android::Parcel::writeByteVector(std::__1::vector<unsigned char, std::__1::allocator<unsigned char>> const&)@LIBBINDER
+                 U android::Parcel::writeInt32Vector(std::__1::vector<int, std::__1::allocator<int>> const&)@LIBBINDER
+                 U android::Parcel::writeInt64Vector(std::__1::vector<long, std::__1::allocator<long>> const&)@LIBBINDER
+                 U android::Parcel::setData(unsigned char const*, unsigned long)@LIBBINDER
+                 U android::Parcel::writeBool(bool)@LIBBINDER
+                 U android::Parcel::Parcel()@LIBBINDER
+                 U android::Parcel::~Parcel()@LIBBINDER
+                 U android::Parcel::readUint32(unsigned int*) const@LIBBINDER
+                 U android::Parcel::readCString() const@LIBBINDER
+                 U android::Parcel::readByteVector(std::__1::vector<unsigned char, std::__1::allocator<unsigned char>>*) const@LIBBINDER
+                 U android::Parcel::readInt32Vector(std::__1::vector<int, std::__1::allocator<int>>*) const@LIBBINDER
+                 U android::Parcel::readInt64Vector(std::__1::vector<long, std::__1::allocator<long>>*) const@LIBBINDER
+                 U android::Parcel::data() const@LIBBINDER
+                 U android::Parcel::dataSize() const@LIBBINDER
+                 U android::Parcel::readBool(bool*) const@LIBBINDER
+                 U android::Parcel::readInt32(int*) const@LIBBINDER
+                 U android::Parcel::readInt32() const@LIBBINDER
+ae31a8542f6607458107375656e473eded8f155e5ee91d6db5ba2d9cbe8a293b  extra4/libdmshal.so
+                 U android::Parcel::writeInt32(int)@LIBBINDER
+                 U android::Parcel::writeUint32(unsigned int)@LIBBINDER
+                 U android::Parcel::writeByteVector(std::__1::vector<unsigned char, std::__1::allocator<unsigned char>> const&)@LIBBINDER
+                 U android::Parcel::writeInt32Vector(std::__1::vector<int, std::__1::allocator<int>> const&)@LIBBINDER
+                 U android::Parcel::writeInt64Vector(std::__1::vector<long, std::__1::allocator<long>> const&)@LIBBINDER
+                 U android::Parcel::setData(unsigned char const*, unsigned long)@LIBBINDER
+                 U android::Parcel::writeBool(bool)@LIBBINDER
+                 U android::Parcel::Parcel()@LIBBINDER
+                 U android::Parcel::~Parcel()@LIBBINDER
+                 U android::Parcel::readUint32(unsigned int*) const@LIBBINDER
+                 U android::Parcel::readCString() const@LIBBINDER
+                 U android::Parcel::readByteVector(std::__1::vector<unsigned char, std::__1::allocator<unsigned char>>*) const@LIBBINDER
+                 U android::Parcel::readInt32Vector(std::__1::vector<int, std::__1::allocator<int>>*) const@LIBBINDER
+                 U android::Parcel::readInt64Vector(std::__1::vector<long, std::__1::allocator<long>>*) const@LIBBINDER
+                 U android::Parcel::data() const@LIBBINDER
+                 U android::Parcel::dataSize() const@LIBBINDER
+                 U android::Parcel::readBool(bool*) const@LIBBINDER
+                 U android::Parcel::readInt32(int*) const@LIBBINDER
+                 U android::Parcel::readInt32() const@LIBBINDER

@@ -1,0 +1,6 @@
+status=1
+105 /data/adb/magic_mount/umount.list
+mountsource = "KSU"
+umount = false
+partitions = ["apex"]
+extra_mount = []

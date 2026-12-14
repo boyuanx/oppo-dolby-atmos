@@ -1,0 +1,13 @@
+1
+Enforcing
+
+d0191502cddf0ecfe54a1a3b75e9d692d22b71e35c5d3d3007942a0544226271  /proc/sys/kernel/random/boot_id
+36.95 33.88
+init 1 1
+init 80 72
+servicemanager 2549 3219
+system_server 2671 3283
+zygote64 2518 3204
+audioserver 2520 3206
+mediaserver 2547 3217
+media.swcodec 2679 3286

@@ -1,0 +1,15 @@
+12-14 11:03:01.923   277   277 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:03:01.933   277   277 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:03:01.937   277   277 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:03:01.942   277   277 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:03:13.812   277   277 I servicemanager: Caller(pid=1985,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:03:14.278   277   277 I servicemanager: Caller(pid=2096,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+12-14 11:03:14.902   277   277 I servicemanager: getDeviceHalManifest: Reloading VINTF information.
+12-14 11:03:14.904   277   277 I servicemanager: getDeviceHalManifest: Reading VINTF information.
+12-14 11:03:14.919   277   277 I servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+12-14 11:03:14.929   277   277 I servicemanager: getFrameworkHalManifest: Reloading VINTF information.
+12-14 11:03:14.932   277   277 I servicemanager: getFrameworkHalManifest: Reading VINTF information.
+12-14 11:03:14.935   277   277 I servicemanager: getFrameworkHalManifest: Successfully processed VINTF information
+12-14 11:03:15.187   277   277 I servicemanager: Caller(pid=2392,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+12-14 11:03:15.190   277   277 I servicemanager: Caller(pid=2392,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/vendor0_software in the VINTF manifest. VINTF declared instances: default, default9.
+12-14 11:03:15.198   277   277 I servicemanager: Caller(pid=2392,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/dolby in the VINTF manifest. VINTF declared instances: default, default9.

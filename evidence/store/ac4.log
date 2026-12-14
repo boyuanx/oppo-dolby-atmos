@@ -1,0 +1,31 @@
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_aihc_dec.so: dlopen failed: library "libcodec2_soft_aihc_dec.so" not found
+exit=134
+store=vendor.componentStore.dolby
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os3/libcodec2_store_dolby.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os3/libdeccfg.so
+loaded=/data/local/tmp/os3/libdmshal.so
+loaded=/data/local/tmp/os3/libcodec2_soft_common.so
+loaded=/data/local/tmp/os3/libdapparamstorage.so
+loaded=/data/local/tmp/os3/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os3/vendor.dolby.hardware.dms@2.0.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ddpdec.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+release=0
+exit=0

@@ -1,0 +1,3 @@
+I/Codec2Client( 2582): Available Codec2 services: "default" "default1" "software" "__ApexCodecs__"
+I/CCodec  ( 2582): Created component [c2.dolby.eac3.decoder] for [c2.dolby.eac3.decoder.eac3-joc]
+D/CCodec  ( 2582):   string mime = "audio/eac3-joc"

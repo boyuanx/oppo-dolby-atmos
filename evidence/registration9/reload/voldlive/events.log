@@ -1,0 +1,18 @@
+[    1.858169][    T1] init: ... started service 'servicemanager' has pid 255
+[    2.031493][    T1] init: ... started service 'vold' has pid 271
+[   28.191855][    T1] init: Service 'servicemanager' (pid 255) received SIGKILL
+[   29.587947][    T1] init: ... started service 'servicemanager' has pid 2585
+[   42.182857][    T1] init: ... started service 'vendor-dolby-media-c2-hal' has pid 3288
+[   42.455192][    T1] init: Service 'vold' (pid 271) received SIGKILL
+[   42.467402][    T1] init: Service vold has 'reboot_on_failure' option and failed, shutting down system.
+[   42.469795][    T1] init: Got shutdown_command 'reboot,vold-failed' Calling HandlePowerctlMessage()
+[   42.477925][    T1] init: Entering shutdown mode
+[   42.483099][    T1] init: Reboot start, reason: reboot,vold-failed, reboot_target: vold-failed
+[   42.533891][    T1] init: ... started service 'vold' has pid 3442
+[   43.629715][    T1] init: Service 'vendor-dolby-media-c2-hal' (pid 3288) received SIGTERM
+[   43.860967][    T1] init: Service 'vold' (pid 3442) received SIGKILL
+[   43.865645][    T1] init: Service vold has 'reboot_on_failure' option and failed, shutting down system.
+[   44.316822][    T1] init: Service 'servicemanager' (pid 2585) received SIGTERM
+[   44.516366][    T1] reboot: Restarting system with command 'vold-failed'
+[    1.705079][    T1] init: ... started service 'servicemanager' has pid 255
+[    1.830154][    T1] init: ... started service 'vold' has pid 269

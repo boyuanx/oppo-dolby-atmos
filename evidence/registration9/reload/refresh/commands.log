@@ -1,0 +1,16 @@
+ready
+ApexService:
+  help - display this help
+  getAllPackages - return the list of all packages
+  getActivePackages - return the list of active packages
+  getStagedSessionInfo [sessionId] - displays information about a given session previously submitted
+      [--show-versioncode] [--apex-only] [--factory-only]
+      -a: all known packages (but excluding APEXes)
+      --apex-only: only show APEX packages
+       [--apex] [--non-staged] [--force-non-staged]
+      --apex: install an .apex file, not an .apk
+          This flag is only useful for APEX installs that are implicitly
+          force a rebootless update even for APEXes that don't support it
+       [--force-uuid internal|UUID] [--pkg PACKAGE] [--apex] [-S BYTES]
+    PARTITION is one of system, vendor, product, system-ext and apex
+16.48 4.74

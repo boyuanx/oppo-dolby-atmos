@@ -1,0 +1,22 @@
+os3
+CANNOT LINK EXECUTABLE "/data/local/tmp/hal3/vendor.dolby.media.c2-default-service-dax": cannot locate symbol "_ZN7android21CreateCodec2BlockPoolERNS_25C2PlatformAllocatorDescV2ENSt3__110shared_ptrIK11C2ComponentEEPNS3_I11C2BlockPoolEE" referenced by "/apex/com.android.media.swcodec/lib64/libcodec2_hidl@1.0.so"...
+35	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+36	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+service_exit=1
+os4
+CANNOT LINK EXECUTABLE "/data/local/tmp/hal4/vendor.hardware.media.c2.custom": cannot locate symbol "_ZN7android12MetaDataBase13writeToParcelERNS_6ParcelE" referenced by "/system/lib64/libmedia.so"...
+35	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+36	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+service_exit=1

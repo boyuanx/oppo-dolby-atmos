@@ -1,0 +1,19 @@
+c8fa85c94563608020f7cfc902a49e8ae7dd9c126eeba88aaf59dfb5decbd98c  /proc/sys/kernel/random/boot_id
+277.35 972.08
+Enforcing
+1
+1 04:37 init 1
+99 04:37 init 67
+282 04:36 servicemanager 166
+435 04:34 netd 367
+440 04:34 zygote64 369
+465 04:34 android.hardware.media.c2-default-service 380
+466 04:34 android.hardware.media.c2-service-goldfish 381
+501 04:33 audioserver 415
+505 04:33 surfaceflinger 419
+585 04:33 mediaserver 471
+587 04:33 media.swcodec 472
+610 04:32 system_server 520
+Service android.hardware.media.c2.IComponentStore/default9: found
+android.hardware.media.c2.IComponentStore/default version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+android.hardware.media.c2.IComponentStore/default9 version=1 hash=d4c3897135ef9475dee2021ac39a41ae79c7690e

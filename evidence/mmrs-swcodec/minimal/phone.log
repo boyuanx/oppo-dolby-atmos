@@ -1,0 +1,5 @@
+6e9077604ec9a09b333b937f27ef68ec9aa1408bae176eaa28dcc01286e600f6  bin/mediaswcodec
+b500bd76f6bfe179a62fd9e4988ea57dfe796227782694138318311b3d6dd32a  etc/mediaswcodec.rc
+225ba0ffd80d701ae61447f51a54367ee4a2a5108348bd659dc327491d204633  etc/seccomp_policy/mediaswcodec.policy
+Enforcing
+running

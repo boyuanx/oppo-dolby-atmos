@@ -1,0 +1,9 @@
+225ba0ffd80d701ae61447f51a54367ee4a2a5108348bd659dc327491d204633  /apex/com.android.media.swcodec/etc/seccomp_policy/mediaswcodec.policy
+Enforcing
+509
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no

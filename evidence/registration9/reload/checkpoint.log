@@ -1,0 +1,3 @@
+I/ActivityManager( 2740): About to commit checkpoint
+I/Watchdog( 2740): Pausing of HandlerChecker: monitor thread for reason: vold#commitChanges might be slow. Pause end time: 97292
+I/Watchdog( 2740): Pausing of HandlerChecker: display thread for reason: vold#commitChanges might be slow. Pause end time: 97292

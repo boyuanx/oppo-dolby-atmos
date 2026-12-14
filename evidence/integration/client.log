@@ -1,0 +1,14 @@
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+release=0
+delivered=14492156
+Checking joc through the local test worker
+sample=joc client=3236 worker=3186 sent=6044160 received=14492156 sha256=7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea

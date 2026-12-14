@@ -1,0 +1,6 @@
+ecb3fa014bf1ef5155fa4a60e3b8278c99fdf4767c34b2667e0137e891509861  /vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+u:object_r:vendor_configs_file:s0 /vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+ecb3fa014bf1ef5155fa4a60e3b8278c99fdf4767c34b2667e0137e891509861  /proc/1/root/vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+u:object_r:vendor_configs_file:s0 /proc/1/root/vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+ecb3fa014bf1ef5155fa4a60e3b8278c99fdf4767c34b2667e0137e891509861  /proc/255/root/vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml
+u:object_r:vendor_configs_file:s0 /proc/255/root/vendor/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml

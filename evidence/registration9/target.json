@@ -1,0 +1,26 @@
+{
+  "base": [
+    "default[0-9]*",
+    "vendor[0-9]*_software"
+  ],
+  "build": "CPH2841_17.0.1.200(EX01)",
+  "entry_sha256": "4042894974a64bc2bf6b0c1e1549369fb2cdc83b76cd9c2d1e9d8d168b3f5683",
+  "extension": [
+    "default",
+    "dolby",
+    "software"
+  ],
+  "files": {
+    "etc/init/vendor.dolby.media.c2-default-service-dax.rc": "absent",
+    "etc/media_codecs_dolby_audio.xml": "absent",
+    "etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy": "absent",
+    "etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml": "absent"
+  },
+  "level": "202504",
+  "live": false,
+  "selection": "aidl",
+  "service_contexts": [
+    "u:object_r:hal_codec2_service:s0"
+  ],
+  "stock_contains_include": false
+}

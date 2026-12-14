@@ -1,0 +1,39 @@
+implementation=/data/local/tmp/swlab/combined/libcodec2_vndk.so
+factory-before-store=/data/local/tmp/swlab/combined/libcodec2_soft_ddpdec.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+component=c2.android.aac.decoder mime=audio/mp4a-latm
+component=c2.android.aac.encoder mime=audio/mp4a-latm
+component=c2.android.amrnb.decoder mime=audio/3gpp
+component=c2.android.amrnb.encoder mime=audio/3gpp
+component=c2.android.amrwb.decoder mime=audio/amr-wb
+component=c2.android.amrwb.encoder mime=audio/amr-wb
+component=c2.android.apv.decoder mime=video/apv
+component=c2.android.apv.encoder mime=video/apv
+component=c2.android.av1-dav1d.decoder mime=video/av01
+component=c2.android.av1.decoder mime=video/av01
+component=c2.android.av1.encoder mime=video/av01
+component=c2.android.avc.decoder mime=video/avc
+component=c2.android.avc.encoder mime=video/avc
+component=c2.android.flac.decoder mime=audio/flac
+component=c2.android.flac.encoder mime=audio/flac
+component=c2.android.g711.alaw.decoder mime=audio/g711-alaw
+component=c2.android.g711.mlaw.decoder mime=audio/g711-mlaw
+component=c2.android.gsm.decoder mime=audio/gsm
+component=c2.android.h263.decoder mime=video/3gpp
+component=c2.android.h263.encoder mime=video/3gpp
+component=c2.android.hevc.decoder mime=video/hevc
+component=c2.android.hevc.encoder mime=video/hevc
+component=c2.android.iamf.decoder mime=audio/iamf
+component=c2.android.mp3.decoder mime=audio/mpeg
+component=c2.android.mpeg2.decoder mime=video/mpeg2
+component=c2.android.mpeg4.decoder mime=video/mp4v-es
+component=c2.android.mpeg4.encoder mime=video/mp4v-es
+component=c2.android.opus.decoder mime=audio/opus
+component=c2.android.opus.encoder mime=audio/opus
+component=c2.android.raw.decoder mime=audio/raw
+component=c2.android.vorbis.decoder mime=audio/vorbis
+component=c2.android.vp8.decoder mime=video/x-vnd.on2.vp8
+component=c2.android.vp8.encoder mime=video/x-vnd.on2.vp8
+component=c2.android.vp9.decoder mime=video/x-vnd.on2.vp9
+component=c2.android.vp9.encoder mime=video/x-vnd.on2.vp9
+component=c2.android.xheaac.encoder mime=audio/mp4a-latm

@@ -1,0 +1,74 @@
+../installcheck/phone.elf
+  Machine:                           AArch64
+      [Requesting program interpreter: /system/bin/linker64]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000d8c 0x000d8c R   0x4000
+  LOAD           0x004000 0x0000000000004000 0x0000000000004000 0x0011b0 0x0011b0 R E 0x4000
+  LOAD           0x008000 0x0000000000008000 0x0000000000008000 0x0002c0 0x001000 RW  0x4000
+  LOAD           0x00c000 0x000000000000c000 0x000000000000c000 0x000018 0x000018 RW  0x4000
+  0x0000000000000001 (NEEDED)          Shared library: [libavservices_minijail.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libbase.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libhidlbase.so]
+  0x0000000000000001 (NEEDED)          Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libmedia_codecserviceregistrant.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc++.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+    Build ID: 6348bb1d6c82c974efccde1c77062293
+      20 phone.elf.imports
+f2139cc217cdea266debc4ddfa50f29f26a8685dee2f0d33a9b0046a7b970b2e  phone.elf.imports
+sdk.elf
+  Machine:                           AArch64
+      [Requesting program interpreter: /system/bin/linker64]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000d8c 0x000d8c R   0x4000
+  LOAD           0x004000 0x0000000000004000 0x0000000000004000 0x0011b0 0x0011b0 R E 0x4000
+  LOAD           0x008000 0x0000000000008000 0x0000000000008000 0x0002c0 0x001000 RW  0x4000
+  LOAD           0x00c000 0x000000000000c000 0x000000000000c000 0x000018 0x000018 RW  0x4000
+  0x0000000000000001 (NEEDED)          Shared library: [libavservices_minijail.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libbase.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libhidlbase.so]
+  0x0000000000000001 (NEEDED)          Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libmedia_codecserviceregistrant.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc++.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+    Build ID: 2904b5956f21f9552567d915936ae24d
+      20 sdk.elf.imports
+f2139cc217cdea266debc4ddfa50f29f26a8685dee2f0d33a9b0046a7b970b2e  sdk.elf.imports
+../match/mediaswcodec
+  Machine:                           AArch64
+      [Requesting program interpreter: /system/bin/linker64]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x002d2c 0x002d2c R   0x4000
+  LOAD           0x002d30 0x0000000000006d30 0x0000000000006d30 0x003490 0x003490 R E 0x4000
+  LOAD           0x0061c0 0x000000000000e1c0 0x000000000000e1c0 0x0006f0 0x000e40 RW  0x4000
+  LOAD           0x0068b0 0x00000000000128b0 0x00000000000128b0 0x000018 0x0001f0 RW  0x4000
+  0x0000000000000001 (NEEDED)          Shared library: [libcodec2_aidl_V2.so]
+  0x0000000000000001 (NEEDED)          Shared library: [android.hardware.media.c2-V2-ndk.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libavservices_minijail.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libcodec2.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libcodec2_vndk.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc++.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libcodec2_store_dolby.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libbinder_ndk.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+  0x0000000000000001 (NEEDED)          Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
+      52 mediaswcodec.imports
+48ec16707f2f566384bd53a268baff144be13d3d6218226d608d9b4b5849f285  mediaswcodec.imports
+40e85bac41315ba16a46009fcadd50d617b66c8ec4828ef7ba8fa8f6f2bcf36c  phone.elf.text
+40e85bac41315ba16a46009fcadd50d617b66c8ec4828ef7ba8fa8f6f2bcf36c  sdk.elf.text
+52cb0010d326a503b6b664cda81872ae33c3237cfe0a34e2588127a3add6a486  phone.elf.rodata
+52cb0010d326a503b6b664cda81872ae33c3237cfe0a34e2588127a3add6a486  sdk.elf.rodata
+4a895eb27614c296fd7f97514eae8b36589949478524e8ebbf1c802d908e0463  phone.reg.imports
+df85c87176ad9366b7056cac3f2ce79ff41188ac0651447b08f4f989e9765b36  phone.reg.rodata
+7be8f947e00e9634fc75c4de0c6a6572891a9240c1206d9e9724e66be3b2373d  phone.reg.text
+4edea2ae45639fddb75be538a29177be70c0c3535b84827414a7cdd76fd2fd7f  sdk.reg.imports
+177ba2955c0d16e7c91d2cb062ab129dc225e94dadf89df18a37ef578f1e1a8c  sdk.reg.rodata
+23562330c5351755f29c8111d6091b91f3e52d9b22bceb58e1098d8f0202c128  sdk.reg.text
+Build ID payload only [800,816) of 51496 bytes 6348bb1d6c82c974efccde1c77062293 2904b5956f21f9552567d915936ae24d
+	GLOBAL _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED2Ev
+	GLOBAL __cxa_atexit@LIBC
+	GLOBAL __cxa_guard_acquire
+	GLOBAL __cxa_guard_release

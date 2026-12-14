@@ -1,0 +1,22 @@
+running
+Enforcing
+  259 servicemanager
+  275 vold
+  452 audioserver
+  586 system_server
+ 3500 media.swcodec
+ 3507 mediaserver
+u:r:mediaswcodec:s0            mediacodec    3500     1   11470636  35980 binder_thread_read  0 S media.swcodec
+3500
+Uid:	1046	1046	1046	1046
+Gid:	1006	1006	1006	1006
+Seccomp:	2
+Seccomp_filters:	1
+android.hardware.media.c2.IComponentStore/default version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+android.hardware.media.c2.IComponentStore/software version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no

@@ -1,0 +1,19 @@
+[    9.102581][  T256] servicemanager: Caller(pid=945,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[    9.105920][  T256] servicemanager: Caller(pid=945,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[    9.117154][    T1] init: starting service 'atmos-goldfish'...
+[    9.122864][    T1] init: ... started service 'atmos-goldfish' has pid 966
+[    9.126234][    T1] init: Control message: Processed ctl.interface_start for 'aidl/android.hardware.media.c2.IComponentStore/default9' from pid: 256 (/system/bin/servicemanager)
+[    9.182904][  T256] servicemanager: Caller(pid=966,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[    9.192837][  T256] servicemanager: Caller(pid=966,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[    9.595862][  T256] servicemanager: Caller(pid=580,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   11.229060][  T256] servicemanager: Caller(pid=951,uid=10121,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   12.801556][  T256] servicemanager: Caller(pid=1707,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   18.467550][  T256] servicemanager: Caller(pid=2363,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   19.700203][  T256] servicemanager: Caller(pid=2407,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   20.288166][  T256] servicemanager: Caller(pid=2430,uid=10156,sid=u:r:untrusted_app_34:s0:c156,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   27.099071][  T256] servicemanager: Caller(pid=2518,uid=10156,sid=u:r:untrusted_app_34:s0:c156,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   33.434453][  T256] servicemanager: Caller(pid=2595,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   88.729638][  T256] servicemanager: Caller(pid=2678,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   89.373423][  T256] servicemanager: Caller(pid=2695,uid=10157,sid=u:r:untrusted_app_34:s0:c157,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[  178.892125][  T256] servicemanager: Caller(pid=3014,uid=10157,sid=u:r:untrusted_app_34:s0:c157,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[  267.057472][  T256] servicemanager: Caller(pid=3401,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.

@@ -1,0 +1,15 @@
+D/CCodecConfig( 3614): no c2 equivalents for encoder-delay
+D/CCodecConfig( 3614): no c2 equivalents for track-id
+D/CCodecConfig( 3614): no c2 equivalents for durationUs
+D/CCodecConfig( 3614): no c2 equivalents for language
+D/CCodecConfig( 3614): no c2 equivalents for encoder-padding
+D/CCodecConfig( 3614): no c2 equivalents for flags
+D/CCodecConfig( 3614): config failed => CORRUPTED
+D/CCodecConfig( 3614): c2 config diff is   c2::u32 raw.channel-count.value = 6
+D/CCodec  ( 3614): client requested max input size 2580, which is smaller than what component recommended (32768); overriding with component recommendation.
+W/CCodec  ( 3614): This behavior is subject to change. It is recommended that app developers double check whether the requested max input size is in reasonable range.
+D/CCodec  ( 3614): encoding statistics level = 0
+D/CCodec  ( 3614): setup formats input: AMessage(what = 0x00000000) = {
+D/CCodec  ( 3614):   int32_t bitrate = 256000
+D/CCodec  ( 3614):   int32_t channel-count = 6
+D/CCodec  ( 3614):   int32_t channel-mask = 3

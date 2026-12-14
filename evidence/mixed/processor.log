@@ -1,0 +1,24 @@
+os4 short
+      1 DlbDap2QmfProcess: DAP input format is 0x417C with input channel mask 0x2D63F
+      1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x2D63F, outChannels=0x3)
+    102 DmsHalA : Cannot connect to AIDL DMS HAL service
+os4 surround
+      1 DlbDap2QmfProcess: DAP input format is 0x156 with input channel mask 0x3F
+      1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x3F, outChannels=0x3)
+    102 DmsHalA : Cannot connect to AIDL DMS HAL service
+os3 short
+      1 DlbDap2QmfProcess: DAP input format is 0x417C with input channel mask 0x2D63F
+      1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x2D63F, outChannels=0x3)
+    102 DmsHalA : Cannot connect to AIDL DMS HAL service
+os3 surround
+      1 DlbDap2QmfProcess: DAP input format is 0x156 with input channel mask 0x3F
+      1 DlbDap2QmfProcess: configure(sampleRate=48000, inChannels=0x3F, outChannels=0x3)
+    102 DmsHalA : Cannot connect to AIDL DMS HAL service
+audio/mp4a-latm decoder=c2.android.aac.decoder
+audio/ac3 decoder=null
+audio/eac3 decoder=null
+audio/eac3-joc decoder=null
+audio/ac4 decoder=null
+encoding 18 direct=false
+encoding 6 direct=false
+encoding 5 direct=false

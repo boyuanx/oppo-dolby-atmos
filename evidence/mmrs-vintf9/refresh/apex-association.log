@@ -1,0 +1,2 @@
+device no APEX association ['IComponentStore/default']
+framework com.android.media.swcodec ['IComponentStore/software']

@@ -1,0 +1,8 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+629001a22613f39672ef1324cfbaa6b7deb479b7ffd5554dd9261f30bd322807
+Enforcing
+Service android.hardware.media.c2.IComponentStore/default9: not found
+35	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+36	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+c857c25b16e70f2cf300593c186d25dfb1f7c517fc019632fb0feceb7e7d963b  /vendor/etc/media_codecs.xml
+c495a53384d7fbb218653baa393dbf59fdabf650717639a4579ed65ae16ca516  /vendor/etc/media_codecs_dolby_audio.xml

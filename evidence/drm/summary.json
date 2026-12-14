@@ -1,0 +1,51 @@
+{
+  "Widevine": {
+    "audio/mp4": {
+      "supported_query": true,
+      "secure_decoder_default": false
+    },
+    "video/mp4": {
+      "supported_query": true,
+      "secure_decoder_default": true
+    },
+    "audio/eac3-joc": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    },
+    "audio/eac3": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    },
+    "audio/mp4a-latm": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    }
+  },
+  "ClearKey": {
+    "audio/mp4": {
+      "supported_query": true,
+      "secure_decoder_default": false
+    },
+    "video/mp4": {
+      "supported_query": true,
+      "secure_decoder_default": false
+    },
+    "audio/eac3-joc": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    },
+    "audio/eac3": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    },
+    "audio/mp4a-latm": {
+      "supported_query": false,
+      "secure_decoder_default": "indeterminate"
+    }
+  },
+  "decoder_counts": {
+    "audio/eac3-joc": 0,
+    "audio/eac3": 0,
+    "audio/mp4a-latm": 3
+  }
+}

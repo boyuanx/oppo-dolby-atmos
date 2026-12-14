@@ -1,0 +1,8 @@
+/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+/apex/com.android.media.swcodec/lib64/libdmshal.so
+Seccomp:	2
+Seccomp_filters:	1
+Enforcing
+2726

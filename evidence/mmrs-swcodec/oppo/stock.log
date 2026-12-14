@@ -1,0 +1,10 @@
+-rw-r--r-- 1 system system u:object_r:system_file:s0       26371 1969-12-31 16:00 /apex/com.android.media.swcodec/etc/media_codecs.xml
+-rw-r--r-- 1 system system u:object_r:system_lib_file:s0  189008 1969-12-31 16:00 /apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+Enforcing
+31356
+running
+/vendor/etc/atmos_mmrs_probe.txt
+-rwxr-xr-x 1 root shell u:object_r:mediaswcodec_exec:s0  51496 1969-12-31 16:00 /apex/com.android.media.swcodec/bin/mediaswcodec
+-rw-r--r-- 1 root root u:object_r:adb_data_file:s0  155 2026-12-13 14:01 /data/adb/magic_mount/config.toml
+zip-absent
+temp-absent

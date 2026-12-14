@@ -1,0 +1,6 @@
+source/Android.bp parsed 11 definitions
+binary/Android.bp parsed 11 definitions
+audio/Android.bp parsed 11 definitions
+source/proprietary/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml validates
+binary/proprietary/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml validates
+audio/proprietary/etc/vintf/manifest/vendor.dolby.media.c2-default-service-dax.xml validates

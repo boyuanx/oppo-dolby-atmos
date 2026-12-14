@@ -1,0 +1,18 @@
+1
+Enforcing
+running
+fe2a88b3acc65164cbf6a689ca60e74f14e91dd014199e73c126180ee899cdde  /proc/sys/kernel/random/boot_id
+89.50 137.53
+init 1 1
+init 80 67
+servicemanager 277 158
+vold 293 169
+system_server 621 507
+zygote64 439 348
+audioserver 496 387
+mediaserver 2811 8544
+media.swcodec 599 458
+vendor.dolby.media.c2-default-service-dax 2660 5259
+Service vold: found
+Service mount: found
+Service package: found

@@ -1,0 +1,12 @@
+baseline/media_codecs_canoe_v2.xml status=0 codecs=64 joc=no
+baseline/media_codecs_vendor_oplus.xml status=0 codecs=0 joc=no
+xml3/media_codecs_canoe_v2.xml status=0 codecs=64 joc=no
+xml3/media_codecs_vendor_oplus.xml status=0 codecs=2 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml3/merged.xml status=0 codecs=66 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml4/media_codecs_canoe_v2.xml status=0 codecs=64 joc=no
+xml4/media_codecs_vendor_oplus.xml status=0 codecs=0 joc=no
+xml4/merged.xml status=0 codecs=72 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml3/media_codecs_vendor_oplus.xml status=0 codecs=2 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml3/merged.xml status=0 codecs=66 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml3/merged.xml status=0 codecs=66 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000
+xml3/media_codecs_vendor_oplus.xml status=0 codecs=66 joc=yes bitrate-range=32000-6144000 max-channel-count=16 sample-rate-ranges=48000

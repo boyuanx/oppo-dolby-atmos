@@ -1,0 +1,30 @@
+-rwxr-xr-x 1 root   shell  u:object_r:mediaswcodec_exec:s0   51496 1969-12-31 16:00 /apex/com.android.media.swcodec/bin/mediaswcodec
+-rw-r--r-- 1 system system u:object_r:system_file:s0         25982 1969-12-31 16:00 /apex/com.android.media.swcodec/etc/media_codecs.xml
+-rw-r--r-- 1 system system u:object_r:system_lib_file:s0    189008 1969-12-31 16:00 /apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+eb34a204fa5e0f76aa541be7884b6aa0e3f2e5f1f9652df44c738a2c008b1080  /apex/com.android.media.swcodec/bin/mediaswcodec
+aa23ce5830657087d82a86b8a9fdad7007097460f622950e9cdfc31bd3a146cb  /apex/com.android.media.swcodec/etc/media_codecs.xml
+97
+495
+Enforcing
+Error: AnyHow(No such file or directory (os error 2))
+mount rc=1
+-rwxr-xr-x 1 root root u:object_r:adb_data_file:s0   47576 2026-12-14 12:19 /apex/com.android.media.swcodec/bin/mediaswcodec
+-rw-rw-rw- 1 root root u:object_r:adb_data_file:s0   27412 2026-12-14 12:19 /apex/com.android.media.swcodec/etc/media_codecs.xml
+-rw-rw-rw- 1 root root u:object_r:adb_data_file:s0  189008 2026-12-14 12:19 /apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537  /apex/com.android.media.swcodec/bin/mediaswcodec
+f4f87159bec4b10a623c7eee98dbd2b5f02fe4c085a4ae11428bb4f387164af8  /apex/com.android.media.swcodec/etc/media_codecs.xml
+-rw-rw-rw- 1 root root u:object_r:adb_data_file:s0  5664 2026-12-14 12:19 /apex/com.android.media.swcodec/lib64/libdmshal.so
+b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7  /apex/com.android.media.swcodec/lib64/libdmshal.so
+102
+495
+Enforcing
+eb34a204fa5e0f76aa541be7884b6aa0e3f2e5f1f9652df44c738a2c008b1080  /proc/1/root/apex/com.android.media.swcodec/bin/mediaswcodec
+cleanup-ok
+-rwxr-xr-x 1 root   shell  u:object_r:mediaswcodec_exec:s0   51496 1969-12-31 16:00 /apex/com.android.media.swcodec/bin/mediaswcodec
+-rw-r--r-- 1 system system u:object_r:system_file:s0         25982 1969-12-31 16:00 /apex/com.android.media.swcodec/etc/media_codecs.xml
+-rw-r--r-- 1 system system u:object_r:system_lib_file:s0    189008 1969-12-31 16:00 /apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+eb34a204fa5e0f76aa541be7884b6aa0e3f2e5f1f9652df44c738a2c008b1080  /apex/com.android.media.swcodec/bin/mediaswcodec
+aa23ce5830657087d82a86b8a9fdad7007097460f622950e9cdfc31bd3a146cb  /apex/com.android.media.swcodec/etc/media_codecs.xml
+97
+495
+Enforcing

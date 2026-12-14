@@ -1,0 +1,12 @@
+tone matching SHA256 7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6
+stereo frames 45695 duration 0.95198 seconds, shorter by 3457 frames
+channel 0 RMS 9215.38 peak 14410
+tone frequency 997.005 Hz
+channel 1 RMS 9090.09 peak 14410
+tone frequency 997.005 Hz
+distinct left and right True
+joc matching SHA256 7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea
+stereo frames 3623039 duration 75.47998 seconds, shorter by 3457 frames
+channel 0 RMS 5680.05 peak 32764
+channel 1 RMS 5660.73 peak 32764
+distinct left and right True

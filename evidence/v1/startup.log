@@ -1,0 +1,5 @@
+[    0.563350][    T1] init: Failed to read vbmeta partitions.
+[    3.944876][    T1] init: starting service 'atmos-goldfish'...
+[    3.952517][    T1] init: ... started service 'atmos-goldfish' has pid 469
+[    4.205608][  T283] servicemanager: Caller(pid=469,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default1 in device VINTF manifest.
+[    4.237993][  T283] servicemanager: Caller(pid=469,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default1 in device VINTF manifest.

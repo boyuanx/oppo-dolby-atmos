@@ -1,0 +1,5 @@
+/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+/apex/com.android.media.swcodec/lib64/libmedia_codecserviceregistrant.so
+/system/lib64/libbinder.so
+/system/lib64/libbinder_ndk.so
+/system/lib64/libcodec2_vndk.so

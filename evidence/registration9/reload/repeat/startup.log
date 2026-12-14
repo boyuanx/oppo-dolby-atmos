@@ -1,0 +1,81 @@
+[    1.759731][    T1] init: ... started service 'servicemanager' has pid 256
+[    1.926133][  T256] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[    3.841306][    T1] init: ... started service 'zygote' has pid 414
+[    4.237616][    T1] init: ... started service 'audioserver' has pid 469
+[   14.720017][  T256] servicemanager: Caller(pid=1982,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   15.174705][  T256] servicemanager: Caller(pid=2078,uid=0,sid=u:r:su:s0) Could not find android.hardware.media.c2.IComponentStore/default9 in the VINTF manifest. VINTF declared instances: default.
+[   30.934100][    T1] init: Service 'servicemanager' (pid 256) received SIGKILL
+[   32.088687][    T1] init: ... started service 'zygote' has pid 2518
+[   32.101972][    T1] init: ... started service 'audioserver' has pid 2520
+[   32.225716][    T1] init: ... started service 'servicemanager' has pid 2549
+[   32.296856][ T2549] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[   37.101285][ T2549] servicemanager: Caller(pid=2758,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.239258][ T2549] servicemanager: Caller(pid=2770,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.260016][ T2549] servicemanager: Caller(pid=2772,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.508319][ T2549] servicemanager: Caller(pid=2777,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.533696][ T2549] servicemanager: Caller(pid=2779,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.782942][ T2549] servicemanager: Caller(pid=2787,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   37.809908][ T2549] servicemanager: Caller(pid=2789,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.054943][ T2549] servicemanager: Caller(pid=2795,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.077877][ T2549] servicemanager: Caller(pid=2797,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.337464][ T2549] servicemanager: Caller(pid=2856,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.369330][ T2549] servicemanager: Caller(pid=2866,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.610369][ T2549] servicemanager: Caller(pid=2887,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.630962][ T2549] servicemanager: Caller(pid=2889,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.881424][ T2549] servicemanager: Caller(pid=2894,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   38.901802][ T2549] servicemanager: Caller(pid=2897,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.153725][ T2549] servicemanager: Caller(pid=2902,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.173825][ T2549] servicemanager: Caller(pid=2904,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.421381][ T2549] servicemanager: Caller(pid=2909,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.444818][ T2549] servicemanager: Caller(pid=2911,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.688943][ T2549] servicemanager: Caller(pid=2916,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.712567][ T2549] servicemanager: Caller(pid=2918,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.960874][ T2549] servicemanager: Caller(pid=2924,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   39.985533][ T2549] servicemanager: Caller(pid=2926,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   40.232557][ T2549] servicemanager: Caller(pid=2931,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   40.257339][ T2549] servicemanager: Caller(pid=2933,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   40.509111][ T2549] servicemanager: Caller(pid=2938,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   40.532942][ T2549] servicemanager: Caller(pid=2940,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   40.781191][ T2549] servicemanager: Caller(pid=2945,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.046704][ T2549] servicemanager: Caller(pid=2953,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.068725][ T2549] servicemanager: Caller(pid=2955,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.327554][ T2549] servicemanager: Caller(pid=2960,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.350698][ T2549] servicemanager: Caller(pid=2962,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.596386][ T2549] servicemanager: Caller(pid=2967,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.619017][ T2549] servicemanager: Caller(pid=2969,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.862795][ T2549] servicemanager: Caller(pid=2974,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   41.891428][ T2549] servicemanager: Caller(pid=2976,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.141733][ T2549] servicemanager: Caller(pid=2982,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.163470][ T2549] servicemanager: Caller(pid=2984,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.412815][ T2549] servicemanager: Caller(pid=2989,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.437310][ T2549] servicemanager: Caller(pid=2991,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.688766][ T2549] servicemanager: Caller(pid=2996,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.711978][ T2549] servicemanager: Caller(pid=2998,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.956857][ T2549] servicemanager: Caller(pid=3004,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   42.981723][ T2549] servicemanager: Caller(pid=3006,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.228664][ T2549] servicemanager: Caller(pid=3011,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.254104][ T2549] servicemanager: Caller(pid=3013,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.507706][ T2549] servicemanager: Caller(pid=3031,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.532210][ T2549] servicemanager: Caller(pid=3033,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.790325][ T2549] servicemanager: Caller(pid=3063,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.827137][ T2549] servicemanager: Caller(pid=3067,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.091157][ T2549] servicemanager: Caller(pid=3147,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.125509][ T2549] servicemanager: Caller(pid=3158,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.374649][ T2549] servicemanager: Caller(pid=3216,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.418084][ T2549] servicemanager: Caller(pid=3220,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.490872][ T2549] servicemanager: Caller(pid=3225,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.494992][ T2549] servicemanager: Caller(pid=3225,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[   44.504082][    T1] init: starting service 'vendor-dolby-media-c2-hal'...
+[   44.508603][    T1] init: ... started service 'vendor-dolby-media-c2-hal' has pid 3240
+[   44.516691][    T1] init: Control message: Processed ctl.interface_start for 'aidl/android.hardware.media.c2.IComponentStore/default9' from pid: 2549 (/system/bin/servicemanager)
+[   44.545475][ T2549] servicemanager: Caller(pid=3240,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.558451][ T2549] servicemanager: Caller(pid=3240,uid=1046,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.693130][ T2549] servicemanager: Caller(pid=3308,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.761315][ T2549] servicemanager: Caller(pid=3323,uid=0,sid=u:r:su:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   44.904350][ T2549] servicemanager: Caller(pid=2671,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   45.743944][ T2549] servicemanager: Caller(pid=3232,uid=10121,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   47.215543][   T78] init: Received sys.powerctl='reboot,Checkpoint commit failed' from pid: 2671 (system_server)
+[   47.225969][    T1] init: Entering shutdown mode
+[   47.273406][    T1] init: Sending SIGTERM to service 'vendor-dolby-media-c2-hal' (pid 3240) process group...
+[   48.271173][    T1] init: Service 'vendor-dolby-media-c2-hal' (pid 3240) received SIGTERM
+[   48.272776][    T1] init: Sending SIGKILL to service 'vendor-dolby-media-c2-hal' (pid 3240) process group...

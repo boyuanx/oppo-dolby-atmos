@@ -1,0 +1,22 @@
+sdk extra
+libdmshal.so -> libbinder.so
+sdk extra4
+libcodec2_soft_aihc_dec.so -> libaudioutils.so
+libcodec2_soft_aihc_enc.so -> libGLESv2.so
+libcodec2_soft_aihc_enc.so -> libEGL.so
+libcodec2_soft_aihc_enc.so -> libaudioutils.so
+libcodec2_soft_aivc_dec.so -> libaudioutils.so
+libcodec2_soft_aivc_enc.so -> libaudioutils.so
+libdmshal.so -> libbinder.so
+libmisight.so -> libjsoncpp.so
+phone extra
+libdmshal.so -> libbinder.so
+phone extra4
+libcodec2_soft_aihc_dec.so -> libaudioutils.so
+libcodec2_soft_aihc_enc.so -> libGLESv2.so
+libcodec2_soft_aihc_enc.so -> libEGL.so
+libcodec2_soft_aihc_enc.so -> libaudioutils.so
+libcodec2_soft_aivc_dec.so -> libaudioutils.so
+libcodec2_soft_aivc_enc.so -> libaudioutils.so
+libdmshal.so -> libbinder.so
+libmisight.so -> libjsoncpp.so

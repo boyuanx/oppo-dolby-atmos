@@ -1,0 +1,168 @@
+sample=tone
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=32 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=32 bytes=182780
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  tone.pcm
+sample=surround
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=100 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=100 bytes=600572
+6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264  surround.pcm
+sample=end
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=32 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=32 bytes=182780
+afd5279b590f2ddb2c96a64b660ce6c90ba8611a5359d4c2b34641726be25345  end.pcm
+sample=extended
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=36 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=36 bytes=207356
+65bd0a7043cf03acd27479820fe774c2b4dbf2af463b5d249ac8f4a0f9264b8c  extended.pcm
+sample=short
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=100 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=100 bytes=600572
+f21ea12631252735125d207010e796d2fd1e5d5e9d3d6619c2b94506b2f11b0c  short.pcm
+sample=joc
+mediaswcodec policy filters before=0 after=1
+implementation=/apex/com.android.media.swcodec/lib64/libcodec2_vndk.so
+platform count=36 aac=1 joc=0 dolby_status=2 interface=0
+compiled-factories=37
+explicit-test count=37 aac=1 joc=1 dolby_status=0 interface=1
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_aacdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_common.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_soft_ddpdec.so
+loaded=/apex/com.android.media.swcodec/lib64/libdmshal.so
+loaded=/apex/com.android.media.swcodec/lib64/libcodec2_store_dolby.so
+name-and-mime inventory = platform plus JOC
+platform-again count=36 aac=1 joc=0 dolby_status=2 interface=0
+local-aidl=2 traits=37 interface=c2.android.aac.decoder
+local-aidl=2 traits=37 interface=c2.dolby.eac3.decoder
+setListener=0
+start=0
+pool=0
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=2361 bytes=6144 eos=1
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+output_eos=1 separate=0
+stop=0 frames=2361 bytes=14492156
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  joc.pcm

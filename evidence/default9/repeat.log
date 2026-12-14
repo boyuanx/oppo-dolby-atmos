@@ -1,0 +1,10 @@
+[    0.518047][    T1] init: Failed to read vbmeta partitions.
+[    0.819191][    T1] init: Parsing file /vendor/etc/init/android.hardware.media.c2-default-service.rc...
+[    1.677973][    T1] init: starting service 'servicemanager'...
+[    1.886977][  T280] servicemanager: getDeviceHalManifest: Reading VINTF information.
+[    1.899187][  T280] servicemanager: getDeviceHalManifest: Successfully processed VINTF information
+[    2.514520][    T1] init: processing action (post-fs-data) from (/system/etc/init/hw/init.rc:663)
+[    3.798161][    T1] init: starting service 'atmos-goldfish'...
+[    3.806134][    T1] init: ... started service 'atmos-goldfish' has pid 466
+[    4.052082][  T280] servicemanager: Caller(pid=466,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[    4.096638][  T280] servicemanager: Caller(pid=466,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.

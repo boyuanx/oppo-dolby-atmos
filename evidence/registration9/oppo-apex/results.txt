@@ -1,0 +1,8 @@
+Active modules matched by name and version 45
+Mounted manifests 39 Factory package manifests 6
+Lab local.audio.lifecycle 1 opted in, present on phone False
+Lab local.audio.lifecycle 2 opted in, present on phone False
+SDK 50 rebootless flags 0 []
+Oppo 45 rebootless flags 0 []
+com.android.media 372038420 rebootless False
+com.android.media.swcodec 372042380 rebootless False

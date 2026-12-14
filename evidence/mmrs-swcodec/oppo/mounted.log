@@ -1,0 +1,31 @@
+CPH2841_17.0.1.200(EX01)
+Enforcing
+1
+running
+system_server=13929
+codec=31356
+7190add45c08a9cf83be46bf04ade88a8ba28901e01fef06b04080b524e8fb97  /data/adb/magic_mount/config.toml
+d2028754ac1da67f34bee1196085b44c13092318fcbb430400e5d25236a56f28  /vendor/etc/atmos_mmrs_probe.txt
+view=self
+mnt:[4026532881]
+271 86 254:69 / /apex/com.android.media.swcodec ro,nodev,noatime - ext4 /dev/block/dm-69 ro,dirsync,seclabel
+67c73602d91741490b701837a461f44ab4dc0125adf3ad87588b96aeff142d78  /proc/self/root/apex/com.android.media.swcodec/etc/atmos_sw_marker.txt
+a4e41422b837730fc80d6e5ddd4f619b5c6fe57085d6b76d407f50a7d6e2de8f  -
+view=1
+mnt:[4026532881]
+271 86 254:69 / /apex/com.android.media.swcodec ro,nodev,noatime - ext4 /dev/block/dm-69 ro,dirsync,seclabel
+67c73602d91741490b701837a461f44ab4dc0125adf3ad87588b96aeff142d78  /proc/1/root/apex/com.android.media.swcodec/etc/atmos_sw_marker.txt
+a4e41422b837730fc80d6e5ddd4f619b5c6fe57085d6b76d407f50a7d6e2de8f  -
+view=31356
+mnt:[4026532881]
+271 86 254:69 / /apex/com.android.media.swcodec ro,nodev,noatime - ext4 /dev/block/dm-69 ro,dirsync,seclabel
+67c73602d91741490b701837a461f44ab4dc0125adf3ad87588b96aeff142d78  /proc/31356/root/apex/com.android.media.swcodec/etc/atmos_sw_marker.txt
+a4e41422b837730fc80d6e5ddd4f619b5c6fe57085d6b76d407f50a7d6e2de8f  -
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/media_codecs.xml
+u:object_r:system_file:s0 /apex/com.android.media.swcodec/etc/seccomp_policy
+15
+/apex/com.android.media.swcodec/etc/atmos_sw_marker.txt
+/apex/com.android.media.swcodec/etc
+present=/data/adb/modules/atmos_sw_marker
+present=/data/adb/magic_mount/config.atmos-backup

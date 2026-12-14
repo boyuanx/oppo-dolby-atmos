@@ -1,0 +1,4 @@
+running
+u:r:mediaswcodec:s0            mediacodec    2726     1   11824424  43860 binder_thread_read  0 S media.swcodec
+--------- beginning of main
+12-14 11:49:20.169  2726  2726 I SwCodecLab: software v2 expanded=1 registration=0

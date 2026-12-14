@@ -1,0 +1,45 @@
+Android/sdk_phone64_arm64/emu64a:16/BE2A.250530.026.D1/13818094:userdebug/test-keys
+36
+2000
+2ee0d1c4200b4cf33fd4da8e556e1282144cc3b06c683f80c8615abad603fa43  hal3/android.hardware.media.c2@1.1.so
+750a0d223879c3a5cd38814ba28a95f02f1b40e33b23b48ac5a9afbd5a989c87  hal3/android.hardware.media.c2@1.2.so
+3dd4bd298cd77f1013e920bb765d5f9c84c4581bf3198343af2e6176e08d437d  hal3/libcodec2_hidl@1.1.so
+fe2301c7036691ddcc9d7e83002898a2e0a55b60d528d3684a820452f4d9d92f  hal3/libcodec2_hidl@1.2.so
+bed1d28a4f5f892d9e0297cf3ae1fa6fdaa1412d562d5d0e8a99e1c25d5edc7b  hal3/vendor.dolby.media.c2-default-service-dax
+c8af34f7e384a1d4e1403571f7fc538ec20495cd61a342cbfca23d9354a9c672  hal4/vendor.hardware.media.c2.custom
+48ea371b6d10ef3777161f45fe3b63602a3840f26d3aa4659f0a57552d181795  mix/android.hardware.media.c2-V1-ndk.so
+361930f5d0be5d4ee2e662e324150426329e55d2a75ae640fcb48e8081b92724  mix/libavservices_minijail.so
+c573b72b17f762450bb9d69586e66206b0eb9e24e5524145cd77aa79fc588552  mix/libcodec2.so
+8a6f9a11db5477260d48ada720e38fa537c996061f4433570b0b201282f078e9  mix/libcodec2_aidl.so
+00ae1deca5d0eb6776e1ea9c073d5aa4e80ba13db2aa5407d1a54b690a5c0b1b  mix/libcodec2_hal_common.so
+40ad6a6542a738518358a77e36c66a4218818fbd91f5827ccbb047aec9c95220  mix/libcodec2_hidl@1.0.so
+a603573fad6d46dec36b11ae76c516b831f3117349c0cd50c5a754e48e9c8deb  mix/libcodec2_hidl_plugin.so
+5b691b8dcd29b69836ad124dc41f32c25acf610c2ec526f2eb1a7637b4666170  mix/libcodec2_vndk.so
+316c5a607ec8554ccc12ee0c1c523cb5fa0067ceb38e54db93fc8ddcbc013109  mix/libstagefright_bufferqueue_helper.so
+store=default
+store=software
+traits=38
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+os3
+33	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+store=default
+store=software
+traits=38
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+timeout_status=124
+os4
+33	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+store=default
+store=software
+traits=38
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+timeout_status=124
+12-14 07:28:02.388  2340  2340 D vendor.dolby.media.c2-default-service-dax: Instantiating Dolby Codec2's IComponentStore HIDL service...
+12-14 07:28:02.388   197   197 I hwservicemanager: getTransport: Cannot find entry android.hardware.media.c2@1.0::IComponentStore/default9 in either framework or device VINTF manifest.
+12-14 07:28:02.388  2340  2340 E HidlServiceManagement: Service android.hardware.media.c2@1.0::IComponentStore/default9 must be in VINTF manifest in order to register/get.
+12-14 07:28:02.388  2340  2340 E vendor.dolby.media.c2-default-service-dax: Cannot register Dolby Codec2's IComponentStore service.
+12-14 07:28:06.406  2349  2349 E vendor.hardware.media.c2.custom: Cannot register Codec2's IComponentStore service with instance name << "android.hardware.media.c2.IComponentStore/vendor0_software".
+12-14 07:28:06.407   196   196 E SELinux : avc:  denied  { add } for pid=2349 uid=2000 name=android.hardware.media.c2.IComponentStore/vendor0_software scontext=u:r:shell:s0 tcontext=u:object_r:default_android_service:s0 tclass=service_manager permissive=0

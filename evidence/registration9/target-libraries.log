@@ -1,0 +1,7 @@
+18e651875ceb301684518d36ac9ccd6caf77d6350566d6a9d96adf75ac4b3a52  /vendor/lib64/libion.so
+361930f5d0be5d4ee2e662e324150426329e55d2a75ae640fcb48e8081b92724  /vendor/lib64/libavservices_minijail.so
+8a6f9a11db5477260d48ada720e38fa537c996061f4433570b0b201282f078e9  /vendor/lib64/libcodec2_aidl.so
+Service android.hardware.media.c2.IComponentStore/default9: not found
+
+running
+Enforcing

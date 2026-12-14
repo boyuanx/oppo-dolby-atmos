@@ -1,0 +1,22 @@
+{
+  "default9_live_in_shell": [
+    false,
+    false
+  ],
+  "marker_in_shell": [
+    "absent",
+    "visible"
+  ],
+  "observation": "framework and audio restarted on same kernel",
+  "processes": {
+    "audioserver": "restarted",
+    "media.extractor": "continuous",
+    "media.hwcodec": "continuous",
+    "media.swcodec": "continuous",
+    "mediaserver": "continuous",
+    "servicemanager": "continuous",
+    "system_server": "restarted",
+    "vndservicemanager": "continuous",
+    "zygote64": "restarted"
+  }
+}

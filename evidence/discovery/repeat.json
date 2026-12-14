@@ -1,0 +1,95 @@
+{
+  "apple_audio_check": false,
+  "boot_hash": "178600cf58f3487045ebe98baebb791f6a275807f86407f2b3c9cada1329dab8",
+  "build": "CPH2841_17.0.1.200(EX01)",
+  "declared_instances": [
+    "default",
+    "software"
+  ],
+  "decoders": {
+    "audio/ac3": null,
+    "audio/ac4": null,
+    "audio/eac3": null,
+    "audio/eac3-joc": null,
+    "audio/mp4a-latm": "c2.android.aac.decoder"
+  },
+  "direct": {
+    "18": false,
+    "5": false,
+    "6": false
+  },
+  "music_route": [
+    "speaker"
+  ],
+  "observed_utc": "2026-12-14T15:41:05.399247+00:00",
+  "processes": {
+    "audioserver": {
+      "age_s": 42502,
+      "pid": 16630,
+      "start_ticks": 2115797
+    },
+    "media.extractor": {
+      "age_s": 43145,
+      "pid": 31350,
+      "start_ticks": 2051493
+    },
+    "media.hwcodec": {
+      "age_s": 43145,
+      "pid": 31355,
+      "start_ticks": 2051494
+    },
+    "media.swcodec": {
+      "age_s": 43145,
+      "pid": 31356,
+      "start_ticks": 2051494
+    },
+    "mediaserver": {
+      "age_s": 43145,
+      "pid": 31351,
+      "start_ticks": 2051494
+    },
+    "servicemanager": {
+      "age_s": 63658,
+      "pid": 1222,
+      "start_ticks": 158
+    },
+    "system_server": {
+      "age_s": 42501,
+      "pid": 16832,
+      "start_ticks": 2115855
+    },
+    "vndservicemanager": {
+      "age_s": 63658,
+      "pid": 1224,
+      "start_ticks": 158
+    },
+    "zygote64": {
+      "age_s": 42502,
+      "pid": 16631,
+      "start_ticks": 2115797
+    }
+  },
+  "stores": {
+    "default": {
+      "declared": true,
+      "live": true
+    },
+    "default9": {
+      "declared": false,
+      "live": false
+    },
+    "dolby": {
+      "declared": false,
+      "live": false
+    },
+    "software": {
+      "declared": true,
+      "live": true
+    },
+    "vendor0_software": {
+      "declared": false,
+      "live": false
+    }
+  },
+  "uptime_s": 63658.94
+}

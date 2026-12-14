@@ -1,0 +1,16 @@
+[    1.678179][    T1] init: ... started service 'servicemanager' has pid 255
+[    1.793360][    T1] init: ... started service 'vold' has pid 272
+[   37.718122][    T1] init: Service 'servicemanager' (pid 255) received SIGKILL
+[   39.164032][    T1] init: ... started service 'servicemanager' has pid 2585
+[   39.909665][    T1] init: Service 'vold' (pid 272) received SIGKILL
+[   39.918112][    T1] init: Service vold has 'reboot_on_failure' option and failed, shutting down system.
+[   39.936513][    T1] init: Got shutdown_command 'reboot,vold-failed' Calling HandlePowerctlMessage()
+[   39.941929][    T1] init: Entering shutdown mode
+[   39.947162][    T1] init: Reboot start, reason: reboot,vold-failed, reboot_target: vold-failed
+[   40.015993][    T1] init: ... started service 'vold' has pid 2765
+[   41.027016][    T1] init: Service 'vold' (pid 2765) received SIGKILL
+[   41.031413][    T1] init: Service vold has 'reboot_on_failure' option and failed, shutting down system.
+[   41.476135][    T1] init: Service 'servicemanager' (pid 2585) received SIGTERM
+[   41.668341][    T1] reboot: Restarting system with command 'vold-failed'
+[    1.662244][    T1] init: ... started service 'servicemanager' has pid 256
+[    1.782662][    T1] init: ... started service 'vold' has pid 273

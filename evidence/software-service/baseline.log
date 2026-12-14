@@ -1,0 +1,13 @@
+android.hardware.media.c2.IComponentStore/default version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+android.hardware.media.c2.IComponentStore/software version=2 hash=2f7448ba8211c5cd1de7bd6c17fe7c5fd034ebbe
+store=default
+store=software
+store=__ApexCodecs__
+traits=41
+component=c2.android.aac.decoder mime=audio/mp4a-latm owner=software
+AAC interface=yes Dolby interface=no
+143bbef2272cfb0725ec39f9affc9013ecc3c82e3fe7e7df3cbaa01cd11bc23e  lab.ext4
+-rwxr-xr-x 1 root   shell  u:object_r:mediaswcodec_exec:s0  36680 2026-12-14 11:46 image/bin/mediaswcodec
+-rw-r--r-- 1 system system u:object_r:system_file:s0        27023 2026-12-14 11:46 image/etc/media_codecs.xml
+-rw-r--r-- 1 system system u:object_r:system_lib_file:s0     5664 2026-12-14 11:46 image/lib64/libdmshal.so
+/dev/block/loop50 /data/local/tmp/swproduct/image ext4 ro,seclabel,nosuid,nodev,relatime 0 0

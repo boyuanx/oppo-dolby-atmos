@@ -1,0 +1,4 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+AtmosSwTest
+Enforcing
+ls: /data/adb/modules: No such file or directory

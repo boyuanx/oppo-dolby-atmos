@@ -1,0 +1,8 @@
+declared default
+declared default9
+declared software
+store default 1 1
+store software 1 1
+store default9 1 0
+store vendor0_software 0 0
+store dolby 0 0

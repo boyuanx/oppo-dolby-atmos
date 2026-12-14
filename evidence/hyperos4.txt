@@ -1,0 +1,30 @@
+vendor.hardware.media.c2.custom (target alone)
+  Donor files including target: vendor.hardware.media.c2.custom
+  Unlocated dependencies: libcodec2_store_mi.so
+  Unique strong imports across donor files: 43
+  Unmatched in modeled dependency set: 1
+vendor.hardware.media.c2.custom (with donor dependencies)
+  Donor files including target: libcodec2_store_mi.so, vendor.hardware.media.c2.custom
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 104
+  Unmatched in modeled dependency set: 0
+libcodec2_soft_ddpdec.so (target alone)
+  Donor files including target: libcodec2_soft_ddpdec.so
+  Unlocated dependencies: libcodec2_soft_common.so, libcodec2_store_mi.so, libdeccfg.so, libdmshal.so, libmisight.so
+  Unique strong imports across donor files: 189
+  Unmatched in modeled dependency set: 45
+libcodec2_soft_ddpdec.so (with donor dependencies)
+  Donor files including target: libcodec2_soft_common.so, libcodec2_soft_ddpdec.so, libcodec2_store_mi.so, libdapparamstorage.so, libdeccfg.so, libdmshal.so, libmisight.so, vendor.dolby.dms-V1-ndk.so
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 390
+  Unmatched in modeled dependency set: 0
+vendor.dolby.dms.service (target alone)
+  Donor files including target: vendor.dolby.dms.service
+  Unlocated dependencies: libdapparamstorage.so, libdlbdsservice.so, libdmshal.so, libmisight.so, vendor.dolby.dms-V1-ndk.so
+  Unique strong imports across donor files: 106
+  Unmatched in modeled dependency set: 23
+vendor.dolby.dms.service (with donor dependencies)
+  Donor files including target: libdapparamstorage.so, libdlbdsservice.so, libdmshal.so, libmisight.so, libxlog.so, vendor.dolby.dms-V1-ndk.so, vendor.dolby.dms.service, vendor.xiaomi.hardware.mediaeventgatherservice-V1-ndk.so
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 309
+  Unmatched in modeled dependency set: 0

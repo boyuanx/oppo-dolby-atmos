@@ -1,0 +1,20 @@
+[    1.003313][   T82] apexd-bootstrap: Found pre-installed APEX /vendor/apex/local.audio.lifecycle.apex
+[    1.614251][    T1] init: ... started service 'servicemanager' has pid 277
+[    1.724853][    T1] init: ... started service 'vold' has pid 293
+[    2.709764][  T349] apexd: Found pre-installed APEX /vendor/apex/local.audio.lifecycle.apex
+[    2.845331][  T349] apexd: Found "/apex/local.audio.lifecycle@1" backed by file /vendor/apex/local.audio.lifecycle.apex
+[    3.513165][    T1] init: ... started service 'zygote' has pid 439
+[    4.589581][    T1] init: ... started service 'media' has pid 593
+[   14.566961][    T1] init: No service found for APEX: local.audio.lifecycle
+[   14.568298][    T1] init: Control message: Processed ctl.apex_unload for 'local.audio.lifecycle' from pid: 349 (/system/bin/apexd)
+[   14.570532][  T349] apexd: Unmounting the current active: /vendor/apex/local.audio.lifecycle.apex
+[   14.573092][  T349] apexd: Unmounting local.audio.lifecycle@1 deferred : 1 detach_mount_point : 0
+[   14.575117][  T349] apexd: Unmounting /apex/local.audio.lifecycle
+[   14.653087][  T349] apexd: Copied new apex local.audio.lifecycle from /data/app-staging/session_934359762/base.apex to the image local.audio.lifecycle_0.apex
+[   14.665817][  T349] apexd: Updated ACTIVE apex list with the new image local.audio.lifecycle_0.apex
+[   14.668114][  T349] apexd: Mapped the image local.audio.lifecycle_0.apex as /dev/block/dm-6
+[   14.671631][  T349] apexd: Activating the new APEX local.audio.lifecycle from /dev/block/dm-6
+[   14.684060][    T1] init: Control message: Processed ctl.apex_load for 'local.audio.lifecycle' from pid: 349 (/system/bin/apexd)
+[   52.624574][    T1] init: starting service 'vendor-dolby-media-c2-hal'...
+[   52.638291][    T1] init: ... started service 'vendor-dolby-media-c2-hal' has pid 2660
+[   85.489265][    T1] init: ... started service 'media' has pid 2811

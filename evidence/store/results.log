@@ -1,0 +1,282 @@
+Android/sdk_phone64_arm64/emu64a:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+9e39bb880aa27aec29374cf7da138df2699f3ea4fbb4c4a0d6ff0da093cfd7de  os3/libcodec2_soft_ac4dec.so
+c02b883a1281a17e7f8ccbcbe4e4b70262be3373fe43f2a22e304f16e8e41289  os3/libcodec2_soft_common.so
+a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0  os3/libcodec2_soft_ddpdec.so
+6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300  os3/libcodec2_store_dolby.so
+72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f  os3/libdapparamstorage.so
+c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7  os3/libdeccfg.so
+f7ed18e66670d75599a3ba063cca69babd9386cb796e5d1bcdaa30ce980e5d00  os3/libdmshal.so
+42f9a1ab6982d40adeb2c69302aaa2a65ac9855855b919e2efce78a3de07fc1a  os3/vendor.dolby.dms-V1-ndk.so
+4a81762a90140e859a9831d02438d8ce521baee46a2b40273d86b617b54aed65  os3/vendor.dolby.hardware.dms@2.0.so
+ea887418b8a77a1c67a22bf2fb73f9cb1bb8150465cc57e567136f30b382727d  os4/libcodec2_soft_ac4dec.so
+a3160763c8dfbd412372efb9e37af692ea52e8af80db51ee1822e30285d2a16e  os4/libcodec2_soft_aihc_dec.so
+82d12c33cde48fb14c58c6f0d148b609cf6b3da220908238f3a49462fb602940  os4/libcodec2_soft_aihc_enc.so
+398e0d573bc99ae6980de50677773709db7a2501b9625ef72ff73b897a3c5083  os4/libcodec2_soft_aivc_dec.so
+769b09e2ac3469836820db1622c867e56569e8eb1890565e1db419522e053890  os4/libcodec2_soft_aivc_enc.so
+1812894426f5f4126f7e16a36b8986173cc7b8c858866cb82405b7d484fe9eff  os4/libcodec2_soft_common.so
+c2bcd2ac3b0340b888a7b3ea543a61c43f377374458bbc0b88db511c107246a3  os4/libcodec2_soft_ddpdec.so
+2cfb9137ca0f55511df04c31c2527f29cf609b301f35e4bab12ee649fc04eb80  os4/libcodec2_soft_mihc_dec.so
+07f5c30e20db7f79d5e9d329bb6c92c389ca2a804671320cd34e0f001220f6ce  os4/libcodec2_soft_mihc_enc.so
+135f36a96595b2efa91cbda86e3db6fa8e8df397c7233ae718240f283c1ede1e  os4/libcodec2_store_mi.so
+025e918c18fd5335f4e012d0dd5252f7e06bd133c635e7f2e54faf4b520fb066  os4/libdapparamstorage.so
+69aef1fb5bc777079c2bb61df87119ee4b997dae7808c1eb7b9af212e025e0ea  os4/libdeccfg.so
+ae31a8542f6607458107375656e473eded8f155e5ee91d6db5ba2d9cbe8a293b  os4/libdmshal.so
+81a00eb87fb6ce3814fea4ab7e85c0eb60c93ccf6376b3dfb111166867823ff7  os4/libmisight.so
+0793fe5ff27350ebeb8ae5855b4ac960c9daaeb0d7886eefede9d4e9dd605732  os4/vendor.dolby.dms-V1-ndk.so
+48ea371b6d10ef3777161f45fe3b63602a3840f26d3aa4659f0a57552d181795  oppo/android.hardware.media.c2-V1-ndk.so
+c573b72b17f762450bb9d69586e66206b0eb9e24e5524145cd77aa79fc588552  oppo/libcodec2.so
+00ae1deca5d0eb6776e1ea9c073d5aa4e80ba13db2aa5407d1a54b690a5c0b1b  oppo/libcodec2_hal_common.so
+5b691b8dcd29b69836ad124dc41f32c25acf610c2ec526f2eb1a7637b4666170  oppo/libcodec2_vndk.so
+d71ef67c5e2c4dc90bf4c634e5bb4ea4deb604f6d0146546f1f0bce34badd7ad  oppo/libstagefright_foundation.so
+os4 tone
+store=android.componentStore.mi
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.mi.aihc.decoder type=audio/aihc rank=8
+component=c2.mi.aihc.encoder type=audio/aihc rank=8
+component=c2.mi.aivc.decoder type=audio/aivc rank=8
+component=c2.mi.aivc.encoder type=audio/aivc rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+component=c2.mi.mihc.decoder type=audio/mihc rank=8
+component=c2.mi.mihc.encoder type=audio/mihc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os4/libcodec2_store_mi.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os4/libmisight.so
+loaded=/data/local/tmp/os4/libdeccfg.so
+loaded=/data/local/tmp/os4/libdmshal.so
+loaded=/data/local/tmp/os4/libcodec2_soft_common.so
+loaded=/data/local/tmp/os4/libdapparamstorage.so
+loaded=/data/local/tmp/os4/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ddpdec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_enc.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=32 bytes=182780
+decode=0
+release=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  os4-tone.pcm
+os4 joc
+store=android.componentStore.mi
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.mi.aihc.decoder type=audio/aihc rank=8
+component=c2.mi.aihc.encoder type=audio/aihc rank=8
+component=c2.mi.aivc.decoder type=audio/aivc rank=8
+component=c2.mi.aivc.encoder type=audio/aivc rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+component=c2.mi.mihc.decoder type=audio/mihc rank=8
+component=c2.mi.mihc.encoder type=audio/mihc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os4/libcodec2_store_mi.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os4/libmisight.so
+loaded=/data/local/tmp/os4/libdeccfg.so
+loaded=/data/local/tmp/os4/libdmshal.so
+loaded=/data/local/tmp/os4/libcodec2_soft_common.so
+loaded=/data/local/tmp/os4/libdapparamstorage.so
+loaded=/data/local/tmp/os4/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ddpdec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_enc.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+release=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  os4-joc.pcm
+os4 surround
+store=android.componentStore.mi
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.mi.aihc.decoder type=audio/aihc rank=8
+component=c2.mi.aihc.encoder type=audio/aihc rank=8
+component=c2.mi.aivc.decoder type=audio/aivc rank=8
+component=c2.mi.aivc.encoder type=audio/aivc rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+component=c2.mi.mihc.decoder type=audio/mihc rank=8
+component=c2.mi.mihc.encoder type=audio/mihc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os4/libcodec2_store_mi.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os4/libmisight.so
+loaded=/data/local/tmp/os4/libdeccfg.so
+loaded=/data/local/tmp/os4/libdmshal.so
+loaded=/data/local/tmp/os4/libcodec2_soft_common.so
+loaded=/data/local/tmp/os4/libdapparamstorage.so
+loaded=/data/local/tmp/os4/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aihc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_aivc_enc.so
+loaded=/data/local/tmp/os4/libcodec2_soft_ddpdec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_dec.so
+loaded=/data/local/tmp/os4/libcodec2_soft_mihc_enc.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=100 bytes=600572
+decode=0
+release=0
+6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264  os4-surround.pcm
+os3 tone
+store=vendor.componentStore.dolby
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os3/libcodec2_store_dolby.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os3/libdeccfg.so
+loaded=/data/local/tmp/os3/libdmshal.so
+loaded=/data/local/tmp/os3/libcodec2_soft_common.so
+loaded=/data/local/tmp/os3/libdapparamstorage.so
+loaded=/data/local/tmp/os3/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os3/vendor.dolby.hardware.dms@2.0.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ddpdec.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=32 bytes=182780
+decode=0
+release=0
+7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6  os3-tone.pcm
+os3 joc
+store=vendor.componentStore.dolby
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os3/libcodec2_store_dolby.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os3/libdeccfg.so
+loaded=/data/local/tmp/os3/libdmshal.so
+loaded=/data/local/tmp/os3/libcodec2_soft_common.so
+loaded=/data/local/tmp/os3/libdapparamstorage.so
+loaded=/data/local/tmp/os3/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os3/vendor.dolby.hardware.dms@2.0.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ddpdec.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=2361 bytes=14492156
+decode=0
+release=0
+7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea  os3-joc.pcm
+os3 surround
+store=vendor.componentStore.dolby
+component=c2.dolby.ac4.decoder type=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder type=audio/eac3-joc rank=8
+loaded=/data/local/tmp/interface
+loaded=/data/local/tmp/oppo/libcodec2_vndk.so
+loaded=/data/local/tmp/oppo/libcodec2.so
+loaded=/data/local/tmp/oppo/android.hardware.media.c2-V1-ndk.so
+loaded=/data/local/tmp/oppo/libstagefright_foundation.so
+loaded=/data/local/tmp/os3/libcodec2_store_dolby.so
+loaded=/data/local/tmp/oppo/libcodec2_hal_common.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ac4dec.so
+loaded=/data/local/tmp/os3/libdeccfg.so
+loaded=/data/local/tmp/os3/libdmshal.so
+loaded=/data/local/tmp/os3/libcodec2_soft_common.so
+loaded=/data/local/tmp/os3/libdapparamstorage.so
+loaded=/data/local/tmp/os3/vendor.dolby.dms-V1-ndk.so
+loaded=/data/local/tmp/os3/vendor.dolby.hardware.dms@2.0.so
+loaded=/data/local/tmp/os3/libcodec2_soft_ddpdec.so
+createInterface=0
+name=c2.dolby.eac3.decoder
+media types query=0
+input=audio/eac3-joc
+output=audio/raw
+output config=0 failures=0
+output query=0 rate=48000 channels=2
+createComponent=0
+setListener=0
+start=0
+pool=0
+PCM encoding query=6
+final query=0 rate=48000 channels=2 encoding=0
+stop=0 frames=100 bytes=600572
+decode=0
+release=0
+6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264  os3-surround.pcm

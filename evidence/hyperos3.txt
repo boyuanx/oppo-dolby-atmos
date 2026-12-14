@@ -1,0 +1,30 @@
+vendor.dolby.media.c2-default-service-dax (target alone)
+  Donor files including target: vendor.dolby.media.c2-default-service-dax
+  Unlocated dependencies: android.hardware.media.c2@1.1.so, android.hardware.media.c2@1.2.so, libcodec2_hidl@1.1.so, libcodec2_hidl@1.2.so, libcodec2_store_dolby.so
+  Unique strong imports across donor files: 43
+  Unmatched in modeled dependency set: 1
+vendor.dolby.media.c2-default-service-dax (with donor dependencies)
+  Donor files including target: android.hardware.media.c2@1.1.so, android.hardware.media.c2@1.2.so, libcodec2_hidl@1.1.so, libcodec2_hidl@1.2.so, libcodec2_store_dolby.so, vendor.dolby.media.c2-default-service-dax
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 478
+  Unmatched in modeled dependency set: 0
+libcodec2_soft_ddpdec.so (target alone)
+  Donor files including target: libcodec2_soft_ddpdec.so
+  Unlocated dependencies: libcodec2_soft_common.so, libcodec2_store_dolby.so, libdeccfg.so, libdmshal.so
+  Unique strong imports across donor files: 186
+  Unmatched in modeled dependency set: 42
+libcodec2_soft_ddpdec.so (with donor dependencies)
+  Donor files including target: libcodec2_soft_common.so, libcodec2_soft_ddpdec.so, libcodec2_store_dolby.so, libdapparamstorage.so, libdeccfg.so, libdmshal.so, vendor.dolby.dms-V1-ndk.so, vendor.dolby.hardware.dms@2.0.so
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 509
+  Unmatched in modeled dependency set: 0
+vendor.dolby.dms.service (target alone)
+  Donor files including target: vendor.dolby.dms.service
+  Unlocated dependencies: libdapparamstorage.so, libdlbdsservice.so, libdmshal.so, vendor.dolby.dms-V1-ndk.so
+  Unique strong imports across donor files: 106
+  Unmatched in modeled dependency set: 23
+vendor.dolby.dms.service (with donor dependencies)
+  Donor files including target: libdapparamstorage.so, libdlbdsservice.so, libdmshal.so, libxlog.so, vendor.dolby.dms-V1-ndk.so, vendor.dolby.dms.service, vendor.dolby.hardware.dms@2.0.so, vendor.xiaomi.hardware.mediaeventgatherservice-V1-ndk.so
+  Unlocated dependencies: none
+  Unique strong imports across donor files: 417
+  Unmatched in modeled dependency set: 0

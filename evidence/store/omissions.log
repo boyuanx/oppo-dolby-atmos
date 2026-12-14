@@ -1,0 +1,32 @@
+omit os3/libcodec2_soft_ac4dec.so
+store=vendor.componentStore.dolby
+could not dlopen libcodec2_soft_ac4dec.so: dlopen failed: library "libcodec2_soft_ac4dec.so" not found
+exit=134
+omit os4/libcodec2_soft_ac4dec.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_ac4dec.so: dlopen failed: library "libcodec2_soft_ac4dec.so" not found
+exit=134
+omit os4/libcodec2_soft_aihc_dec.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_aihc_dec.so: dlopen failed: library "libcodec2_soft_aihc_dec.so" not found
+exit=134
+omit os4/libcodec2_soft_aihc_enc.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_aihc_enc.so: dlopen failed: library "libcodec2_soft_aihc_enc.so" not found
+exit=134
+omit os4/libcodec2_soft_aivc_dec.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_aivc_dec.so: dlopen failed: library "libcodec2_soft_aivc_dec.so" not found
+exit=134
+omit os4/libcodec2_soft_aivc_enc.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_aivc_enc.so: dlopen failed: library "libcodec2_soft_aivc_enc.so" not found
+exit=134
+omit os4/libcodec2_soft_mihc_dec.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_mihc_dec.so: dlopen failed: library "libcodec2_soft_mihc_dec.so" not found
+exit=134
+omit os4/libcodec2_soft_mihc_enc.so
+store=android.componentStore.mi
+could not dlopen libcodec2_soft_mihc_enc.so: dlopen failed: library "libcodec2_soft_mihc_enc.so" not found
+exit=134

@@ -1,0 +1,3 @@
+ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537  /proc/1/root/apex/com.android.media.swcodec/bin/mediaswcodec
+b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7  /proc/1/root/apex/com.android.media.swcodec/lib64/libdmshal.so
+f4f87159bec4b10a623c7eee98dbd2b5f02fe4c085a4ae11428bb4f387164af8  /proc/1/root/apex/com.android.media.swcodec/etc/media_codecs.xml

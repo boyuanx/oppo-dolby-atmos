@@ -1,0 +1,16 @@
+reboot,vold-failed
+    State: RUNNING_UNLOCKED
+private mounted null
+emulated;0 mounted null
+package:/system/framework/framework-res.apk
+0
+Service vold: found
+52.59 79.78
+28ee24a32ef1274cbf7c3907a5651db801ffb16af7a205dc2197de0a942d0289  /proc/sys/kernel/random/boot_id
+declared default
+declared software
+store default 1 1
+store software 1 1
+store default9 0 0
+store vendor0_software 0 0
+store dolby 0 0

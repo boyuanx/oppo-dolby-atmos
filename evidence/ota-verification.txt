@@ -1,0 +1,5 @@
+verified payload CRC and SHA-256 5a2192e051bb62a966ca99c0907c4c9f1fe2daf29d6fe9f57f79ab5feb3f558c
+odm [5086076928] Counter({8: 2101, 0: 258, 1: 67})
+odm verified 2bf719cc9e13aa8030f721ce7042fc05a5154ef000eac82249b69ec5a618a86b
+vendor [539299840] Counter({8: 255, 1: 2, 0: 1})
+vendor verified 4be4132e0ffdeedb1aad45cbb1840570607854f8acba4e9dead54f2cafe832e0

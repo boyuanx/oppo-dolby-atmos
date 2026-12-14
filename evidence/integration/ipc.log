@@ -1,0 +1,9 @@
+Performing Streamed Install
+Success
+os3 sample=tone client=3749 worker=3729 sent=24576 received=182780 sha256=7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6
+os3 sample=joc client=3791 worker=3783 sent=6044160 received=14492156 sha256=7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea
+os3 sample=surround client=3834 worker=3826 sent=256000 received=600572 sha256=6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264
+os4 sample=tone client=3876 worker=3869 sent=24576 received=182780 sha256=7365b480dbb2554f5be344297364fa18fb08758098a6440e81bc135787d721e6
+os4 sample=joc client=3918 worker=3911 sent=6044160 received=14492156 sha256=7e6d0c5a48ae7979e0eac2e6645deb8952a04cb7e8d8c1e92747d5bd405c5cea
+os4 sample=surround client=3960 worker=3953 sent=256000 received=600572 sha256=6c63a8a311c4406cd7cdc6f293ea18dc09dfcd953300453a3b81db8901a9f264
+equal-length different content rejected before decode (exit 7)

@@ -1,0 +1,8 @@
+drwxr-xr-x 92 root   root   1860 1970-02-23 07:50 /apex
+drwxr-xr-x  6 system system 4096 1969-12-31 16:00 /apex/com.android.media.swcodec
+drwxr-xr-x  2 root   root   1913 2026-11-04 06:34 /system/apex
+-rw-r--r-- 1 root root 16376422 2026-11-04 06:34 com.google.android.media.swcodec_compressed.apex
+<apex-info moduleName="com.android.media.swcodec" modulePath="/dev/block/dm-119" preinstalledModulePath="/system/apex/com.google.android.media.swcodec_compressed.apex" versionCode="372042380" versionName="" isFactory="false" isActive="true" lastUpdateMillis="1793818383" provideSharedApexLibs="false"
+<apex-info moduleName="com.android.media.swcodec" modulePath="/system/apex/com.google.android.media.swcodec_compressed.apex" preinstalledModulePath="/system/apex/com.google.android.media.swcodec_compressed.apex" versionCode="371018040" versionName="" isFactory="true" isActive="false" lastUpdateMilli
+running
+31356

@@ -1,0 +1,10 @@
+boot
+[    0.525867][    T1] init: Failed to read vbmeta partitions.
+custom
+[    0.529531][    T1] init: Failed to read vbmeta partitions.
+[    3.845532][    T1] init: starting service 'atmos-goldfish'...
+[    3.851059][    T1] init: ... started service 'atmos-goldfish' has pid 465
+repeat
+[    0.539526][    T1] init: Failed to read vbmeta partitions.
+[    3.867634][    T1] init: starting service 'atmos-goldfish'...
+[    3.874827][    T1] init: ... started service 'atmos-goldfish' has pid 468

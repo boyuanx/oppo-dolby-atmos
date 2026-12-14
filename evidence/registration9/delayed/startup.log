@@ -1,0 +1,30 @@
+[    8.793835][  T254] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[    8.805717][  T254] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[    8.815325][    T1] init: Control message: Could not find 'aidl/android.hardware.media.c2.IComponentStore/default9' for ctl.interface_start from pid: 254 (/system/bin/servicemanager)
+[    8.827483][  T954] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Tried to start aidl service android.hardware.media.c2.IComponentStore/default9 as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+[    9.817606][  T254] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[    9.834807][    T1] init: Control message: Could not find 'aidl/android.hardware.media.c2.IComponentStore/default9' for ctl.interface_start from pid: 254 (/system/bin/servicemanager)
+[    9.841323][ T1156] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Tried to start aidl service android.hardware.media.c2.IComponentStore/default9 as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+[   10.834378][  T254] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Since 'android.hardware.media.c2.IComponentStore/default9' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+[   10.849019][    T1] init: Control message: Could not find 'aidl/android.hardware.media.c2.IComponentStore/default9' for ctl.interface_start from pid: 254 (/system/bin/servicemanager)
+[   10.852237][ T1352] servicemanager: Caller(pid=947,uid=1013,sid=u:r:mediacodeclist_generator:s0) Tried to start aidl service android.hardware.media.c2.IComponentStore/default9 as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+[   11.706638][    T1] init: processing action (sys.boot_completed=1) from (/vendor/etc/init/android.hardware.media.c2-default-service.rc:9)
+[   11.709935][    T1] init: starting service 'atmos-goldfish'...
+[   11.723681][    T1] init: ... started service 'atmos-goldfish' has pid 1467
+[   11.767208][  T254] servicemanager: Caller(pid=1467,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   11.785827][  T254] servicemanager: Caller(pid=1467,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   13.072345][  T254] servicemanager: Caller(pid=957,uid=10121,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   13.098589][  T254] servicemanager: Caller(pid=579,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   26.635979][    T1] init: Service 'android-hardware-media-c2-goldfish' (pid 437) received SIGSYS
+[   27.678297][    T1] init: Service 'atmos-goldfish' (pid 1467) received SIGSYS
+[   27.682744][    T1] init: Sending SIGKILL to service 'atmos-goldfish' (pid 1467) process group...
+[   27.688611][    T1] init: starting service 'atmos-goldfish'...
+[   27.709483][    T1] init: ... started service 'atmos-goldfish' has pid 2521
+[   27.744981][  T254] servicemanager: Caller(pid=2521,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   27.757049][  T254] servicemanager: Caller(pid=2521,uid=1013,sid=u:r:mediacodec:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   43.107770][  T254] servicemanager: Caller(pid=3794,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   63.356221][  T254] servicemanager: Caller(pid=3834,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[   64.089657][  T254] servicemanager: Caller(pid=3859,uid=10156,sid=u:r:untrusted_app_34:s0:c156,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[  152.986805][  T254] servicemanager: Caller(pid=4193,uid=10156,sid=u:r:untrusted_app_34:s0:c156,c256,c512,c768) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[  286.825789][  T254] servicemanager: Caller(pid=4513,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.
+[  286.884322][  T254] servicemanager: Caller(pid=4518,uid=2000,sid=u:r:shell:s0) Found android.hardware.media.c2.IComponentStore/default9 in device VINTF manifest.

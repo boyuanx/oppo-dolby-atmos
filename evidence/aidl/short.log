@@ -1,0 +1,28 @@
+Android/sdk_phone64_arm64/emu64a:16/BE2A.250530.026.D1/13818094:userdebug/test-keys
+Enforcing
+474e73e3ccb4f2161a680104de274ed4a452cd596446ef942c477c1610ab7d81  adapter
+b18ccede821426ddddb4605656d84e023414da10c45e469a4bb6f2983ab57560  aidl_service
+abbc418f2e415fcca82a517028fad8b7bd7c4659f38b63f0a94a8920d4031bca  fixture.ec3
+client_pid=2588
+server_pid=2589
+store=vendor.componentStore.dolby
+adapter_status=0
+binder_remote=1 version=1 hash=d4c3897135ef9475dee2021ac39a41ae79c7690e
+component=c2.dolby.ac4.decoder media=audio/ac4 rank=8
+component=c2.dolby.eac3.decoder media=audio/eac3-joc rank=8
+configurable=c2.dolby.eac3.decoder
+negative_status=2 empty=1
+pool=No error present=1
+create=No error present=1
+config=0 failures=0
+start=No error remote=1
+callback=1 bytes=0 eos=0
+callback=2 bytes=0 eos=0
+callback=3 bytes=4604 eos=0
+callback=4 bytes=6144 eos=0
+callback=100 bytes=6144 eos=1
+packets=100 callbacks=100 eos=1 bytes=600572
+transfer=0
+stop=No error release=No error
+exit=0
+f21ea12631252735125d207010e796d2fd1e5d5e9d3d6619c2b94506b2f11b0c  returned.pcm

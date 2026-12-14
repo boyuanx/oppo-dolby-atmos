@@ -1,0 +1,42 @@
+Enforcing
+504
+0
+cf7ce7f2be5925f1cbb97155a1330ec92cb5113dfb181d1e7d3b8e527f519a6b  -
+stock bin/mediaswcodec 0 2000 755 u:object_r:mediaswcodec_exec:s0 eb34a204fa5e0f76aa541be7884b6aa0e3f2e5f1f9652df44c738a2c008b1080
+stock etc/media_codecs.xml 1000 1000 644 u:object_r:system_file:s0 aa23ce5830657087d82a86b8a9fdad7007097460f622950e9cdfc31bd3a146cb
+stock lib64/libcodec2_soft_ddpdec.so absent
+stock lib64/libcodec2_store_dolby.so absent
+stock lib64/libdapparamstorage.so absent
+stock lib64/libdeccfg.so absent
+stock lib64/libdmshal.so absent
+template 1000 1000 644 u:object_r:system_lib_file:s0
+defaults bin/mediaswcodec 0 0 644 u:object_r:system_file:s0 ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537
+defaults etc/media_codecs.xml 0 0 644 u:object_r:system_file:s0 d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259
+defaults lib64/libcodec2_soft_ddpdec.so 0 0 644 u:object_r:system_file:s0 a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0
+defaults lib64/libcodec2_store_dolby.so 0 0 644 u:object_r:system_file:s0 6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300
+defaults lib64/libdapparamstorage.so 0 0 644 u:object_r:system_file:s0 72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f
+defaults lib64/libdeccfg.so 0 0 644 u:object_r:system_file:s0 c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7
+defaults lib64/libdmshal.so 0 0 644 u:object_r:system_file:s0 b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7
+adjusted bin/mediaswcodec 0 2000 755 u:object_r:mediaswcodec_exec:s0 ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537
+adjusted etc/media_codecs.xml 1000 1000 644 u:object_r:system_file:s0 d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259
+adjusted lib64/libcodec2_soft_ddpdec.so 1000 1000 644 u:object_r:system_lib_file:s0 a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0
+adjusted lib64/libcodec2_store_dolby.so 1000 1000 644 u:object_r:system_lib_file:s0 6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300
+adjusted lib64/libdapparamstorage.so 1000 1000 644 u:object_r:system_lib_file:s0 72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f
+adjusted lib64/libdeccfg.so 1000 1000 644 u:object_r:system_lib_file:s0 c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7
+adjusted lib64/libdmshal.so 1000 1000 644 u:object_r:system_lib_file:s0 b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7
+moved bin/mediaswcodec 0 2000 755 u:object_r:mediaswcodec_exec:s0 ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537
+moved etc/media_codecs.xml 1000 1000 644 u:object_r:system_file:s0 d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259
+moved lib64/libcodec2_soft_ddpdec.so 1000 1000 644 u:object_r:system_lib_file:s0 a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0
+moved lib64/libcodec2_store_dolby.so 1000 1000 644 u:object_r:system_lib_file:s0 6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300
+moved lib64/libdapparamstorage.so 1000 1000 644 u:object_r:system_lib_file:s0 72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f
+moved lib64/libdeccfg.so 1000 1000 644 u:object_r:system_lib_file:s0 c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7
+moved lib64/libdmshal.so 1000 1000 644 u:object_r:system_lib_file:s0 b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7
+Error: AnyHow(No such file or directory (os error 2))
+mount-status=1
+projected bin/mediaswcodec 0 2000 755 u:object_r:mediaswcodec_exec:s0 ccaa90928d0e501d2c636e9002aa7b2ecb4180aa54c881362d69e505bc60e537
+projected etc/media_codecs.xml 1000 1000 644 u:object_r:system_file:s0 d51e3f12a0a81cd758e4b1ef37b0f6b043357587ec1b39bfb2cf261369d74259
+projected lib64/libcodec2_soft_ddpdec.so 1000 1000 644 u:object_r:system_lib_file:s0 a6b3d09814e10e9020d1a9c3ef5345d22851911a82dd3961fa3605f450f3f4f0
+projected lib64/libcodec2_store_dolby.so 1000 1000 644 u:object_r:system_lib_file:s0 6f2315ed14f2b53583baa697f4c49dc0019dbd3bcff20eae5178fcc1ad9d9300
+projected lib64/libdapparamstorage.so 1000 1000 644 u:object_r:system_lib_file:s0 72f21f33d173410c14e521a5f29a1b22179646f530e0668f85a79016a07dd53f
+projected lib64/libdeccfg.so 1000 1000 644 u:object_r:system_lib_file:s0 c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7
+projected lib64/libdmshal.so 1000 1000 644 u:object_r:system_lib_file:s0 b47154bef79bbd3f382ef63fb8abec2dd13c7f7a096ac92ad4dca0b24d0e53e7

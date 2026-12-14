@@ -1,0 +1,8 @@
+before manager=255 vold=272
+37.68 40.49
+manager=2585 vold=272 ready=true
+39.25 41.40
+Service vold: not found
+manager=2585 vold=2765
+40.01 41.40
+Service vold: found
