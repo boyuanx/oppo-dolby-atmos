@@ -1,0 +1,63 @@
+# Atmos EQ
+
+Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
+
+```sh
+bash companion/build.sh
+adb install -r build/AtmosEQ.apk
+```
+
+Open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
+
+## Modes
+
+Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
+
+Choose a mode beside **Presets**. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Tap **Channel level** for trim or **All channels** for the shared curve and preamp.
+
+Double-tap a graph point or tap its dB value to reset just that band. On a speaker, this clears the local adjustment and retains the shared gain. The circular arrow resets the whole selected channel.
+
+The dashed line shows the shared settings and the solid line adds the channel adjustment before trim. A dot marks edits and a cross marks mute. Tap **7.1.4** to fold the map. Channel adjustments apply only to decoded spatialized 48 kHz 7.1.4 PCM. The **STEREO** badge means only the shared EQ applies. You can still edit individual speakers. Those changes take effect on 7.1.4 playback.
+
+Pro scrolls horizontally. It limits combined shared and channel adjustments to ±15 dB per band and total attenuation to 60 dB per channel. Each mode saves its own curve.
+
+## Presets
+
+Open **Presets → Save as new** to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
+
+After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Select a preset from older versions once before editing to enable updates.
+
+**Export all** writes the named presets to one JSON file. **Import** adds new names without overwriting existing ones or changing playback. The library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
+
+## Playback
+
+The header identifies a recognized decoder from the playing process’s current audio clients. It omits the codec if the match is ambiguous or unavailable. The channel layout and rate describe the decoded track.
+
+The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
+
+Playback callbacks and periodic checks follow active playback. Switching off closes the pipe and releases the effect. A lost helper requires a new connection. Revoking a KernelSU grant may leave an existing helper alive until it exits. Switch off before revoking access.
+
+## Tests
+
+```sh
+javac -d build/eq-tests companion/{Players,ChannelMix}.java companion/test/{PlayersTest,ChannelMixTest}.java
+java -cp build/eq-tests local.audio.atmos.PlayersTest
+java -cp build/eq-tests local.audio.atmos.ChannelMixTest
+bash companion/test/build.sh "$PRIVATE_OUT"
+bash companion/test/build-root.sh
+```
+
+For the root test use a disposable Android 17 arm64 emulator with audio disabled, the dedicated legacy effect registered, both APKs installed and ADB running as shell. RootTest uses AOSP debug su syntax to launch the same helper command. It expects the dedicated effect and no ten-band mixer. The fixture loops zeros.
+
+```sh
+adb -s "$AVD" push build/RootTest.jar /data/local/tmp/
+adb -s "$AVD" shell 'am start -S -n local.audio.panelcaller/.LabEffect
+sleep 1
+apk=$(pm path local.audio.atmos | cut -d: -f2)
+uid=$(pm list packages -U local.audio.panelcaller | cut -d: -f3)
+CLASSPATH=/data/local/tmp/RootTest.jar:$apk app_process /system/bin local.audio.atmos.RootTest "$apk" "$uid"'
+```
+
+For replacement testing append `rotate` after the UID and restart the silent fixture three seconds after starting the client. Remove both test packages and restore the emulator audio configuration afterward.
+
+The stock emulator rejects app-initiated root. The UI denial state and shell-to-root processing tests run separately. See the [phone results](../product/effect/LAB.md) for live playback checks.

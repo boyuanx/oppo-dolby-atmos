@@ -20,6 +20,10 @@ After temporary root and a KernelSU soft reboot, the module checks the decoder a
 
 If you already have the trial installed, see the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery instructions](evidence/oppo-live/README.md#state-and-recovery).
 
+## Optional equalizer
+
+[Atmos EQ](companion/README.md) provides 5, 10 and 31 bands, named presets and individual 7.1.4 channel controls. Stereo playback uses the shared EQ. The [audio effect](product/effect/README.md) requires separate activation after each reboot.
+
 ## Verify the results
 
 Run the recorded playback and recovery tests with Python 3.9 or later. They work offline without a phone.
