@@ -39,7 +39,7 @@ After editing a saved or loaded preset, choose **Presets → Update · [name]** 
 
 ## Playback
 
-The header identifies a recognized decoder from the playing process’s current audio clients. It omits the codec if the match is ambiguous or unavailable. The channel layout and rate describe the decoded track.
+The room crossfades when playback switches between stereo and 7.1.4. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
 

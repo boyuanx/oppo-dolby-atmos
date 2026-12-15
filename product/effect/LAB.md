@@ -2,9 +2,13 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Companion 0.17.1
+
+With Studio 0.17 on the Oppo, Apple Music switched between 44.1 kHz stereo and spatialized 48 kHz 7.1.4. The effect followed the session in both directions. The rooms crossfaded and the stereo settings returned unchanged. Dolby Mobile appeared with either slider active and cleared with both at zero. Dolby Atmos appeared for 7.1.4 with a confirmed JOC decoder.
+
 ## Studio 0.17
 
-The stereo room uses slider settings only. The insert rejects the retired meter request. Emulator and Oppo AIDL tests passed all 16 combinations, bypass and volume tracking. On the Oppo, Apple Music stereo remained active through all four speaker positions and woofer lighting levels. The room pixels matched across settled frames and after restoring the original settings. Live 7.1.4 switching was not tested on this build.
+The stereo room uses slider settings only. The insert rejects the retired meter request. Emulator and Oppo AIDL tests passed all 16 combinations, bypass and volume tracking. On the Oppo, Apple Music stereo remained active through all four speaker positions and woofer lighting levels. The room pixels matched across settled frames and after restoring the original settings.
 
 ## Studio 0.16
 
