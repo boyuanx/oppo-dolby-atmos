@@ -51,6 +51,10 @@ final class PresetLibrary {
 
     private static String key(int bands) { return "currentPreset." + bands; }
 
+    static void clearSelection(SharedPreferences prefs, int bands) {
+        prefs.edit().remove(key(bands)).apply();
+    }
+
     String selected(SharedPreferences prefs, int bands) {
         String name = prefs.getString(key(bands), null);
         CurveSettings curve = entries.get(name);

@@ -92,10 +92,13 @@ public final class PresetTest {
         copy.save(prefs);
         if (!PresetLibrary.load(prefs).encode().equals(json)) throw new AssertionError("Saved library");
         library.entries.forEach((name, original) -> {
-            copy.entries.get(name).restore(prefs);
+            if (!copy.select(prefs, name)) throw new AssertionError(name);
             CurveSettings actual = new CurveSettings(prefs);
             if (actual.preset != 3) throw new AssertionError("Custom preset not selected");
+            PresetLibrary.clearSelection(prefs, actual.hz.length);
             actual.choose(0);
+            if (copy.selected(prefs, actual.hz.length) != null || actual.preamp != 0
+                    || !Arrays.equals(actual.levels, new int[actual.hz.length])) throw new AssertionError("Flat");
             actual.choose(3);
             if (!Arrays.equals(original.levels, actual.levels) || original.preamp != actual.preamp
                     || !original.mix.encode().equals(actual.mix.encode())) throw new AssertionError(name);

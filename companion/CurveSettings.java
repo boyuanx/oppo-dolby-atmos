@@ -3,8 +3,6 @@ package local.audio.atmos;
 import android.content.SharedPreferences;
 
 final class CurveSettings {
-    private static final int[][] BASS = {{350,150,0,-50,0}, {400,350,250,150,50,0,-50,-50,0,0}};
-    private static final int[][] VOCAL = {{-150,-50,150,250,50}, {-200,-150,-100,-50,50,150,250,200,100,50}};
     final boolean advanced, pro;
     final int[] hz;
     final int[] levels;
@@ -78,17 +76,10 @@ final class CurveSettings {
     }
 
     void choose(int index) {
-        if (pro && index != 0 && index != 3) throw new IllegalArgumentException();
+        if (index != 0 && index != 3) throw new IllegalArgumentException();
         preset = index;
-        int mode = advanced ? 1 : 0;
-        for (int i = 0; i < hz.length; i++) {
-            switch (index) {
-                case 1: levels[i] = BASS[mode][i]; break;
-                case 2: levels[i] = VOCAL[mode][i]; break;
-                case 3: levels[i] = prefs.getInt(prefix + "custom" + hz[i], 0); break;
-                default: levels[i] = 0;
-            }
-        }
+        for (int i = 0; i < hz.length; i++)
+            levels[i] = index == 3 ? prefs.getInt(prefix + "custom" + hz[i], 0) : 0;
         preamp = index == 3 ? prefs.getInt(prefix + "customPreamp", 0) : 0;
         save();
     }

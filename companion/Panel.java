@@ -28,7 +28,8 @@ public final class Panel extends Activity {
     private int activeBand = -1, lastBand;
     private TextView headroom;
     private int viewportHeight;
-    private final Button[] presets = new Button[4];
+    private LinearLayout presets;
+    private PresetLibrary savedPresets;
     private Button mode, library;
     private Dialog presetDialog;
     private static final int IMPORT = 31, EXPORT = 32;
@@ -172,7 +173,8 @@ public final class Panel extends Activity {
 
     private void buildEditor() {
         editor.removeAllViews();
-        java.util.Arrays.fill(presets, null);
+        presets = null;
+        savedPresets = null;
         mute = reset = null;
         all.setSelected(selected < 0);
         GradientDrawable dot = new GradientDrawable();
@@ -196,7 +198,6 @@ public final class Panel extends Activity {
         plot = new FrameLayout(this);
         editor.addView(plot, -1, dp(126));
         gainControls();
-        if (selected < 0) presetControls();
         bindCurve(false);
     }
 
@@ -210,10 +211,7 @@ public final class Panel extends Activity {
         room.update(model);
         mode.setText(model.pro ? "Pro  /  31 bands  ▾" : model.advanced ?
                 "Advanced  /  10 bands  ▾" : "Basic  /  5 bands  ▾");
-        if (selected < 0) {
-            presets[1].setVisibility(model.pro ? View.GONE : View.VISIBLE);
-            presets[2].setVisibility(model.pro ? View.GONE : View.VISIBLE);
-        }
+        if (selected < 0) rebuildPresets();
         plot.removeAllViews();
         graph = new ResponseView(this, model, shared == null ? null : shared.levels,
                 this::edit, this::selectBand);
@@ -293,18 +291,69 @@ public final class Panel extends Activity {
     }
 
     private void presetControls() {
-        LinearLayout bar = row(editor);
-        bar.setPadding(dp(12), 0, dp(12), 0);
-        String[] names = {"Flat", "Bass", "Vocal", "Custom"};
-        for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            Button b = presets[i] = chip(bar, names[i], 44);
-            b.setOnClickListener(v -> {
-                model.choose(index);
-                Monitor.update();
-                load();
-            });
+        rebuildPresets();
+        if (selected < 0) select();
+    }
+
+    private void rebuildPresets() {
+        if (selected >= 0) return;
+        if (presets == null) {
+            HorizontalScrollView scroll = new HorizontalScrollView(this);
+            scroll.setHorizontalScrollBarEnabled(false);
+            scroll.setFillViewport(true);
+            scroll.setPadding(dp(12), 0, dp(12), 0);
+            presets = new LinearLayout(this);
+            scroll.addView(presets);
+            editor.addView(scroll, -1, dp(44));
         }
+        presets.removeAllViews();
+        presetChip("Flat").setOnClickListener(v -> choosePreset(0));
+        presetChip("Custom").setOnClickListener(v -> choosePreset(3));
+        try {
+            savedPresets = PresetLibrary.load(Monitor.prefs(this));
+            savedPresets.entries.forEach((name, curve) -> {
+                Button b = presetChip(name);
+                b.setTag(name);
+                b.setContentDescription(name + ", " + curve.hz.length + " bands");
+                b.setOnClickListener(v -> applyPreset(savedPresets, name));
+            });
+        } catch (IllegalStateException error) {
+            savedPresets = null;
+            notice("Couldn't read saved presets");
+        }
+    }
+
+    private Button presetChip(String name) {
+        Button b = chip(presets, name, 44);
+        b.getLayoutParams().width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        b.setSingleLine();
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setMinWidth(dp(88));
+        b.setMaxWidth(dp(200));
+        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setEnabled(!manual);
+        return b;
+    }
+
+    private void choosePreset(int index) {
+        PresetLibrary.clearSelection(Monitor.prefs(this), model.hz.length);
+        model.choose(index);
+        Monitor.update();
+        load();
+    }
+
+    private void applyPreset(PresetLibrary saved, String name) {
+        if (!saved.select(Monitor.prefs(this), name)) {
+            notice("Presets changed. Select a preset again.");
+            presetControls();
+            return;
+        }
+        CurveSettings curve = saved.entries.get(name);
+        Monitor.changeMode(this, curve.advanced, curve.pro);
+        activeBand = -1;
+        lastBand = 0;
+        bindCurve(true);
+        refresh();
     }
 
     private Button action(LinearLayout bar, String title, Runnable click) {
@@ -363,6 +412,7 @@ public final class Panel extends Activity {
                     if (samePreset(current, new CurveSettings(prefs)) && saved.store(prefs, target, current, true))
                         notice("Updated " + target);
                     else notice("Settings changed. Review the preset and try again.");
+                    presetControls();
                     showPresets();
                 });
                 presetDialog.show();
@@ -397,17 +447,7 @@ public final class Panel extends Activity {
             entry.setBackgroundResource(drawable("mode_item"));
             entry.setOnClickListener(v -> {
                 presetDialog.dismiss();
-                if (!saved.select(prefs, name)) {
-                    notice("Presets changed. Select a preset again.");
-                    showPresets();
-                    return;
-                }
-                Monitor.changeMode(this, curve.advanced, curve.pro);
-                activeBand = -1;
-                lastBand = 0;
-                bindCurve(true);
-                refresh();
-                notice("Loaded " + name);
+                applyPreset(saved, name);
             });
             boolean active = name.equals(target);
             label(entry, name, 15, active ? COPPER : WHITE);
@@ -420,6 +460,7 @@ public final class Panel extends Activity {
                 action(actions, "Cancel", this::showPresets);
                 action(actions, "Delete", () -> {
                     if (!saved.delete(prefs, name)) notice("Presets changed. Review the list before deleting.");
+                    presetControls();
                     showPresets();
                 });
                 presetDialog.show();
@@ -472,6 +513,7 @@ public final class Panel extends Activity {
             if (!samePreset(current, new CurveSettings(Monitor.prefs(this)))
                     || !latest.store(Monitor.prefs(this), name, current, false))
                 notice("Settings changed. Review the preset and try again.");
+            presetControls();
             showPresets();
         });
         input.setOnEditorActionListener((v, id, event) -> save.performClick());
@@ -520,6 +562,7 @@ public final class Panel extends Activity {
                         try {
                             int added = latest.merge(incoming);
                             latest.save(Monitor.prefs(this));
+                            presetControls();
                             int skipped = incoming.entries.size() - added;
                             notice("Imported " + added + (skipped == 0 ? "" : "  ·  Skipped " + skipped + " existing names"));
                         } catch (IllegalArgumentException full) {
@@ -805,7 +848,8 @@ public final class Panel extends Activity {
         gain.setEnabled(!manual);
         if (level != null) level.setEnabled(!manual);
         band.setEnabled(!manual);
-        for (Button preset : presets) if (preset != null) preset.setEnabled(!manual);
+        if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
+            presets.getChildAt(i).setEnabled(!manual);
         int id = Monitor.state();
         String text;
         if (manual) text = "Audio session " + direct + "  ·  Switch on to apply";
@@ -866,14 +910,34 @@ public final class Panel extends Activity {
     }
 
     private void select() {
-        for (int i = 0; i < presets.length; i++)
-            if (presets[i] != null) style(presets[i], i == model.preset);
+        String name = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), model.hz.length);
+        if (name != null && !samePreset(model, savedPresets.entries.get(name))) name = null;
+        for (int i = 0; i < presets.getChildCount(); i++) {
+            Button b = (Button) presets.getChildAt(i);
+            boolean active = name == null ? i == (model.preset == 0 ? 0 : 1) : name.equals(b.getTag());
+            style(b, active);
+            if (active) {
+                if (b.isLaidOut()) revealPreset(b);
+                else b.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, or, ob) -> {
+                    if (v.isSelected()) v.post(() -> revealPreset(v));
+                });
+            }
+        }
+    }
+
+    private void revealPreset(View chip) {
+        if (!chip.isSelected() || chip.getParent() != presets || presets == null) return;
+        HorizontalScrollView scroll = (HorizontalScrollView) presets.getParent();
+        int width = scroll.getWidth() - scroll.getPaddingLeft() - scroll.getPaddingRight();
+        int left = scroll.getScrollX();
+        if (chip.getLeft() < left) scroll.scrollTo(chip.getLeft(), 0);
+        else if (chip.getRight() > left + width) scroll.scrollTo(chip.getRight() - width, 0);
     }
 
     private void edit(int i, int mb) {
         model.edit(i, mb);
         Monitor.update();
-        if (selected < 0 && !presets[3].isSelected()) select();
+        if (selected < 0 && !presets.getChildAt(1).isSelected()) select();
         if (selected >= 0) room.updateChannel(model, selected);
         if (i != activeBand) selectBand(i);
         else showGain();
