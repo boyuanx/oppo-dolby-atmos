@@ -5,6 +5,9 @@
 #include <mutex>
 #include <thread>
 #include "controls.h"
+#ifdef ATMOS_TX
+#include "tx_stereo.h"
+#endif
 
 using namespace aidl::android::hardware::audio::effect;
 using namespace aidl::android::media::audio::common;
@@ -21,7 +24,11 @@ void describe(Descriptor& d) {
     d.common.id.type = type;
     d.common.id.uuid = impl;
     d.common.name = "Atmos EQ Studio";
+#ifdef ATMOS_TX
+    d.common.implementor = "Atmos EQ + Dolby Mobile";
+#else
     d.common.implementor = "Atmos EQ";
+#endif
     d.common.flags.volume = Flags::Volume::NONE;
 }
 
@@ -34,6 +41,9 @@ struct Stream {
     const int channels;
     std::mutex guard;
     atmos::Parametric dsp;
+#ifdef ATMOS_TX
+    std::unique_ptr<atmos::TxStereo> tx;
+#endif
     bool active = false;
     uint32_t blocks = 0;
     std::atomic<bool> exit{false};
@@ -44,6 +54,9 @@ struct Stream {
         if (!status.isValid() || !input.isValid() || !output.isValid() ||
             !dsp.configure(rate, channels) ||
             EventFlag::createEventFlag(status.getEventFlagWord(), &event)) return false;
+#ifdef ATMOS_TX
+        if (channels == 2) tx = std::make_unique<atmos::TxStereo>();
+#endif
         mq.statusMQ = status.dupeDesc();
         mq.inputDataMQ = input.dupeDesc();
         mq.outputDataMQ = output.dupeDesc();
@@ -61,6 +74,9 @@ struct Stream {
                 if (n <= buffer.size() && input.read(buffer.data(), n) &&
                     n % channels == 0 && output.availableToWrite() >= n) {
                     if (active) {
+#ifdef ATMOS_TX
+                        if (tx) tx->process(buffer.data(), n / channels);
+#endif
                         dsp.process(buffer.data(), buffer.data(), n / channels);
                     } else {
                         // A late request after STOP must complete without replaying PCM.
@@ -146,6 +162,9 @@ public:
                 }
                 stream->active = false;
                 stream->dsp.reset();
+#ifdef ATMOS_TX
+                if (stream->tx) stream->tx->reset();
+#endif
                 break;
             default: return bad();
         }
@@ -163,6 +182,14 @@ public:
         if (s.get<Parameter::Specific::vendorEffect>().extension.getParcelable(&payload) ||
             !payload) return bad();
         std::lock_guard audio(stream->guard);
+#ifdef ATMOS_TX
+        int32_t adjustment[6];
+        if (stream->tx && payload->bytes.size() == sizeof(adjustment)) {
+            memcpy(adjustment, payload->bytes.data(), sizeof(adjustment));
+            if (adjustment[1] == 4 && adjustment[2] == 8 && adjustment[3] == 7)
+                return stream->tx->adjust(adjustment[4], adjustment[5]) ? Result::ok() : bad();
+        }
+#endif
         return atmos::setControl(stream->dsp, payload->bytes.data(), payload->bytes.size())
                 ? Result::ok() : bad();
     }
@@ -175,11 +202,20 @@ public:
                 !payload || (payload->bytes.size() != 16 && payload->bytes.size() != 32)) return bad();
             int32_t request[4];
             memcpy(request, payload->bytes.data(), sizeof(request));
-            if (request[1] != 4 || request[2] != 16 || request[3] != 3) return bad();
+            if (request[1] != 4 || request[2] != 16 || (request[3] != 3 && request[3] != 8)) return bad();
             std::lock_guard audio(stream->guard);
             const auto& base = config.input.base;
-            const int32_t info[]{0,4,16,3,base.sampleRate,
+            int32_t info[]{0,4,16,request[3],base.sampleRate,
                 base.channelMask.get<AudioChannelLayout::layoutMask>(),stream->active,int32_t(stream->blocks)};
+            if (request[3] == 8) {
+#ifdef ATMOS_TX
+                if (!stream->tx) return bad();
+                info[4] = 2;
+                info[5] = info[6] = info[7] = 0;
+#else
+                return bad();
+#endif
+            }
             payload->bytes.resize(sizeof(info));
             memcpy(payload->bytes.data(), info, sizeof(info));
             VendorExtension ext;
