@@ -133,8 +133,10 @@ struct Stream {
     Queue<IEffect::Status> status;
     Mapping event;
 
-    bool bind(const IEffect::OpenEffectReturn& mq) {
-        if (!input.bind(mq.inputDataMQ, samples) || !output.bind(mq.outputDataMQ, samples) ||
+    int count = samples;
+    bool bind(const IEffect::OpenEffectReturn& mq, int size = samples) {
+        count = size;
+        if (!input.bind(mq.inputDataMQ, count) || !output.bind(mq.outputDataMQ, count) ||
             !status.bind(mq.statusMQ, 1) || !event.map(mq.statusMQ, 3, 4)) {
             fprintf(stderr, "Invalid FMQ layout\n");
             return false;
@@ -145,7 +147,7 @@ struct Stream {
     bool process(float* block, int n) {
         auto word = reinterpret_cast<uint32_t*>(event.ptr);
         auto deadline = Clock::now() + std::chrono::seconds(1);
-        if (!input.transfer(block, samples, true, deadline)) {
+        if (!input.transfer(block, count, true, deadline)) {
             fprintf(stderr, "Input FMQ stalled\n");
             return false;
         }
@@ -153,8 +155,8 @@ struct Stream {
         syscall(SYS_futex, word, FUTEX_WAKE, 1, nullptr, nullptr, 0);
         IEffect::Status result{};
         if (!status.transfer(&result, 1, false, deadline) || result.status != 0 ||
-            result.fmqConsumed != samples || result.fmqProduced != samples ||
-            !output.transfer(block, samples, false, deadline)) {
+            result.fmqConsumed != count || result.fmqProduced != count ||
+            !output.transfer(block, count, false, deadline)) {
             fprintf(stderr, "FMQ error block=%d status=%d consumed=%d produced=%d\n",
                     n, result.status, result.fmqConsumed, result.fmqProduced);
             return false;
@@ -323,9 +325,8 @@ static bool vendor(IEffect& effect, std::initializer_list<int32_t> data) {
         Parameter::Specific::make<Parameter::Specific::vendorEffect>(v))).isOk();
 }
 
-static bool readBlocks(IEffect& effect, int minimum) {
+static bool readInfo(IEffect& effect, int32_t (&data)[8]) {
     DefaultExtension request;
-    int32_t data[8]{0,4,16,3};
     request.bytes.resize(sizeof(data));
     memcpy(request.bytes.data(), data, sizeof(data));
     VendorExtension ext;
@@ -339,13 +340,20 @@ static bool readBlocks(IEffect& effect, int minimum) {
         s.get<Parameter::Specific::vendorEffect>().extension.getParcelable(&payload) ||
         !payload || payload->bytes.size() != sizeof(data)) return false;
     memcpy(data, payload->bytes.data(), sizeof(data));
+    return true;
+}
+
+static bool readBlocks(IEffect& effect, int minimum) {
+    int32_t data[8]{0,4,16,3};
+    if (!readInfo(effect, data)) return false;
     printf("AIDL rate=%d mask=0x%x enabled=%d blocks=%d\n",data[4],data[5],data[6],data[7]);
     return !data[0] && data[1] == 4 && data[2] == 16 && data[3] == 3 &&
         data[4] == 48000 && data[5] == 0x2d63f && data[6] == 1 && data[7] >= minimum;
 }
 
 static bool dedicatedSweep(IEffect& effect, Stream& stream) {
-    if (!readBlocks(effect, 0)) return false;
+    int32_t removed[8]{0,4,16,6};
+    if (vendor(effect,{0,4,8,7,1,1}) || readInfo(effect, removed) || !readBlocks(effect, 0)) return false;
     if (!measure(effect, stream, false) ||
         effect.setParameter(Parameter::make<Parameter::volumeStereo>(Parameter::VolumeStereo{})).isOk() ||
         vendor(effect,{0,4,24,1,0,31,1000,4300,-1200,0}) ||
@@ -402,6 +410,55 @@ static bool dedicatedSweep(IEffect& effect, Stream& stream) {
     return readBlocks(effect, 9720);
 }
 
+static bool txSweep(IEffect& effect, Parameter::Common common) {
+    common.input.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+    common.output = common.input;
+    IEffect::OpenEffectReturn mq;
+    Stream stream;
+    if (!effect.open(common, std::nullopt, &mq).isOk() || !stream.bind(mq, frames*2) ||
+        !effect.command(CommandId::START).isOk() ||
+        vendor(effect,{0,4,4,5,-2}) || vendor(effect,{0,4,4,5,7}) ||
+        vendor(effect,{0,4,8,5,1}) || vendor(effect,{0,4,4,5,1,2})) return false;
+    // Exercise the actual FMQ, including switching back to exact dry passthrough.
+    float block[frames*2], dry[frames*2];
+    for (int i = 0; i < frames; ++i) {
+        dry[2*i] = .08f * std::sin(i * .13);
+        dry[2*i+1] = .06f * std::cos(i * .023);
+    }
+    int32_t removed[8]{0,4,16,6};
+    if (readInfo(effect, removed)) return false;
+    int32_t caps[8]{0,4,16,8};
+    if (!readInfo(effect,caps) || caps[4] != 2 || caps[5] || caps[6] || caps[7] ||
+        vendor(effect,{0,4,8,7,4,1}) || vendor(effect,{0,4,8,7,1,-2}) ||
+        vendor(effect,{0,4,4,5,6}) || vendor(effect,{0,4,8,7,-1,0})) return false;
+    std::array<std::array<float, frames*2>, 16> variants{};
+    for (int i = 0; i < 16; ++i) {
+        if (!vendor(effect,{0,4,8,7,i/4,i%4})) return false;
+        for (int n = 0; n < 50; ++n) {
+            memcpy(block,dry,sizeof(block));
+            if (!stream.process(block,n)) return false;
+            for (float sample : block)
+                if (!std::isfinite(sample) || std::abs(sample) > .081f) return false;
+        }
+        for (int j = 0; j < i; ++j) if (!memcmp(block,variants[j].data(),sizeof(block))) return false;
+        if (i == 0 && memcmp(block,dry,sizeof(block))) return false;
+        memcpy(variants[i].data(),block,sizeof(block));
+    }
+    if (!vendor(effect,{0,4,8,7,0,0})) return false;
+    for (int n = 0; n < 4; ++n) {
+        memcpy(block,dry,sizeof(block));
+        if (!stream.process(block,n)) return false;
+    }
+    if (memcmp(block,dry,sizeof(block))) return false;
+    puts("Dolby Mobile surround x bass 16 combinations=PASS");
+    if (!vendor(effect,{0,4,8,7,2,1}) || !stream.process(block,0) ||
+        !effect.command(CommandId::RESET).isOk() || !effect.command(CommandId::START).isOk()) return false;
+    memset(block,0,sizeof(block));
+    if (!stream.process(block,1)) return false;
+    for (float sample : block) if (sample != 0) return false;
+    return effect.command(CommandId::STOP).isOk() && effect.close().isOk();
+}
+
 static bool run(IEffect& effect, bool ctrl, bool matrix, bool dedicated) {
     Parameter::Common common;
     common.session = 1;
@@ -428,7 +485,7 @@ static bool run(IEffect& effect, bool ctrl, bool matrix, bool dedicated) {
             !ok(effect.open(common, std::nullopt, &mq), "lab open")) return false;
         Stream stream;
         if (!stream.bind(mq) || !ok(effect.command(CommandId::START), "start") ||
-            !dedicatedSweep(effect, stream) || !ok(effect.command(CommandId::RESET), "reset") ||
+            vendor(effect,{0,4,4,5,2}) || !dedicatedSweep(effect, stream) || !ok(effect.command(CommandId::RESET), "reset") ||
             !ok(effect.command(CommandId::START), "restart") || !readBlocks(effect, 9720) ||
             !ok(effect.command(CommandId::STOP), "stop"))
             return false;
@@ -451,6 +508,9 @@ static bool run(IEffect& effect, bool ctrl, bool matrix, bool dedicated) {
             effect.command(CommandId::RESET).isOk() || effect.getState(&state).isOk() ||
             effect.command(CommandId::START).isOk() || !ok(effect.close(), "discard")) return false;
         puts("AIDL pending_reset_rejected=PASS");
+        Descriptor d;
+        if (!effect.getDescriptor(&d).isOk()) return false;
+        if (d.common.implementor == "Atmos EQ + Dolby Mobile") return txSweep(effect, common);
         return true;
     }
     if (!ok(effect.open(common, specific, &mq), "open")) return false;

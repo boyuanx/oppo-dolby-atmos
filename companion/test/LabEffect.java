@@ -155,10 +155,23 @@ public final class LabEffect extends Activity {
                 require(next[1] == start[1] && next[2] == 1 && next[3] > active[3], "Mode " + bands);
                 active = next;
             }
+            boolean tx = "Atmos EQ + Dolby Mobile".equals(d.implementor);
+            if (tx) {
+                send(effect, set, 7, false, 4, 0);
+                if (count == 2) {
+                    for (int setting = 15; setting >= 0; --setting) {
+                        send(effect, set, 7, true, setting / 4, setting % 4);
+                        Thread.sleep(150);
+                        int[] next = info(effect, get);
+                        require(next[2] == 1 && next[3] > active[3], "Dolby Mobile " + setting);
+                        active = next;
+                    }
+                } else send(effect, set, 7, false, 2, 2);
+            }
             require(effect.setEnabled(false) == AudioEffect.SUCCESS, "Disable");
             return "PASS session=" + session + " rate=" + start[0] + " mask=0x"
                     + Integer.toHexString(start[1]) + " updates=" + count * HZ.length
-                    + " modes=5/10/31 invalid=3 blocks=" + start[3] + "/" + muted[3] + "/" + active[3];
+                    + " modes=5/10/31 tx=" + (tx ? count == 2 ? "tested" : "excluded" : "absent") + " blocks=" + start[3] + "/" + muted[3] + "/" + active[3];
         } finally {
             effect.release();
         }
