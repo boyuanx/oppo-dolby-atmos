@@ -23,7 +23,16 @@ final class PresetLibrary {
         SharedPreferences.Editor out = spatial.edit();
         stereo.getAll().forEach((key, value) -> {
             if (key.equals("enabled") || key.startsWith("tx") || key.equals("spatialLayout")) return;
-            if (value instanceof String) out.putString(key, (String) value);
+            if (key.equals(FORMAT)) {
+                try {
+                    PresetLibrary copy = new PresetLibrary();
+                    copy.merge(load(stereo), true);
+                    out.putString(key, copy.encode());
+                } catch (IllegalStateException | IllegalArgumentException invalid) {
+                    // Keep malformed source data available for recovery without blocking playback.
+                    out.putString(key, (String) value);
+                }
+            } else if (value instanceof String) out.putString(key, (String) value);
             else if (value instanceof Integer) out.putInt(key, (Integer) value);
             else if (value instanceof Boolean) out.putBoolean(key, (Boolean) value);
             else if (value instanceof Long) out.putLong(key, (Long) value);
@@ -107,9 +116,15 @@ final class PresetLibrary {
     }
 
     // Never overwrite a local name, even if the incoming file changes its mode.
-    int merge(PresetLibrary incoming) {
+    int merge(PresetLibrary incoming, boolean spatial) {
         Map<String, CurveSettings> combined = new LinkedHashMap<>(entries);
-        incoming.entries.forEach(combined::putIfAbsent);
+        incoming.entries.forEach((name, curve) -> {
+            if (!combined.containsKey(name)) {
+                // Import the EQ only when moving a stereo preset to the spatial library.
+                combined.put(name, spatial && curve.surround >= 0
+                        ? new CurveSettings(curve.levels.clone(), curve.preamp, curve.mix.encode()) : curve);
+            }
+        });
         if (combined.size() > LIMIT) throw new IllegalArgumentException("Too many presets");
         int count = combined.size() - entries.size();
         entries.putAll(combined);
@@ -125,7 +140,10 @@ final class PresetLibrary {
                 out.beginObject().name("name").value(item.getKey())
                         .name("preampMb").value(curve.preamp).name("gainsMb").beginArray();
                 for (int gain : curve.levels) out.value(gain);
-                out.endArray().name("mix").value(curve.mix.encode()).endObject();
+                out.endArray().name("mix").value(curve.mix.encode());
+                if (curve.surround >= 0)
+                    out.name("surround").value(curve.surround).name("bass").value(curve.bass);
+                out.endObject();
             }
             out.endArray().endObject();
         } catch (IOException impossible) {
@@ -154,7 +172,7 @@ final class PresetLibrary {
             while (in.hasNext()) {
                 if (library.entries.size() >= LIMIT) throw new IOException("Too many presets");
                 String name = null, mix = null;
-                Integer preamp = null;
+                Integer preamp = null, surround = null, bass = null;
                 int[] gains = null;
                 in.beginObject();
                 while (in.hasNext()) {
@@ -162,6 +180,10 @@ final class PresetLibrary {
                     if (key.equals("name") && name == null && in.peek() == JsonToken.STRING) {
                         name = in.nextString();
                         checkName(name);
+                    } else if (key.equals("surround") && surround == null) {
+                        surround = number(in);
+                    } else if (key.equals("bass") && bass == null) {
+                        bass = number(in);
                     } else if (key.equals("preampMb") && preamp == null) {
                         preamp = number(in);
                     } else if (key.equals("gainsMb") && gains == null) {
@@ -182,7 +204,14 @@ final class PresetLibrary {
                 in.endObject();
                 if (name == null || preamp == null || mix == null || gains == null
                         || library.entries.containsKey(name)) throw new IOException("Invalid preset");
-                library.entries.put(name, new CurveSettings(gains, preamp, mix));
+                CurveSettings curve = new CurveSettings(gains, preamp, mix);
+                if (surround != null || bass != null) {
+                    if (surround == null || bass == null || !DedicatedEffect.validTx(surround, bass))
+                        throw new IOException("Invalid Dolby Mobile settings");
+                    curve.surround = surround;
+                    curve.bass = bass;
+                }
+                library.entries.put(name, curve);
             }
             in.endArray();
             in.endObject();

@@ -9,6 +9,8 @@ final class CurveSettings {
     final ChannelMix mix;
     final int channel;
     int preamp, preset;
+    // Spatial and older presets omit both controls. Zero is an explicit bypass.
+    int surround = -1, bass = -1;
     private final SharedPreferences prefs;
     private final String prefix;
 
@@ -89,8 +91,10 @@ final class CurveSettings {
     }
 
     void restore(SharedPreferences target) {
-        write(target.edit().putString(mixKey(), mix.encode())
-                .putBoolean("advanced", advanced).putBoolean("pro", pro), 3);
+        SharedPreferences.Editor out = target.edit().putString(mixKey(), mix.encode())
+                .putBoolean("advanced", advanced).putBoolean("pro", pro);
+        if (surround >= 0) out.remove("txPreset").putInt("txWidth", surround).putInt("txBass", bass);
+        write(out, 3);
     }
 
     private void write(SharedPreferences.Editor out, int choice) {

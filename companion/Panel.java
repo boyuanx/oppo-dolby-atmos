@@ -224,7 +224,7 @@ public final class Panel extends Activity {
     // its controls stay mounted while the matching settings bank is rebound.
     private void bindCurve(boolean animate) {
         boundBank = Monitor.prefs(this);
-        model = new CurveSettings(boundBank, selected);
+        model = selected < 0 ? snapshot() : new CurveSettings(boundBank, selected);
         shared = selected < 0 ? null : new CurveSettings(boundBank);
         if (lastBand >= model.hz.length) lastBand = 0;
         if (activeBand >= model.hz.length) activeBand = -1;
@@ -406,6 +406,15 @@ public final class Panel extends Activity {
         return card;
     }
 
+    private CurveSettings snapshot() {
+        CurveSettings curve = new CurveSettings(Monitor.prefs(this));
+        if (!Monitor.spatial(this)) {
+            curve.surround = Monitor.txValue(this, "txWidth");
+            curve.bass = Monitor.txValue(this, "txBass");
+        }
+        return curve;
+    }
+
     private void showPresets() {
         if (manual) return;
         SharedPreferences prefs = Monitor.prefs(this);
@@ -416,20 +425,22 @@ public final class Panel extends Activity {
             notice("Couldn't read saved presets");
             return;
         }
-        CurveSettings current = new CurveSettings(prefs);
+        CurveSettings current = snapshot();
         String target = saved.selected(prefs, current.hz.length);
         boolean edited = target != null && !samePreset(current, saved.entries.get(target));
         LinearLayout card = sheet(Monitor.spatial(this) ? "7.1.4 presets" : "Stereo presets");
-        if (edited) {
+        boolean upgrade = target != null && current.surround >= 0 && saved.entries.get(target).surround < 0;
+        if (edited || upgrade) {
             Button update = action(row(card), "Update  ·  " + target, () -> {
                 LinearLayout confirm = sheet("Update preset?");
                 label(confirm, target, 16, WHITE).setPadding(dp(6), dp(8), dp(6), dp(4));
-                label(confirm, "Replace the saved EQ and all channel settings with your edits.", 14, MUTED)
+                label(confirm, current.surround >= 0 ? "Save the current EQ, Surround and Bass settings."
+                        : "Replace the saved EQ and all channel settings with your edits.", 14, MUTED)
                         .setPadding(dp(6), 0, dp(6), dp(14));
                 LinearLayout actions = row(confirm);
                 action(actions, "Cancel", this::showPresets);
                 action(actions, "Update", () -> {
-                    if (samePreset(current, new CurveSettings(prefs)) && saved.store(prefs, target, current, true))
+                    if (samePreset(current, snapshot()) && saved.store(prefs, target, current, true))
                         notice("Updated " + target);
                     else notice("Settings changed. Review the preset and try again.");
                     presetControls();
@@ -444,7 +455,7 @@ public final class Panel extends Activity {
         }
         Button save = action(row(card), "+  Save as new  ·  " + current.hz.length + " bands",
                 () -> savePreset(current));
-        save.setSelected(!edited);
+        save.setSelected(!edited && !upgrade);
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int w, int h) {
                 int height = Math.min(dp(312), MeasureSpec.getSize(h));
@@ -456,7 +467,8 @@ public final class Panel extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list);
         if (saved.entries.isEmpty()) {
-            TextView hint = label(list, "Save the shared EQ, channel curves, levels and mutes together.", 14, MUTED);
+            TextView hint = label(list, current.surround >= 0 ? "Save the EQ, Surround and Bass together."
+                    : "Save the shared EQ, channel curves, levels and mutes together.", 14, MUTED);
             hint.setPadding(dp(6), dp(20), dp(6), dp(20));
         }
         saved.entries.forEach((name, curve) -> {
@@ -497,6 +509,7 @@ public final class Panel extends Activity {
 
     private static boolean samePreset(CurveSettings a, CurveSettings b) {
         return a.preamp == b.preamp && Arrays.equals(a.levels, b.levels)
+                && (b.surround < 0 || (a.surround == b.surround && a.bass == b.bass))
                 && a.mix.encode().equals(b.mix.encode());
     }
 
@@ -530,7 +543,7 @@ public final class Panel extends Activity {
                 input.setError("Preset library is full");
                 return;
             }
-            if (!samePreset(current, new CurveSettings(Monitor.prefs(this)))
+            if (!samePreset(current, snapshot())
                     || !latest.store(Monitor.prefs(this), name, current, false))
                 notice("Settings changed. Review the preset and try again.");
             presetControls();
@@ -564,7 +577,8 @@ public final class Panel extends Activity {
         super.onActivityResult(request, result, data);
         if ((request != IMPORT && request != EXPORT) || result != RESULT_OK || data == null
                 || data.getData() == null || !"content".equals(data.getScheme())) return;
-        SharedPreferences destination = Monitor.bank(this, documentSpatial);
+        boolean spatial = documentSpatial;
+        SharedPreferences destination = Monitor.bank(this, spatial);
         new Thread(() -> {
             try {
                 if (request == EXPORT) {
@@ -583,7 +597,7 @@ public final class Panel extends Activity {
                     runOnUiThread(() -> {
                         PresetLibrary latest = PresetLibrary.load(destination);
                         try {
-                            int added = latest.merge(incoming);
+                            int added = latest.merge(incoming, spatial);
                             latest.save(destination);
                             if (boundBank == destination) presetControls();
                             int skipped = incoming.entries.size() - added;
@@ -704,9 +718,11 @@ public final class Panel extends Activity {
             public void onProgressChanged(SeekBar s, int value, boolean user) {
                 s.setStateDescription("Position " + (value + 1) + " of 4");
                 if (!user || manual || surround || !s.isEnabled()) return;
+                model.surround = mobileSurround.getProgress();
+                model.bass = naturalBass.getProgress();
                 Monitor.global(Panel.this).edit().remove("txPreset")
-                        .putInt("txWidth", mobileSurround.getProgress())
-                        .putInt("txBass", naturalBass.getProgress()).apply();
+                        .putInt("txWidth", model.surround).putInt("txBass", model.bass).apply();
+                select();
                 Monitor.update();
                 refresh();
             }
@@ -977,10 +993,11 @@ public final class Panel extends Activity {
 
     private void select() {
         String name = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), model.hz.length);
+        boolean flat = name == null && model.preset == 0;
         if (name != null && !samePreset(model, savedPresets.entries.get(name))) name = null;
         for (int i = 0; i < presets.getChildCount(); i++) {
             Button b = (Button) presets.getChildAt(i);
-            boolean active = name == null ? i == (model.preset == 0 ? 0 : 1) : name.equals(b.getTag());
+            boolean active = name == null ? i == (flat ? 0 : 1) : name.equals(b.getTag());
             style(b, active);
             if (active) {
                 if (b.isLaidOut()) revealPreset(b);
