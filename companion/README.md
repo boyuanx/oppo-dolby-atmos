@@ -13,13 +13,21 @@ Open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audi
 
 Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
 
-Choose a mode beside **Presets**. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Tap **Channel level** for trim or **All channels** for the shared curve and preamp.
+Choose a mode beside **Presets**. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Tap **Channel level** for trim or **All channels** for the shared curve. The shared slider always edits a frequency. Automatic headroom and stored preamp values still apply.
 
 Double-tap a graph point or tap its dB value to reset just that band. On a speaker, this clears the local adjustment and retains the shared gain. The circular arrow resets the whole selected channel.
 
-The dashed line shows the shared settings and the solid line adds the channel adjustment before trim. A dot marks edits and a cross marks mute. Tap **7.1.4** to fold the map. Channel adjustments apply only to decoded spatialized 48 kHz 7.1.4 PCM. The **STEREO** badge means only the shared EQ applies. You can still edit individual speakers. Those changes take effect on 7.1.4 playback.
+The dashed line shows the shared settings and the solid line adds the channel adjustment before trim. A dot marks edits and a cross marks mute. Tap **7.1.4** to fold the map. Channel adjustments apply only to decoded spatialized 48 kHz 7.1.4 PCM. The subtitle shows the active playback format. Play a 7.1.4 track to edit individual speakers. Their settings are retained between tracks.
 
 Pro scrolls horizontally. It limits combined shared and channel adjustments to ±15 dB per band and total attenuation to 60 dB per channel. Each mode saves its own curve.
+
+## Stereo room
+
+The speakers move apart as **Surround** increases. **Bass** lights the woofer center, cone and outer ring in three steps. The room reflects the controls and stays still during playback. Tap **Stereo room** to fold the view.
+
+Tap or drag **Surround** and **Bass** to any of four stops. The leftmost stop disables that effect. Both at zero bypass Dolby Mobile. The shared EQ stays active. The sliders are saved independently of named EQ presets and have no effect on 7.1.4.
+
+Dolby Mobile uses the shared EQ. Earlier stereo profiles carry over only their surround and bass positions. The stereo processor runs at 48 kHz, uses 16-bit samples internally and applies linked peak control before the shared EQ.
 
 ## Presets
 

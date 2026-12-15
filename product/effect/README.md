@@ -6,14 +6,14 @@ Studio adds a session insert alongside the stock effects. The temporary mounts r
 
 ## Reapply after a reboot
 
-Restore root and the decoder first. Start with the stock effects directory. Reboot to clear older trials. For 0.11, use its own rollback script before installing 0.12. For 0.10, use the matching 0.10 script with `pro-rollback` followed by `rollback` if both old layers are active. Pause playback and stop calls and recording. Activation restarts audio services.
+Restore root and the decoder first. Start with the stock effects directory. Reboot to clear older trials. For 0.11 through 0.16, use the previous kit’s rollback script before installing 0.17. For 0.10, use the matching 0.10 script with `pro-rollback` followed by `rollback` if both old layers are active. Pause playback and stop calls and recording. Activation restarts audio services.
 
 Run from the extracted folder with only the target phone connected. Stop on any failed check.
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-adb shell mkdir -p /data/local/tmp/atmos-studio-012
-adb push libatmoseqlab.so /data/local/tmp/atmos-studio-012/
+adb shell mkdir -p /data/local/tmp/atmos-studio-017
+adb push libatmoseqlab.so /data/local/tmp/atmos-studio-017/
 adb shell "su -c 'sh -s -- check'" < trial.sh
 adb shell "su -c 'sh -s -- activate'" < trial.sh
 adb shell "su -c 'sh -s -- verify'" < trial.sh
@@ -38,7 +38,9 @@ Use the repository's Codec2 cross lab for `COMMON`, including its generated FMQ 
 
 ```sh
 bash product/effect/generate.sh "$EQ" "$COMMON"
-bash product/effect/build.sh "$EQ" "$COMMON" "$SYS" dedicated
+bash product/effect/build.sh "$EQ" "$COMMON" "$SYS" tx
 ```
 
-The script pins the tested binary. Verify new builds with the isolated tests in LAB.md before changing the library and tree digests. Never distribute device libraries.
+For the 0.17 build set `TXDOLBY_ROOT` to the absolute path of the local TxDolby checkout at `2d35615060f9986a2774dcaf17df19605c956d01`. The build verifies its source and seed header and expands the workspace in a private staged copy. The EQ-only target `dedicated` builds without that checkout.
+
+The trial script pins the tested Dolby Mobile binary. Verify new builds with the isolated tests in LAB.md before changing the library and tree digests. Never distribute device libraries.

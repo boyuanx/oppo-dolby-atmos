@@ -2,6 +2,36 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Studio 0.17
+
+The stereo room uses slider settings only. The insert rejects the retired meter request. Emulator and Oppo AIDL tests passed all 16 combinations, bypass and volume tracking. On the Oppo, Apple Music stereo remained active through all four speaker positions and woofer lighting levels. The room pixels matched across settled frames and after restoring the original settings. Live 7.1.4 switching was not tested on this build.
+
+## Studio 0.16
+
+The stereo insert accepts a pair of four-position controls and rejects the old preset command. The internal seven-band EQ is disabled. The host sanitizer suite covered all 16 combinations, peak bounds, rapid edits, reset and exact bypass. Direct AIDL tests on the emulator and Oppo produced distinct output for all combinations, restored exact bypass at zero and rejected stereo controls on 7.1.4.
+
+During live Apple Music stereo playback on the Oppo, moving both sliders to zero left the shared EQ active. Restoring both to position three re-enabled TxDolby on the same session. A live 7.1.4 transition was not tested on this build.
+
+## Studio 0.14
+
+The stereo meter reports post-EQ side energy share, bass and overall level. Its −100 dBFS floor accommodates low mixer volumes. Host tests cover quiet signals, silence, phase, filter response and block sizes. Emulator and Oppo AIDL tests passed stereo metering and rejected meter reads on 7.1.4.
+
+On the Oppo, Apple Music stereo drove the meters with TxDolby off and on Wide. The editor switched between a selected speaker and shared stereo EQ in an emulator with simulated channel counts. A live Atmos transition remains unverified for this build.
+
+## Studio 0.13
+
+TxDolby operates before the shared EQ. Only two-channel streams allocate its state. Each bank buffers 32 frames in addition to the processor’s own delay. Preset changes crossfade over 20 ms. The original 38,784-byte workspace placed control data inside the 48 kHz delay ring. A staged 40,960-byte workspace separates them.
+
+The emulator and Oppo direct AIDL tests produced distinct sustained outputs for all seven presets and exact dry output with TxDolby off. The 12-channel test rejected TxDolby commands. The Oppo silent fixture passed all seven settings on stereo and rejected the stereo control on 7.1.4. Live Apple Music stereo accepted Balanced, Wide and Off with the same session and mixer settings. The source track was 44.1 kHz and the insert ran at 48 kHz. Acoustic output and Android Auto remain unverified.
+
+For a host test after the tx build, compile the staged C source and exercise sustained audio, arbitrary buffer sizes, switching, reset and loud-to-quiet bass transitions.
+
+```sh
+clang -O2 -fwrapv -fno-strict-aliasing -I"$TXDOLBY_ROOT/clone/tdas/src" -c "$EQ/tdas_stereo.c" -o "$EQ/host-tdas.o"
+clang++ -std=c++17 -O2 product/effect/tx_stereo_test.cpp "$EQ/host-tdas.o" -o "$EQ/tx-test"
+"$EQ/tx-test"
+```
+
 ## Studio 0.12
 
 Pro accepts ±15 dB per band after combining shared and channel settings. The emulator sweep with all 31 bands boosted by 15 dB measured a maximum of −2.056 dB relative to flat. Rapid mode changes and mute passed. Direct AIDL checks passed in the emulator and on the Oppo, including a 1 kHz boost with no caller-supplied headroom.
