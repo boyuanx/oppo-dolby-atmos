@@ -1,0 +1,134 @@
+package local.audio.atmos;
+
+import android.content.SharedPreferences;
+import java.io.*;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class PresetTest {
+    private static SharedPreferences preferences() {
+        Map<String, Object> values = new HashMap<>();
+        return (SharedPreferences) Proxy.newProxyInstance(PresetTest.class.getClassLoader(),
+                new Class<?>[]{SharedPreferences.class, SharedPreferences.Editor.class}, (proxy, method, args) -> {
+                    String name = method.getName();
+                    if (name.equals("edit") || name.equals("apply")) return proxy;
+                    if (name.equals("remove")) {
+                        values.remove(args[0]);
+                        return proxy;
+                    }
+                    if (name.startsWith("get")) return values.getOrDefault(args[0], args[1]);
+                    if (name.startsWith("put")) {
+                        values.put((String) args[0], args[1]);
+                        return proxy;
+                    }
+                    throw new AssertionError(name);
+                });
+    }
+
+    private static PresetLibrary read(String data) throws IOException {
+        return PresetLibrary.read(new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static void reject(String data) {
+        try {
+            read(data);
+            throw new AssertionError("Invalid file accepted");
+        } catch (IOException | IllegalArgumentException | IllegalStateException expected) { }
+    }
+
+    private static CurveSettings curve(int bands) {
+        int[] gains = new int[bands];
+        gains[0] = bands == 31 ? -100 : 100;
+        ChannelMix mix = new ChannelMix(bands);
+        mix.setOverlay(11, bands - 1, -170);
+        mix.setMuted(6, true);
+        mix.setAttenuation(7, -820);
+        return new CurveSettings(gains, -250, mix.encode());
+    }
+
+    private static void editing() throws Exception {
+        SharedPreferences prefs = preferences();
+        PresetLibrary saved = PresetLibrary.load(prefs);
+        if (!saved.store(prefs, "One", curve(5), false)
+                || !saved.store(prefs, "Two", curve(5), false)
+                || !saved.store(prefs, "Three", curve(31), false)
+                || !"Two".equals(saved.selected(prefs, 5))
+                || !"Three".equals(saved.selected(prefs, 31))
+                || !saved.select(prefs, "One")) throw new AssertionError("Per-mode selection");
+        CurveSettings current = new CurveSettings(prefs);
+        current.edit(2, 320);
+        current.mix.setMuted(0, true);
+        current.saveMix();
+        PresetLibrary stale = PresetLibrary.load(prefs);
+        saved = PresetLibrary.load(prefs);
+        if (!"One".equals(saved.selected(prefs, 5)) || saved.entries.get("One").levels[2] != 0
+                || saved.store(prefs, "Two", current, true) || saved.store(prefs, "One", current, false)
+                || saved.store(prefs, "One", curve(31), true)
+                || !saved.store(prefs, "One", new CurveSettings(prefs), true))
+            throw new AssertionError("Explicit update");
+        saved = PresetLibrary.load(prefs);
+        CurveSettings updated = saved.entries.get("One");
+        if (updated.levels[2] != 320 || !updated.mix.muted(0) || saved.entries.get("Two").levels[2] != 0
+                || stale.delete(prefs, "One") || stale.store(prefs, "One", curve(5), true)
+                || !saved.delete(prefs, "One") || saved.selected(prefs, 5) != null)
+            throw new AssertionError("Stale operation or deletion");
+        if (saved.merge(read(stale.encode())) != 1 || saved.selected(prefs, 5) != null
+                || !"Three".equals(saved.selected(prefs, 31))) throw new AssertionError("Imported selection");
+    }
+
+    public static void main(String[] args) throws Exception {
+        editing();
+        PresetLibrary library = new PresetLibrary();
+        library.entries.put("Quiet", curve(5));
+        library.entries.put("Vocal \"B\"", curve(10));
+        library.entries.put("原声", curve(31));
+        String json = library.encode();
+        PresetLibrary copy = read(json);
+        if (!copy.encode().equals(json)) throw new AssertionError("Round trip");
+        SharedPreferences prefs = preferences();
+        copy.save(prefs);
+        if (!PresetLibrary.load(prefs).encode().equals(json)) throw new AssertionError("Saved library");
+        library.entries.forEach((name, original) -> {
+            copy.entries.get(name).restore(prefs);
+            CurveSettings actual = new CurveSettings(prefs);
+            if (actual.preset != 3) throw new AssertionError("Custom preset not selected");
+            actual.choose(0);
+            actual.choose(3);
+            if (!Arrays.equals(original.levels, actual.levels) || original.preamp != actual.preamp
+                    || !original.mix.encode().equals(actual.mix.encode())) throw new AssertionError(name);
+        });
+        PresetLibrary local = new PresetLibrary();
+        local.entries.put("Quiet", curve(31));
+        if (local.merge(copy) != 2 || !local.entries.get("Quiet").pro || local.merge(copy) != 0)
+            throw new AssertionError("Conflict");
+        reject(json + "{}");
+        reject(json.replace("原声", "Quiet"));
+        reject(json.replace("Quiet", ""));
+        reject(json.replace("V1", "V2"));
+        reject(json.replace("-250", "10"));
+        reject(json.replace("-250", "\"-250\""));
+        reject(json.replace("-250", "-250.1"));
+        reject(json.replace("basic1", "v1"));
+        read(json.replace("[-100,", "[1500,").replace(",-170\"", ",1500\""));
+        read(json.replace("[-100,", "[-1500,"));
+        reject(json.replace("[-100,", "[1501,"));
+        reject(json.replace("[-100,", "[-1501,"));
+        reject(json.replace(",-170\"", ",1501\""));
+        reject(json.replace("[100,", "["));
+        reject(json.replace("-820", "-6001"));
+        reject(json.replace("\"name\":", "\"name\":\"test\",\"name\":"));
+        reject(json + " ".repeat(256 * 1024));
+        for (int i = 0; i < PresetLibrary.LIMIT; i++) library.entries.put("Preset " + i, curve(5));
+        reject(library.encode());
+        try {
+            local.merge(library);
+            throw new AssertionError("Capacity");
+        } catch (IllegalArgumentException expected) {
+            if (local.entries.size() != 3) throw new AssertionError("Partial import");
+        }
+        System.out.println("Preset tests passed");
+    }
+}

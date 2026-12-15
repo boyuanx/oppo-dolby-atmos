@@ -1,0 +1,76 @@
+# Dedicated EQ lab
+
+The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
+
+## Studio 0.12
+
+Pro accepts ±15 dB per band after combining shared and channel settings. The emulator sweep with all 31 bands boosted by 15 dB measured a maximum of −2.056 dB relative to flat. Rapid mode changes and mute passed. Direct AIDL checks passed in the emulator and on the Oppo, including a 1 kHz boost with no caller-supplied headroom.
+
+On the Oppo, silent 7.1.4 playback passed all three modes with overlapping boosts. During Apple Music E-AC-3 JOC playback at 48 kHz, setting 40 Hz to +1 dB showed −2 dB shared input and resetting restored 0 dB. The mixer remained at −25 dB throughout these checks. The emulator saved, edited and updated a named preset and retained the selection across restart.
+
+## Studio 0.11
+
+On CPH2841_17.0.1.200(EX01), the stock DynamicsProcessing digest matched after removing the old mixer overlay. The inventory retained all 17 stock effects and added Atmos EQ Studio.
+
+Silent 48 kHz sessions passed 5, 10 and 31 bands, mute and invalid controls. The 7.1.4 block counter reached 88 and stereo reached 43. The mixer stayed at −40 dB before, during and after both tests.
+
+Live Apple Music E-AC-3 JOC on the speaker route retained the 12-channel session and side-left selection through 10 → 5 → 31 → 10. The helper reported 1096, 2799 and 3459 blocks on the last three modes. Basic +2 dB at 230 Hz and Advanced +1 dB at 63 Hz were applied in the UI and reset. The mixer stayed at −40 dB. These digital checks do not measure acoustic output or verify car, USB or Bluetooth routes.
+
+The Android 17 emulator and phone passed direct AIDL tests. Emulator PCM tests also passed rapid switching, stacked boosts and mute. In the emulator, exporting two named presets, deleting one and importing restored both without duplicating the remaining name.
+
+## Earlier 0.10 Oppo results
+
+On CPH2841_17.0.1.200(EX01), the temporary overlay registered Atmos EQ Lab alongside all 17 existing effects. Direct AIDL tests on the phone and Android 17 emulator passed all 372 center cuts, quarter gain, mute, silence after stop and processing after restart. The control interface rejects boosts.
+
+Silent phone sessions accepted 372 settings on 7.1.4 and 62 on stereo. Block counts advanced from 0 to 25 to 50 and 0 to 11 to 24 respectively. The mixer stayed at −35 dB before, during and after both tests.
+
+Apple Music played E-AC-3 JOC at 48 kHz on the phone speaker route. The companion confirmed 12-channel processing, applied and reset a −3 dB LFE adjustment at 63 Hz, and reattached after pause and resume. The mixer stayed at −40 dB. These checks do not establish acoustic output or Bluetooth, USB or Android Auto behavior.
+
+## Earlier emulator and offline results
+
+| Test | Result |
+| --- | --- |
+| Emulator audio service | All 13 original entries preserved, plus Atmos EQ Lab. The stock list returned after rollback. |
+| Live silent session | Requested 7.1.4, received stereo at the effect. Shell client set 62 bands, rejected two malformed controls and counted 0, 21 and 43 blocks before, during and after channel mute. |
+| Legacy HAL fixture | Direct 12-channel float input passed cut, mute, accumulate, invalid request and reset checks. |
+| AIDL V3 offline | 9,720 blocks, 48 kHz, native mask 0x2d63f. All 372 center cuts passed. Quarter gain and zero applied upstream stayed intact across all channels. The lab rejected the stock UUID, session zero and restart with pending PCM. |
+| Parametric core | Peak frequency and Q, monotonic shelves, channel isolation, level, mute and retuning passed. Worst center error 0.000001 dB. At Q 4.318 adjacent cuts reached 2.85 dB. |
+| All 372 filters active | 200 blocks of 480 frames averaged 0.172 ms, maximum 0.279 ms on the emulator. This excludes audio service and queue overhead. |
+| Oppo library with volume adapter, 80 ms | Ten bands passed. With 31 bands a requested 12 dB cut measured about 0 dB at 25 Hz and 2 dB at 50 Hz. |
+
+The ordinary test APK could not access AudioEffect.getParameter(byte[], byte[]). The original live test used a shell client on the fixture’s own zero-filled session. The [root bridge test](../../companion/README.md#tests) subsequently verified 31-band stereo edits, a replacement session, stale-session rejection, missing-engine refusal, EOF cleanup and helper termination through emulator debug su. The offline AIDL tests use direct library calls and shared queues.
+
+## Repeat
+
+Build the legacy HAL and two standalone PCM tests with Android NDK 30. Use a fresh private directory. Run the test executables on a no-audio arm64 emulator.
+
+```sh
+bash product/effect/build-legacy.sh "$LEGACY"
+adb -s "$AVD" push "$LEGACY/legacy_test" "$LEGACY/parametric_test" /data/local/tmp/
+adb -s "$AVD" shell 'cd /data/local/tmp && ./legacy_test && ./parametric_test'
+```
+
+For the legacy service test, add libatmoseqlab.so as an extra library in the disposable emulator's soundfx directory. Add the following entries under libraries and effects respectively in its temporary audio_effects.xml. Keep all stock entries.
+
+```xml
+<library name="atmos_eq" path="libatmoseqlab.so"/>
+<effect name="atmos_eq" library="atmos_eq" uuid="779c2e01-befa-4cd6-aa01-41efab51c931"/>
+```
+
+After the emulator audio HAL refresh, compare Inventory.java output with baseline. Build the [test caller](../../companion/README.md#tests) and start local.audio.panelcaller/.LabEffect with --ez surround true. On restricted builds it holds the silent session for 60 seconds. Supply only that fixture's current session to local.audio.panelcaller.LabEffect.main through app_process with the test APK on CLASSPATH. Remove the fixture and temporary mounts, refresh audio and compare inventory again.
+
+For AIDL use the [cross lab](README.md#source-build). Under "$EQ/fmq" merge Android 17.0.0 r1 include trees from system/libfmq (include and base), system/core (libcutils/include, libutils/include and libutils/binder/include), system/libbase (include) and system/logging (liblog/include). Place the matching emulator system/lib64 copies of libfmq.so, libutils.so, libcutils.so and libbase.so there for linking.
+
+```sh
+bash product/effect/build.sh "$EQ" "$COMMON" "$SYS" offline
+bash product/effect/build.sh "$EQ" "$COMMON" "$SYS" dedicated
+```
+
+In a private emulator directory containing the AIDL library, offline tools and the existing phone dependency directory, run these offline checks. The last command is the expected failed comparison on this firmware.
+
+```sh
+export LD_LIBRARY_PATH=phone
+./offline/measure ./libatmoseqlab.so --dedicated
+./offline/measure ./offline/libatmoseqmixer.so --matrix
+./offline/measure ./offline/libatmoseqmixer.so --matrix31
+```

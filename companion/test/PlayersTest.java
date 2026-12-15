@@ -1,0 +1,78 @@
+package local.audio.atmos;
+
+import java.io.BufferedReader;
+import java.io.StringReader;
+
+public final class PlayersTest {
+    private static String track(int uid, int session) {
+        return "  AudioPlaybackConfiguration piid:31 deviceIds:[2] type:android.media.AudioTrack "
+                + "u/pid:" + uid + "/2072 state:started attr:AudioAttributes: usage=USAGE_MEDIA "
+                + "content=CONTENT_TYPE_MUSIC flags=0x800 tags= bundle=null sessionId:" + session
+                + " mutedState:none\n";
+    }
+
+    private static void expect(int expected, String rows) throws Exception {
+        String dump = "  players:\n" + rows + "\n  ducked players piids:\n" + track(10157, 99);
+        int actual = Players.read(new BufferedReader(new StringReader(dump)), 10157);
+        if (actual != expected) throw new AssertionError(actual + " != " + expected);
+    }
+
+    private static void route(String rows, boolean expected) throws Exception {
+        route(rows, expected, false);
+    }
+
+    private static void route(String rows, boolean expected, boolean atmos) throws Exception {
+        String dump = "  players:\n" + rows + "\n";
+        Players.Result result = Players.inspect(new BufferedReader(new StringReader(dump)), 10157);
+        if (result.nativeChannels() != (atmos ? 12 : expected ? 2 : 0))
+            throw new AssertionError("Invalid mixer decision");
+        if (result.stereo != expected || result.atmos != atmos) throw new AssertionError("Incorrect route");
+    }
+
+    public static void main(String[] args) throws Exception {
+        String song = track(10157, 17);
+        String clients = "Processes:\nPid: 2072\nClient:\nName: c2.dolby.eac3.decoder.eac3-joc\n"
+                + "Resources:\nnon-secure-codec/hw-audio-codec:[]:1\n";
+        String aac = clients.replace("c2.dolby.eac3.decoder.eac3-joc", "c2.android.aac.decoder");
+        String logs = "Events logs (most recent at top):\n" + aac;
+        Players.Result owner = Players.inspect(new BufferedReader(new StringReader("players:\n" + song + "\n")), 10157);
+        if (owner.pid != 2072 || !"E-AC-3 JOC".equals(Players.codec(
+                new BufferedReader(new StringReader(clients + logs)), owner.pid))) throw new AssertionError();
+        for (String uncertain : new String[]{logs, clients + aac, clients.replace("2072", "2073"),
+                clients.replace("hw-audio", "hw-video"), clients + aac.replace("aac", "unknown")}) {
+            if (!Players.codec(new BufferedReader(new StringReader(uncertain)), owner.pid).isEmpty())
+                throw new AssertionError("Unexpected decoder match");
+        }
+        String spatial = song.replace("CONTENT_TYPE_MUSIC", "CONTENT_TYPE_UNKNOWN")
+                .replace("mutedState:none", "mutedState:none  FormatInfo{isSpatialized=true, "
+                        + "channelMask=0x2d63f, sampleRate=48000}");
+        String stereo = spatial.replace("true", "false").replace("0x2d63f", "0x3");
+        route(stereo, true);
+        route(stereo + spatial, false);
+        route(stereo + track(10158, 17), false);
+        route(stereo.replace("0x3", "0x3f"), false);
+        route(stereo.replace("false", "true"), false);
+        route(song, false);
+        route(spatial, false, true);
+        route(spatial + spatial, false, true);
+        route(spatial.replace("48000", "44100"), false);
+        route(spatial.replace("true", "false"), false);
+        route(spatial.replace("0x2d63f", "0x3f"), false);
+        route(spatial.replace("started", "paused"), false);
+        route(spatial + track(10158, 17), false);
+        route(spatial + track(10157, 18), false);
+        route(spatial + song, false);
+        route(spatial + stereo, false);
+        expect(17, spatial);
+        expect(0, spatial.replace("started", "paused"));
+        expect(17, "(not logged)" + song + song);
+        expect(17, track(10158, 18) + song);
+        expect(0, track(101570, 17) + track(10157, 0));
+        expect(0, song.replace("started", "paused"));
+        expect(0, song.replace("USAGE_MEDIA", "USAGE_ALARM"));
+        expect(Players.MULTIPLE, song + track(10157, 18));
+        expect(Players.MULTIPLE, track(10158, 17) + song);
+        expect(Players.UNAVAILABLE, song + "unknown format\n");
+        expect(0, "");
+    }
+}
