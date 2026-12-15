@@ -21,7 +21,12 @@ test "$(getprop init.svc.media.swcodec)" = running
 test "$(getprop init.svc.media)" = running
 mod=/data/adb/modules/atmos_swcodec_trial
 test -f "$mod/module.prop"
-for flag in disable remove update skip_mount; do test ! -e "$mod/$flag"; done
+for flag in disable remove update; do test ! -e "$mod/$flag"; done
+# Version 2 closes the mount window after MMRS has projected the verified files.
+if test -e "$mod/skip_mount"; then
+    grep -qx 'versionCode=2' "$mod/module.prop"
+    test -f "$mod/post-mount.sh"
+fi
 test ! -e /data/adb/modules_update/atmos_swcodec_trial
 cd /proc/1/root/apex/com.android.media.swcodec
 test "$(stat -c '%u %g %a %C' bin/mediaswcodec)" = '0 2000 755 u:object_r:mediaswcodec_exec:s0'
