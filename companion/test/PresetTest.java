@@ -76,7 +76,7 @@ public final class PresetTest {
                 || stale.delete(prefs, "One") || stale.store(prefs, "One", curve(5), true)
                 || !saved.delete(prefs, "One") || saved.selected(prefs, 5) != null)
             throw new AssertionError("Stale operation or deletion");
-        if (saved.merge(read(stale.encode())) != 1 || saved.selected(prefs, 5) != null
+        if (saved.merge(read(stale.encode()), false) != 1 || saved.selected(prefs, 5) != null
                 || !"Three".equals(saved.selected(prefs, 31))) throw new AssertionError("Imported selection");
     }
 
@@ -104,7 +104,45 @@ public final class PresetTest {
             throw new AssertionError("Edit isolation");
     }
 
+    private static void mobile() throws Exception {
+        SharedPreferences prefs = preferences();
+        PresetLibrary library = new PresetLibrary();
+        prefs.edit().putInt("txWidth", 2).putInt("txBass", 1).apply();
+        if (!library.store(prefs, "Old", curve(5), false) || !library.select(prefs, "Old")
+                || prefs.getInt("txWidth", -1) != 2 || prefs.getInt("txBass", -1) != 1)
+            throw new AssertionError("Older preset changed Dolby Mobile");
+        for (int width = 0; width <= 3; width++) {
+            for (int bass = 0; bass <= 3; bass++) {
+                CurveSettings current = new CurveSettings(prefs);
+                current.surround = width;
+                current.bass = bass;
+                if (!library.store(prefs, "Old", current, true)) throw new AssertionError("Update");
+                PresetLibrary copy = read(library.encode());
+                SharedPreferences target = preferences();
+                target.edit().putInt("txPreset", 2).apply();
+                if (!copy.select(target, "Old") || target.getInt("txWidth", -1) != width
+                        || target.getInt("txBass", -1) != bass || target.getInt("txPreset", -1) != -1)
+                    throw new AssertionError("Dolby Mobile round trip");
+            }
+        }
+        String json = library.encode();
+        reject(json.replace("\"bass\":3", "\"bass\":4"));
+        reject(json.replace("\"surround\":3", "\"surround\":-1"));
+        reject(json.replace("\"surround\":3,", ""));
+        reject(json.replace("\"bass\":3", "\"bass\":3,\"bass\":1"));
+        SharedPreferences seeded = preferences();
+        PresetLibrary.seedSpatial(prefs, seeded);
+        PresetLibrary migrated = PresetLibrary.load(seeded);
+        if (!migrated.select(seeded, "Old") || seeded.getInt("txWidth", -1) != -1
+                || seeded.getInt("txBass", -1) != -1 || migrated.encode().contains("surround"))
+            throw new AssertionError("Spatial migration");
+        PresetLibrary spatial = new PresetLibrary();
+        if (spatial.merge(read(json), true) != 1 || spatial.encode().contains("\"surround\"")
+                || spatial.encode().contains("\"bass\"")) throw new AssertionError("Spatial import");
+    }
+
     public static void main(String[] args) throws Exception {
+        mobile();
         layouts();
         editing();
         PresetLibrary library = new PresetLibrary();
@@ -131,7 +169,7 @@ public final class PresetTest {
         });
         PresetLibrary local = new PresetLibrary();
         local.entries.put("Quiet", curve(31));
-        if (local.merge(copy) != 2 || !local.entries.get("Quiet").pro || local.merge(copy) != 0)
+        if (local.merge(copy, false) != 2 || !local.entries.get("Quiet").pro || local.merge(copy, false) != 0)
             throw new AssertionError("Conflict");
         reject(json + "{}");
         reject(json.replace("原声", "Quiet"));
@@ -153,7 +191,7 @@ public final class PresetTest {
         for (int i = 0; i < PresetLibrary.LIMIT; i++) library.entries.put("Preset " + i, curve(5));
         reject(library.encode());
         try {
-            local.merge(library);
+            local.merge(library, false);
             throw new AssertionError("Capacity");
         } catch (IllegalArgumentException expected) {
             if (local.entries.size() != 3) throw new AssertionError("Partial import");
