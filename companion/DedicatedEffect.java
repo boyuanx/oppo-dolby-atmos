@@ -18,7 +18,9 @@ final class DedicatedEffect implements AutoCloseable {
     private int[][] levels;
     private int[] trims;
     private boolean[] muted;
-    private boolean enabled;
+    private boolean enabled, adjustable;
+    private int txWidth = -1, txBass = -1;
+    private static final String TX = "Atmos EQ + Dolby Mobile";
 
     private static boolean matches(AudioEffect.Descriptor d) {
         return d != null && TYPE.equals(d.type) && IMPL.equals(d.uuid) && "Atmos EQ Studio".equals(d.name);
@@ -41,7 +43,9 @@ final class DedicatedEffect implements AutoCloseable {
                 .newInstance(TYPE, IMPL, 0, session);
         try {
             if (!matches(effect.getDescriptor())) throw new IllegalStateException("Unexpected effect");
+            boolean txSupported = channels == 2 && TX.equals(effect.getDescriptor().implementor);
             verify(false);
+            adjustable = txSupported && supportsAdjustments();
         } catch (Exception e) {
             close();
             throw e;
@@ -73,6 +77,25 @@ final class DedicatedEffect implements AutoCloseable {
         }
     }
 
+    // Version 2 applies stereo controls independently of any built-in EQ.
+    private boolean supportsAdjustments() {
+        try {
+            byte[] data = new byte[16];
+            return (int) get.invoke(effect, ints(8), data) == data.length
+                    && java.util.Arrays.equals(data, ints(2, 0, 0, 0));
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    boolean txAdjustable() { return enabled && adjustable; }
+
+    static boolean validTx(int width, int bass) {
+        return width >= 0 && width <= 3 && bass >= 0 && bass <= 3;
+    }
+
+    boolean txActive() { return txAdjustable() && (txWidth > 0 || txBass > 0); }
+
     int blocks() throws Exception {
         if (!enabled) throw new IllegalStateException("Inactive controller");
         return verify(true);
@@ -83,7 +106,8 @@ final class DedicatedEffect implements AutoCloseable {
             throw new IllegalStateException("Rejected parameter " + id);
     }
 
-    void apply(int[][] levelsMb, int[] trimsMb, boolean[] mute) throws Exception {
+    void apply(int[][] levelsMb, int[] trimsMb, boolean[] mute, int width, int bass) throws Exception {
+        if (!validTx(width, bass)) throw new IllegalArgumentException("Invalid Dolby Mobile settings");
         if (levelsMb == null || trimsMb == null || mute == null || levelsMb.length != channels
                 || trimsMb.length != channels || mute.length != channels || levelsMb[0] == null)
             throw new IllegalArgumentException("Channel count mismatch");
@@ -116,6 +140,11 @@ final class DedicatedEffect implements AutoCloseable {
                 profile[3] = silent[ch] ? 1 : 0;
                 System.arraycopy(next[ch], 0, profile, 4, count);
                 send(4, profile);
+            }
+            if (adjustable && (txWidth != width || txBass != bass)) {
+                send(7, width, bass);
+                txWidth = width;
+                txBass = bass;
             }
             if (!enabled) {
                 if (effect.setEnabled(true) != AudioEffect.SUCCESS)

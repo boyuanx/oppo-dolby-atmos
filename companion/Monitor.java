@@ -31,6 +31,29 @@ public final class Monitor extends Service {
     private RootBridge bridge;
 
     private String codec = "";
+    private boolean adjustable;
+    static boolean txAdjustable() {
+        return running != null && running.status > 0 && running.channels == 2 && running.adjustable;
+    }
+    private boolean activeTx;
+    static boolean txActive() { return txAdjustable() && running.activeTx; }
+
+    // Read legacy preset defaults only until the first manual adjustment.
+    private static final int[] LEGACY_WIDTH = {1, 2, 3, 1, 2, 0, 2};
+    private static final int[] LEGACY_BASS = {1, 2, 2, 2, 3, 1, 2};
+
+    static int txValue(Context context, String key) {
+        SharedPreferences settings = prefs(context);
+        int fallback = 0;
+        if (settings.contains("txPreset")) {
+            int preset = settings.getInt("txPreset", -1);
+            if (preset < 0 || preset >= LEGACY_WIDTH.length) return 0;
+            fallback = ("txWidth".equals(key) ? LEGACY_WIDTH : LEGACY_BASS)[preset];
+        }
+        int value = settings.getInt(key, -1);
+        return value >= 0 && value <= 3 ? value : fallback;
+    }
+
     static String codec() { return running == null ? "" : running.codec; }
 
     static int channels() { return running == null ? 0 : running.channels; }
@@ -140,17 +163,22 @@ public final class Monitor extends Service {
         int token = generation, requested = direct;
         String target = player;
         CurveSettings curve = new CurveSettings(prefs(this));
+        int width = txValue(this, "txWidth");
+        int bass = txValue(this, "txBass");
         worker.execute(() -> {
             int next, count = 0;
+            boolean supported = false, applied = false;
             String format = "";
             try {
                 if (bridge == null) bridge = RootBridge.launch(getPackageCodePath());
                 if (target == null) throw new PackageManager.NameNotFoundException();
                 int uid = getPackageManager().getPackageUid(target, 0);
                 if (uid < 10000) throw new PackageManager.NameNotFoundException();
-                RootBridge.Reply response = bridge.sync(uid, requested, curve);
+                RootBridge.Reply response = bridge.sync(uid, requested, curve, width, bass);
                 next = response.status;
                 count = response.channels;
+                applied = response.txActive;
+                supported = response.txAdjustable;
                 format = response.codec;
             } catch (PackageManager.NameNotFoundException missing) {
                 disconnect();
@@ -160,11 +188,12 @@ public final class Monitor extends Service {
                 next = DENIED;
             }
             final int result = next, layout = count;
+            final boolean canAdjust = supported, tx = applied;
             final String activeCodec = format;
             handler.post(() -> {
                 busy = false;
                 if (running != this || !enabled(this)) return;
-                if (result == DENIED || token == generation) report(result, layout, activeCodec);
+                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust);
                 if (token != generation || (pending && result != MISSING)) schedule(0);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
                     schedule(result < 0 ? 2500 : 5000);
@@ -174,11 +203,14 @@ public final class Monitor extends Service {
     }
 
     private void report(int value, int count) {
-        report(value, count, "");
+        report(value, count, "", false, false);
     }
 
-    private void report(int value, int count, String format) {
-        if (status == value && channels == count && codec.equals(format)) return;
+    private void report(int value, int count, String format, boolean tx, boolean canAdjust) {
+        if (status == value && channels == count && activeTx == tx
+                && adjustable == canAdjust && codec.equals(format)) return;
+        adjustable = canAdjust;
+        activeTx = tx;
         codec = format;
         status = value;
         channels = count;

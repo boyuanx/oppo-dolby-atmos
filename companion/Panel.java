@@ -33,7 +33,7 @@ public final class Panel extends Activity {
     private Dialog presetDialog;
     private static final int IMPORT = 31, EXPORT = 32;
     private LinearLayout body;
-    private TextView status, stereoBadge;
+    private TextView status;
     private ToggleButton power;
     private ResponseView graph;
     private HorizontalScrollView graphScroll;
@@ -42,7 +42,11 @@ public final class Panel extends Activity {
     private boolean manual;
     private int selected = -1;
     private SpeakerMap room;
+    private StereoRoom stereoRoom;
+    private boolean surround;
     private Button all, fold;
+    private LinearLayout txControls;
+    private SeekBar mobileSurround, naturalBass;
     private ImageButton mute, reset;
     private LinearLayout editor;
     private boolean collapsed;
@@ -138,23 +142,9 @@ public final class Panel extends Activity {
         header.setPadding(dp(18), dp(5), dp(18), dp(7));
         LinearLayout heading = column(header);
         weight(heading);
-        LinearLayout title = row(heading);
-        title.setBaselineAligned(false);
-        TextView brand = label(title, "Atmos EQ", 23, WHITE);
+        TextView brand = label(heading, "Atmos EQ", 23, WHITE);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         brand.setLetterSpacing(-.035f);
-        stereoBadge = label(title, "STEREO", 11, INK);
-        stereoBadge.setTypeface(Typeface.DEFAULT_BOLD);
-        stereoBadge.setLetterSpacing(.09f);
-        stereoBadge.setPadding(dp(8), dp(3), dp(8), dp(3));
-        GradientDrawable badge = new GradientDrawable();
-        badge.setCornerRadius(dp(4));
-        badge.setColor(COPPER);
-        stereoBadge.setBackground(badge);
-        LinearLayout.LayoutParams badgeSize = new LinearLayout.LayoutParams(-2, -2);
-        badgeSize.setMarginStart(dp(12));
-        stereoBadge.setLayoutParams(badgeSize);
-        stereoBadge.setVisibility(View.GONE);
         status = label(heading, "", 12, MUTED);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(0, dp(2), 0, dp(4));
@@ -606,6 +596,19 @@ public final class Panel extends Activity {
         // Clip at the original aspect ratio instead of stretching the room during the fold.
         roomClip = new FrameLayout(this);
         roomClip.addView(room, -1, -2);
+        stereoRoom = new StereoRoom(this);
+        roomClip.addView(stereoRoom, -1, -2);
+        txControls = new LinearLayout(this);
+        txControls.setBackgroundColor(0xf0141210);
+        txControls.setPadding(dp(8), dp(5), dp(8), 0);
+        roomClip.addView(txControls, new FrameLayout.LayoutParams(-1, dp(66), Gravity.BOTTOM));
+        // Crop the ceiling to keep the listener above the faders at the original aspect ratio.
+        stereoRoom.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) ->
+                v.setTranslationY(Math.min(0, (r-l)*45f/420 - dp(66))));
+        mobileSurround = txFader("Surround");
+        naturalBass = txFader("Bass");
+        room.setVisibility(View.GONE);
+        all.setVisibility(View.GONE);
         body.addView(roomClip, -1, -2);
         fold.setOnClickListener(v -> {
             collapsed = !collapsed;
@@ -614,11 +617,40 @@ public final class Panel extends Activity {
         showMap(false);
     }
 
+    private SeekBar txFader(String title) {
+        LinearLayout group = column(txControls);
+        weight(group);
+        group.setPadding(dp(8), 0, dp(8), 0);
+        label(group, title, 12, WHITE).setGravity(Gravity.CENTER);
+        SeekBar fader = new SeekBar(this);
+        fader.setContentDescription(title);
+        fader.setMax(3);
+        fader.setSplitTrack(false);
+        fader.setThumb(grip(dp(20), dp(28), dp(6), COPPER));
+        fader.setProgressDrawable(new Studio.Steps(getResources().getDisplayMetrics().density));
+        fader.setPadding(dp(10), 0, dp(10), 0);
+        group.addView(fader, -1, dp(44));
+        fader.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+            public void onProgressChanged(SeekBar s, int value, boolean user) {
+                s.setStateDescription("Position " + (value + 1) + " of 4");
+                if (!user || manual || surround || !s.isEnabled()) return;
+                Monitor.prefs(Panel.this).edit().remove("txPreset")
+                        .putInt("txWidth", mobileSurround.getProgress())
+                        .putInt("txBass", naturalBass.getProgress()).apply();
+                Monitor.update();
+                refresh();
+            }
+        });
+        return fader;
+    }
+
     private void showMap(boolean animate) {
         if (foldMotion != null) foldMotion.cancel();
         int height = Math.round(body.getWidth() * 360f / 420);
         if (animate && height > 0 && ValueAnimator.areAnimatorsEnabled()) {
-            room.getLayoutParams().height = height;
+            room.getLayoutParams().height = stereoRoom.getLayoutParams().height = height;
             int start = roomClip.getVisibility() == View.GONE ? 0 : roomClip.getHeight();
             roomClip.setVisibility(View.VISIBLE);
             foldMotion = ValueAnimator.ofInt(start, collapsed ? 0 : height);
@@ -633,19 +665,20 @@ public final class Panel extends Activity {
             });
             foldMotion.start();
         } else finishFold();
-        fold.setText(collapsed ? "7.1.4 CHANNELS  ▾" : "7.1.4 CHANNELS");
-        fold.setContentDescription((collapsed ? "Expand" : "Collapse") + " 7.1.4 channel map");
+        String layout = !surround ? "STEREO ROOM" : getResources().getConfiguration().screenWidthDp < 390 ? "7.1.4" : "7.1.4 CHANNELS";
+        fold.setText(collapsed ? layout + "  ▾" : layout);
+        fold.setContentDescription((collapsed ? "Expand" : "Collapse") + (surround ? " 7.1.4 channel map" : " stereo room"));
     }
 
     private void finishFold() {
         roomClip.setVisibility(collapsed ? View.GONE : View.VISIBLE);
         roomClip.setAlpha(1);
-        roomClip.getLayoutParams().height = room.getLayoutParams().height = -2;
+        roomClip.getLayoutParams().height = room.getLayoutParams().height = stereoRoom.getLayoutParams().height = -2;
         roomClip.requestLayout();
     }
 
     private void chooseChannel(int channel) {
-        if (manual) return;
+        if (manual || !surround) return;
         if (channel == selected) {
             selectBand(-1);
             return;
@@ -705,6 +738,20 @@ public final class Panel extends Activity {
 
     private void showStatus() {
         if (model == null) return;
+        boolean spatial = !manual && Monitor.enabled(this) && Monitor.state() > 0
+                && Monitor.channels() == ChannelMix.CHANNELS;
+        if (surround != spatial) {
+            surround = spatial;
+            room.setVisibility(spatial ? View.VISIBLE : View.GONE);
+            stereoRoom.setVisibility(spatial ? View.GONE : View.VISIBLE);
+            txControls.setVisibility(spatial ? View.GONE : View.VISIBLE);
+            all.setVisibility(spatial ? View.VISIBLE : View.GONE);
+            showMap(false);
+        }
+        if (!spatial && selected >= 0) {
+            selected = activeBand = -1;
+            buildEditor();
+        }
         SharedPreferences prefs = Monitor.prefs(this);
         boolean advanced = prefs.getBoolean("advanced", false);
         if (model.advanced != advanced || model.pro != (advanced && prefs.getBoolean("pro", false))) {
@@ -725,7 +772,7 @@ public final class Panel extends Activity {
         power.setChecked(on);
         slider.setEnabled(!manual);
         gain.setEnabled(!manual);
-        level.setEnabled(!manual);
+        if (level != null) level.setEnabled(!manual);
         band.setEnabled(!manual);
         for (Button preset : presets) if (preset != null) preset.setEnabled(!manual);
         int id = Monitor.state();
@@ -745,11 +792,17 @@ public final class Panel extends Activity {
             default: text = "Checking Apple Music…";
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;
-        stereoBadge.setVisibility(stereo ? View.VISIBLE : View.GONE);
+        boolean adjustable = !manual && (!stereo || Monitor.txAdjustable());
+        mobileSurround.setEnabled(adjustable);
+        naturalBass.setEnabled(adjustable);
+        mobileSurround.setProgress(Monitor.txValue(this, "txWidth"));
+        naturalBass.setProgress(Monitor.txValue(this, "txBass"));
+        stereoRoom.setControls(mobileSurround.getProgress(), naturalBass.getProgress());
         if (on && id > 0) {
             if (!Monitor.codec().isEmpty()) text += "  ·  " + Monitor.codec();
             if (Monitor.channels() == ChannelMix.CHANNELS) text += "  ·  7.1.4  ·  48 kHz";
-            else if (stereo) text += selected < 0 ? "  ·  Shared EQ only" : "  ·  Edits apply in 7.1.4";
+            else if (stereo) text += !adjustable ? "  ·  Update effect"
+                    : Monitor.txActive() ? "  ·  Stereo  ·  Dolby Mobile" : "  ·  Stereo  ·  Shared EQ";
         }
         if (selected < 0) showTrim();
         boolean retry = on && id == Monitor.DENIED;
@@ -793,13 +846,20 @@ public final class Panel extends Activity {
     }
 
     private void selectBand(int i) {
+        if (selected < 0 && i < 0) i = lastBand;
         activeBand = i;
         if (i >= 0) lastBand = i;
         graph.setSelectedBand(i);
         int hz = model.hz[lastBand];
         band.setText(frequency(hz).replace("k", " k") + (hz < 1000 ? " Hz" : "Hz") + " gain");
-        style(level, i < 0);
-        style(band, i >= 0);
+        if (level != null) style(level, i < 0);
+        if (level != null) style(band, i >= 0);
+        else {
+            band.setBackground(null);
+            band.setTextColor(WHITE);
+            band.setClickable(false);
+            band.setFocusable(false);
+        }
         slider.setContentDescription(i < 0 ? level.getText() : band.getText());
         slider.setMin(minimum(i) / 10);
         slider.setMax(i < 0 ? 0 : model.pro && selected >= 0
@@ -845,15 +905,18 @@ public final class Panel extends Activity {
         rule.setBackgroundColor(0xff35312e);
         controls.addView(rule, -1, dp(1));
         LinearLayout bar = row(controls);
-        level = chip(bar, selected < 0 ? "Preamp" : "Channel level", 44);
-        level.setOnClickListener(v -> selectBand(-1));
+        level = null;
+        if (selected >= 0) {
+            level = chip(bar, "Channel level", 44);
+            level.setMinWidth(0);
+            level.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
+            level.setOnClickListener(v -> selectBand(-1));
+        }
         band = chip(bar, "", 44);
         band.setOnClickListener(v -> selectBand(lastBand));
-        level.setMinWidth(0);
         band.setMinWidth(0);
-        level.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(44));
-        lp.leftMargin = dp(17);
+        lp.leftMargin = selected < 0 ? 0 : dp(17);
         band.setLayoutParams(lp);
         gain = label(bar, "", 17, 0xffefbd8b);
         gain.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1));

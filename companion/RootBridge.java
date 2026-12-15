@@ -36,7 +36,10 @@ final class RootBridge implements AutoCloseable {
     static final class Reply {
         final int status, channels, blocks;
         final String codec;
-        Reply(int status, int channels, int blocks, String codec) {
+        final boolean txActive, txAdjustable;
+        Reply(int status, int channels, int blocks, boolean txActive, boolean txAdjustable, String codec) {
+            this.txAdjustable = txAdjustable;
+            this.txActive = txActive;
             this.codec = codec;
             this.status = status;
             this.channels = channels;
@@ -45,16 +48,23 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply sync(int uid, int session, CurveSettings curve) throws IOException {
+        return sync(uid, session, curve, 0, 0);
+    }
+
+    Reply sync(int uid, int session, CurveSettings curve, int width, int bass) throws IOException {
+        if (!DedicatedEffect.validTx(width, bass)) throw new IOException("Invalid Dolby Mobile settings");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
             out.writeByte(curve.hz.length);
             out.writeInt(uid);
             out.writeInt(session);
+            out.writeByte(width);
+            out.writeByte(bass);
             for (int level : curve.levels) out.writeShort(level);
             out.writeShort(curve.preamp);
             out.writeUTF(curve.mix.encode());
             out.flush();
-            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readUTF());
+            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readUTF());
         } finally { timeout.cancel(false); }
     }
 

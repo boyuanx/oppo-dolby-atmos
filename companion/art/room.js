@@ -1,4 +1,7 @@
 // From companion/ run node art/room.js | rsvg-convert -w 1680 -o res/drawable-nodpi/monitor_room.png
+// node art/room.js --stereo | rsvg-convert -w 1680 -o res/drawable-nodpi/stereo_room.png
+// node art/room.js --speaker | rsvg-convert -w 960 -o res/drawable-nodpi/stereo_speaker.png
+const stereo = process.argv.includes('--stereo');
 // Keep native label and hit regions in SpeakerMap in sync with these anchors.
 const loc = [
   [0, 0],
@@ -22,6 +25,7 @@ let art = `<defs>
 <radialGradient id="driver"><stop stop-color="#090807"/><stop offset=".23" stop-color="#030302"/><stop offset=".32" stop-color="#573b25"/><stop offset=".73" stop-color="#100f0d"/><stop offset=".9" stop-color="#3f3227"/><stop offset="1" stop-color="#080707"/></radialGradient>
 <linearGradient id="cab"><stop stop-color="#423325"/><stop offset=".16" stop-color="#251e18"/><stop offset=".9" stop-color="#080707"/><stop offset="1" stop-color="#3b2a1c"/></linearGradient>
 <radialGradient id="shade"><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient></defs>`;
+const defs = art;
 const project = (x, y, s) => [210 + s * x, 142 + s * y];
 const path = (d, stroke, width = 1, alpha = 1, fill = 'none') =>
   (art +=
@@ -154,7 +158,7 @@ for (let x of [185, 235]) rect(x, 106, 1.5, 44, '#553a23');
 for (let y of [80, 84, 199]) line([98, y], [322, y], '#bd8a58', 0.65, 0.67);
 rect(0, 0, 420, 360, 'url(#shade)');
 art += '</g>';
-oval(210, 290, 74, 26, '#100d0ad9', '#704927', 0.7);
+oval(210, 290, 74, stereo ? 24 : 26, '#100d0ad9', '#704927', 0.7);
 oval(210, 290, 66, 22, 'none', '#b7834b', 0.8);
 oval(210, 293, 42, 10, '#080706');
 path('M200 280 L200 293 Q210 297 220 293 L220 280Z', '#9a704a', 1, 1, '#201913');
@@ -183,150 +187,271 @@ path(
   '#241c17',
 );
 path('M182 263 Q210 267 238 263 M185 280 Q210 283 235 280', '#825d3b', 0.8);
-for (let k = 1; k < 13; k++) {
-  const [x, y] = loc[k],
-    high = k >= 9,
-    center = k === 2,
-    sub = k === 4;
-  const w = high ? (k > 10 ? 37 : 30) : center ? 49 : sub ? 32 : k >= 7 ? 31 : k >= 5 ? 26 : 21;
-  const h = high ? (k > 10 ? 21 : 17) : center ? 17 : sub ? 29 : k >= 7 ? 55 : k >= 5 ? 46 : 37;
-  const s = k === 2 || sub ? 0 : x > 210 ? 1 : -1;
-  const edge = '#be8852';
-  art += '<g transform="translate(' + x + ' ' + y + ')">';
-  if (sub) {
-    oval(0, 10, 46, 3, '#080604');
-    rect(-42, -10, 84, 20, '#17120e', edge, 2, 1);
-    for (let u = -39; u <= 39; u += 2) line([u, -8], [u, 8], '#805635', 0.7);
-    art += '</g>';
-    continue;
+// Mirror one inward-facing monitor around the room centerline.
+function monitor() {
+  const brass = '#d39b62';
+  oval(-7, 88, 50, 7, '#080605');
+  poly(
+    [
+      [-42, 86],
+      [-31, 78],
+      [21, 78],
+      [29, 84],
+      [-26, 89],
+    ],
+    '#322319',
+    '#99683e',
+  );
+  poly(
+    [
+      [-26, 89],
+      [29, 84],
+      [29, 87],
+      [-26, 92],
+    ],
+    '#120f0c',
+    '#ac7748',
+  );
+  poly(
+    [
+      [-42, 86],
+      [-26, 89],
+      [-26, 92],
+      [-42, 89],
+    ],
+    '#1d1611',
+  );
+  rect(-15, 30, 17, 54, 'url(#cab)', '#8d6038', 1);
+  line([-11, 39], [-11, 82], '#926339');
+  line([-1, 38], [-1, 81], '#50341f');
+  poly(
+    [
+      [-26, 33],
+      [19, 29],
+      [19, 35],
+      [-26, 41],
+    ],
+    '#15100d',
+    '#9a663b',
+  );
+
+  // Walnut cheek, chamfered baffle and recessed reflex port.
+  poly(
+    [
+      [-45, -58],
+      [-29, -69],
+      [-29, 37],
+      [-45, 26],
+    ],
+    'url(#cab)',
+    brass,
+    1,
+  );
+  for (let i = 1; i < 7; i++) line([-45 + 2 * i, -57 - 1.6 * i], [-45 + 2 * i, 25 + 1.6 * i], '#754622', 0.6, 0.55);
+  path(
+    'M-30 -66 Q-30 -70 -26 -70 L26 -66 Q30 -66 30 -62 V25 Q30 29 26 30 L-26 38 Q-30 38 -30 34Z',
+    brass,
+    1.2,
+    1,
+    '#241c16',
+  );
+  path(
+    'M-27 -63 Q-27 -67 -23 -67 L23 -64 Q27 -64 27 -60 V23 Q27 27 23 28 L-23 34 Q-27 34 -27 30Z',
+    '#805639',
+    0.8,
+    1,
+    '#100e0c',
+  );
+  line([-18, 29], [17, 25], '#614127', 2.8);
+  line([-18, 28], [17, 24], '#030302', 2);
+  oval(-21, -60, 1.3, 1.3, '#ffcf92');
+  oval(-21, -60, 6, 6, 'url(#glow)');
+
+  // The woofer remains centered at the Canvas pulse origin.
+  oval(0, -44, 16, 16, 'url(#cab)', '#8b633e');
+  oval(0, -44, 12, 12, 'url(#driver)', brass, 1);
+  oval(0, -44, 5, 5, '#67472b', brass);
+  oval(0, -45, 3.7, 3.7, 'url(#glow)');
+  oval(0, 0, 22, 24, '#241b14', brass, 1.2);
+  oval(0, 0, 19, 21, 'url(#driver)', '#966640', 1);
+  oval(0, 0, 14, 15.5, 'none', '#5b3d27', 0.7);
+  oval(0, 0, 6, 6.5, '#0d0a08', '#a17047', 0.9);
+  for (let i = 0; i < 8; i++) {
+    const angle = ((i + 0.5) * Math.PI) / 4;
+    oval(20.5 * Math.cos(angle), 22.5 * Math.sin(angle), 0.85, 0.85, '#bf8957');
   }
-  if (high) {
-    const rear = k > 10,
-      scale = rear ? 1.12 : 0.92;
-    art += '<g transform="scale(' + -s * scale + ' ' + scale + ')">';
-    line([-6, -25], [-6, -6], '#b48554', 2.6);
-    rect(-13, -25, 14, 2, '#c29666');
-    art += '<g transform="rotate(' + (rear ? -33 : -27) + ')">';
-    const d = rear ? 1 : -1;
-    rect(-17, -13, 34, 26, '#1e1711', edge, 2, 1);
-    rect(-17, rear ? -13 : -2, 34, 15, 'url(#cab)', edge, 1.8, 1);
-    line([-16, d * 4], [16, d * 4], '#835932', 0.75);
-    if (rear) {
-      rect(-13, -11, 26, 11, '#120e0c', '#926439', 1);
-      for (let j = -8; j <= -3; j += 2) line([-10, j], [1, j], edge, 0.7);
-      for (const u of [5, 9]) oval(u, -5.5, 1.25, 1.25, u === 5 ? '#ab4232' : '#0b0806', edge);
-      line([-15, 10], [15, 10], '#815b39', 0.65);
-    } else {
-      for (const u of [-9, 0, 9]) {
-        const r = u ? 6.2 : 2.1;
-        oval(u, 5.5, r, r * 0.76, 'url(#driver)', edge, 0.85);
-        oval(u, 5.5, r * 0.33, r * 0.25, '#0a0806');
-      }
+}
+
+// Four 120 × 180 cells. StereoRoom mirrors the cabinet and fades in the
+// center, cone and cabinet lighting independently around the woofer origin.
+if (process.argv.includes('--speaker')) {
+  art = defs + `<defs>
+<radialGradient id="core"><stop stop-color="#fff3cc"/><stop offset=".6" stop-color="#ffbf65"/><stop offset="1" stop-color="#de731e"/></radialGradient>
+<radialGradient id="cone"><stop stop-color="#ffcb78"/><stop offset=".39" stop-color="#bc5512"/><stop offset=".74" stop-color="#fe9d32"/><stop offset="1" stop-color="#72350d"/></radialGradient>
+<radialGradient id="spill"><stop stop-color="#ffbc48" stop-opacity=".65"/><stop offset=".6" stop-color="#ff9024" stop-opacity=".45"/><stop offset="1" stop-color="#ff8123" stop-opacity="0"/></radialGradient>
+</defs><g transform="translate(60 80)">`;
+  monitor();
+  art += '</g>';
+  const light = (cell, r, fill, edge, width) =>
+    oval(60 + cell * 120, 80, r, r * 1.09, fill, edge, width);
+  light(1, 11, 'url(#spill)');
+  light(1, 6, 'url(#core)', '#ffcb84', .6);
+  art += '<g opacity=".92">';
+  light(2, 16.6, 'url(#cone)', '#f59435', .9);
+  art += '</g>';
+  light(2, 14, 'none', '#592e16', .85);
+  light(2, 8, '#48230c', '#f3ae56', 1);
+  light(3, 35, 'url(#spill)');
+  light(3, 21.2, 'none', '#ffa438', 3.2);
+  light(3, 19, 'none', '#ffda84', 1.3);
+  process.stdout.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">' + art + '</svg>');
+  return;
+}
+if (!stereo)
+  for (let k = 1; k < 13; k++) {
+    const [x, y] = loc[k],
+      high = k >= 9,
+      center = k === 2,
+      sub = k === 4;
+    const w = high ? (k > 10 ? 37 : 30) : center ? 49 : sub ? 32 : k >= 7 ? 31 : k >= 5 ? 26 : 21;
+    const h = high ? (k > 10 ? 21 : 17) : center ? 17 : sub ? 29 : k >= 7 ? 55 : k >= 5 ? 46 : 37;
+    const s = k === 2 || sub ? 0 : x > 210 ? 1 : -1;
+    const edge = '#be8852';
+    art += '<g transform="translate(' + x + ' ' + y + ')">';
+    if (sub) {
+      oval(0, 10, 46, 3, '#080604');
+      rect(-42, -10, 84, 20, '#17120e', edge, 2, 1);
+      for (let u = -39; u <= 39; u += 2) line([u, -8], [u, 8], '#805635', 0.7);
+      art += '</g>';
+      continue;
     }
-    art += '</g></g></g>';
-    continue;
-  }
-  if (!center) {
-    oval(0, h * 0.8, w * 0.95, 5, '#080706');
-    rect(-w * 0.16, h * 0.48, w * 0.32, h * 0.32, '#0e0d0b', '#724924');
-    rect(-w * 0.62, h * 0.8 - 2, w * 1.24, 3, '#1f1a15', '#a27245');
-  }
-  if (k === 7 || k === 8) {
-    art += '<g transform="scale(' + -s + ' 1)">';
-    const outline = [
-      [-19, -26],
-      [-3, -32],
-      [20, -27],
-      [20, 17],
-      [6, 29],
-      [-19, 22],
-    ];
-    poly(outline, '#19130e', edge, 1.2);
-    poly(
-      [
+    if (high) {
+      const rear = k > 10,
+        scale = rear ? 1.12 : 0.92;
+      art += '<g transform="scale(' + -s * scale + ' ' + scale + ')">';
+      line([-6, -25], [-6, -6], '#b48554', 2.6);
+      rect(-13, -25, 14, 2, '#c29666');
+      art += '<g transform="rotate(' + (rear ? -33 : -27) + ')">';
+      const d = rear ? 1 : -1;
+      rect(-17, -13, 34, 26, '#1e1711', edge, 2, 1);
+      rect(-17, rear ? -13 : -2, 34, 15, 'url(#cab)', edge, 1.8, 1);
+      line([-16, d * 4], [16, d * 4], '#835932', 0.75);
+      if (rear) {
+        rect(-13, -11, 26, 11, '#120e0c', '#926439', 1);
+        for (let j = -8; j <= -3; j += 2) line([-10, j], [1, j], edge, 0.7);
+        for (const u of [5, 9]) oval(u, -5.5, 1.25, 1.25, u === 5 ? '#ab4232' : '#0b0806', edge);
+        line([-15, 10], [15, 10], '#815b39', 0.65);
+      } else {
+        for (const u of [-9, 0, 9]) {
+          const r = u ? 6.2 : 2.1;
+          oval(u, 5.5, r, r * 0.76, 'url(#driver)', edge, 0.85);
+          oval(u, 5.5, r * 0.33, r * 0.25, '#0a0806');
+        }
+      }
+      art += '</g></g></g>';
+      continue;
+    }
+    if (!center) {
+      oval(0, h * 0.8, w * 0.95, 5, '#080706');
+      rect(-w * 0.16, h * 0.48, w * 0.32, h * 0.32, '#0e0d0b', '#724924');
+      rect(-w * 0.62, h * 0.8 - 2, w * 1.24, 3, '#1f1a15', '#a27245');
+    }
+    if (k === 7 || k === 8) {
+      art += '<g transform="scale(' + -s + ' 1)">';
+      const outline = [
         [-19, -26],
         [-3, -32],
         [20, -27],
-        [6, -21],
-      ],
-      '#43301f',
-      edge,
-    );
-    poly(
-      [
-        [6, -21],
-        [20, -27],
         [20, 17],
         [6, 29],
-      ],
-      '#302115',
-      edge,
-    );
-    art += '<g transform="matrix(1 .23 0 1 -6 1)">';
-    rect(-9, -19, 18, 39, '#100e0c', '#815837', 1);
-    for (let y = -15; y < -7; y += 2) line([-6, y], [6, y], '#c49460', 0.8);
-    rect(-6, 3, 12, 10, '#261e17', '#946a40', 1);
-    for (const x of [-3, 3]) oval(x, 8, 1.6, 1.6, x < 0 ? '#b64431' : '#090807', edge);
-    for (const x of [-7, 7]) for (const y of [-17, 18]) oval(x, y, 0.65, 0.65, edge);
-    art += '</g></g></g>';
-    continue;
-  }
-  // Local coordinates mirrored for the right speaker. Step 10% toward the vanishing point.
-  const far = (u, v) => [0.9 * u + 0.1 * Math.abs(210 - x), 0.9 * v + 0.1 * (142 - y)];
-  if (k === 5 || k === 6) {
-    art += '<g transform="scale(' + -s + ' 1)">';
-    // The inner baffle recedes towards the same vanishing point as the floor.
-    const nearTop = [4, -18],
-      nearBase = [4, 23],
-      farTop = far(...nearTop),
-      farBase = far(...nearBase);
-    poly([[-17, -18], nearTop, nearBase, [-17, 23]], 'url(#cab)', edge, 1);
-    poly([[-17, -18], far(-17, -18), farTop, nearTop], '#43301f', edge);
-    poly([nearTop, farTop, farBase, nearBase], '#18120e', edge, 1);
-    // Shear the driver rims with the baffle, increasing the slope towards its base.
-    for (const [v, r] of [
-      [-11, 3.6],
-      [0, 7],
-      [15, 7],
-    ]) {
-      const [u2, v2] = far(4, v);
-      art +=
-        '<g transform="matrix(.78 ' +
-        (0.78 * (v2 - v)) / (u2 - 4) +
-        ' 0 .95 ' +
-        (4 + u2) / 2 +
-        ' ' +
-        (v + v2) / 2 +
-        ')">';
-      oval(0, 0, r, r, 'url(#driver)', edge, 0.85);
-      oval(0, 0, r * 0.34, r * 0.34, '#080707', '#744f30', 0.5);
+        [-19, 22],
+      ];
+      poly(outline, '#19130e', edge, 1.2);
+      poly(
+        [
+          [-19, -26],
+          [-3, -32],
+          [20, -27],
+          [6, -21],
+        ],
+        '#43301f',
+        edge,
+      );
+      poly(
+        [
+          [6, -21],
+          [20, -27],
+          [20, 17],
+          [6, 29],
+        ],
+        '#302115',
+        edge,
+      );
+      art += '<g transform="matrix(1 .23 0 1 -6 1)">';
+      rect(-9, -19, 18, 39, '#100e0c', '#815837', 1);
+      for (let y = -15; y < -7; y += 2) line([-6, y], [6, y], '#c49460', 0.8);
+      rect(-6, 3, 12, 10, '#261e17', '#946a40', 1);
+      for (const x of [-3, 3]) oval(x, 8, 1.6, 1.6, x < 0 ? '#b64431' : '#090807', edge);
+      for (const x of [-7, 7]) for (const y of [-17, 18]) oval(x, y, 0.65, 0.65, edge);
+      art += '</g></g></g>';
+      continue;
+    }
+    // Local coordinates mirrored for the right speaker. Step 10% toward the vanishing point.
+    const far = (u, v) => [0.9 * u + 0.1 * Math.abs(210 - x), 0.9 * v + 0.1 * (142 - y)];
+    if (k === 5 || k === 6) {
+      art += '<g transform="scale(' + -s + ' 1)">';
+      // The inner baffle recedes towards the same vanishing point as the floor.
+      const nearTop = [4, -18],
+        nearBase = [4, 23],
+        farTop = far(...nearTop),
+        farBase = far(...nearBase);
+      poly([[-17, -18], nearTop, nearBase, [-17, 23]], 'url(#cab)', edge, 1);
+      poly([[-17, -18], far(-17, -18), farTop, nearTop], '#43301f', edge);
+      poly([nearTop, farTop, farBase, nearBase], '#18120e', edge, 1);
+      // Shear the driver rims with the baffle, increasing the slope towards its base.
+      for (const [v, r] of [
+        [-11, 3.6],
+        [0, 7],
+        [15, 7],
+      ]) {
+        const [u2, v2] = far(4, v);
+        art +=
+          '<g transform="matrix(.78 ' +
+          (0.78 * (v2 - v)) / (u2 - 4) +
+          ' 0 .95 ' +
+          (4 + u2) / 2 +
+          ' ' +
+          (v + v2) / 2 +
+          ')">';
+        oval(0, 0, r, r, 'url(#driver)', edge, 0.85);
+        oval(0, 0, r * 0.34, r * 0.34, '#080707', '#744f30', 0.5);
+        art += '</g>';
+      }
+      art += '</g></g>';
+      continue;
+    }
+    if (!center) {
+      art += '<g transform="scale(' + -s + ' 1)">';
+      const top = [w / 2, -h / 2],
+        base = [w / 2, h / 2];
+      poly([[-w / 2, -h / 2], far(-w / 2, -h / 2), far(...top), top], '#43301f', edge);
+      poly([top, far(...top), far(...base), base], '#2a1d13', '#865b34');
       art += '</g>';
     }
-    art += '</g></g>';
-    continue;
-  }
-  if (!center) {
-    art += '<g transform="scale(' + -s + ' 1)">';
-    const top = [w / 2, -h / 2],
-      base = [w / 2, h / 2];
-    poly([[-w / 2, -h / 2], far(-w / 2, -h / 2), far(...top), top], '#43301f', edge);
-    poly([top, far(...top), far(...base), base], '#2a1d13', '#865b34');
+    rect(-w / 2, -h / 2, w, h, 'url(#cab)', edge, 2.5, 1);
+    const cone = (x, y, r) => {
+      oval(x, y, r, r, 'url(#driver)', edge, 0.8);
+      oval(x, y, r * 0.34, r * 0.34, '#080707', '#744f30', 0.5);
+    };
+    if (center) {
+      cone(-w * 0.26, 0, h * 0.34);
+      cone(w * 0.26, 0, h * 0.34);
+      cone(0, 0, h * 0.15);
+    } else {
+      cone(0, -h * 0.32, w * 0.13);
+      cone(0, -h * 0.04, w * 0.28);
+      cone(0, h * 0.275, w * 0.29);
+    }
     art += '</g>';
   }
-  rect(-w / 2, -h / 2, w, h, 'url(#cab)', edge, 2.5, 1);
-  const cone = (x, y, r) => {
-    oval(x, y, r, r, 'url(#driver)', edge, 0.8);
-    oval(x, y, r * 0.34, r * 0.34, '#080707', '#744f30', 0.5);
-  };
-  if (center) {
-    cone(-w * 0.26, 0, h * 0.34);
-    cone(w * 0.26, 0, h * 0.34);
-    cone(0, 0, h * 0.15);
-  } else {
-    cone(0, -h * 0.32, w * 0.13);
-    cone(0, -h * 0.04, w * 0.28);
-    cone(0, h * 0.275, w * 0.29);
-  }
-  art += '</g>';
-}
 process.stdout.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 360">' + art + '</svg>');

@@ -30,17 +30,46 @@ final class Studio {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
+    static final class Steps extends Drawable {
+        private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+        Steps(float density) { d = density; }
+
+        @Override protected boolean onLevelChange(int level) { invalidateSelf(); return true; }
+        @Override public void draw(Canvas c) {
+            Rect r = getBounds();
+            float y = r.exactCenterY(), step = r.width() / 3f;
+            int position = Math.round(getLevel() * 3f / 10000);
+            pen.setStrokeWidth(3*d);
+            pen.setColor(0xff504b46);
+            c.drawLine(r.left, y, r.right, y, pen);
+            pen.setColor(COPPER);
+            c.drawLine(r.left, y, r.left + step*position, y, pen);
+            for (int i = 0; i <= 3; ++i) {
+                pen.setColor(i <= position ? COPPER : 0xff827970);
+                c.drawCircle(r.left + step*i, y, 3.5f*d, pen);
+            }
+        }
+        @Override public void setAlpha(int alpha) { pen.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { pen.setColorFilter(filter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     static final int WHITE = 0xfff4f2ee, MUTED = 0xffb9b5b0, RED = 0xffd0142b,
             COPPER = 0xffd39960, INK = 0xff141414, PANE = 0xff1f1f1f;
 
     static LayerDrawable grip(int width, int height, int dot) {
+        return grip(width, height, dot, RED);
+    }
+
+    static LayerDrawable grip(int width, int height, int dot, int color) {
         GradientDrawable handle = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xff595654, 0xff292827});
         handle.setSize(width, height);
         handle.setCornerRadius(width / 2f);
         GradientDrawable marker = new GradientDrawable();
         marker.setShape(GradientDrawable.OVAL);
-        marker.setColor(RED);
+        marker.setColor(color);
         LayerDrawable thumb = new LayerDrawable(new GradientDrawable[]{handle, marker});
         int x = (width - dot) / 2, y = (height - dot) / 2;
         thumb.setLayerInset(1, x, y, x, y);

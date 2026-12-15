@@ -4,7 +4,7 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x45510002;
+    static final int VERSION = 0x45510007;
     private int session, count, bands, owner;
     private int codecPid;
     private long codecTime;
@@ -32,13 +32,14 @@ public final class RootEngine implements AutoCloseable {
             if (mode == -1 || mode == 0) return;
             if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
             int uid = in.readInt(), direct = in.readInt();
-            if (uid < 10000 || direct < 0) throw new IOException();
+            int width = in.readByte(), bass = in.readByte();
+            if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)) throw new IOException();
             int[] values = new int[mode];
             for (int i = 0; i < mode; i++) values[i] = in.readShort();
             CurveSettings curve = new CurveSettings(values, in.readShort(), in.readUTF());
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, curve);
+                result = sync(uid, direct, curve, width, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
                     if (!confirmed && blocks > 0) {
@@ -56,12 +57,14 @@ public final class RootEngine implements AutoCloseable {
             out.writeInt(result);
             out.writeInt(count);
             out.writeInt(blocks);
+            out.writeBoolean(dedicated != null && dedicated.txActive());
+            out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeUTF(result > 0 ? codec : "");
             out.flush();
         }
     }
 
-    private int sync(int uid, int direct, CurveSettings curve) throws Exception {
+    private int sync(int uid, int direct, CurveSettings curve, int width, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
         int id = player.session;
         if (id <= 0) return id;
@@ -89,7 +92,7 @@ public final class RootEngine implements AutoCloseable {
             trims[ch] = mix == null ? curve.trim() : mix.trim(ch);
             mute[ch] = mix != null && mix.muted(ch);
         }
-        dedicated.apply(levels, trims, mute);
+        dedicated.apply(levels, trims, mute, width, bass);
         long now = android.os.SystemClock.elapsedRealtime();
         if (player.pid != codecPid || now - codecTime >= 1500) {
             codec = Playback.codec(player.pid);
