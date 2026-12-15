@@ -2,6 +2,12 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Companion 0.19
+
+Apple Music on the Oppo switched between 44.1 kHz stereo and 48 kHz 7.1.4 with the media island open. Captured frames showed both room crossfades and the transition between All channels and Top front right. The effect reported processing for both channel counts.
+
+A simulated layout switch in the emulator restored distinct 5-band stereo and 31-band spatial presets. The stereo selection survived a cold start. Host tests covered migration, independent edits, deletion and identical names across layouts.
+
 ## Companion 0.18
 
 With 64 test presets in the Android emulator, the row scrolled to the last preset and kept it visible after changing band modes and reopening the app. On the Oppo, saved names appeared beside Flat and Custom during Apple Music 7.1.4 playback.

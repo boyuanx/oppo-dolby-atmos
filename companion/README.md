@@ -31,13 +31,15 @@ Dolby Mobile uses the shared EQ. Earlier stereo profiles carry over only their s
 
 ## Presets
 
+Stereo and 7.1.4 each remember their own library, band mode, selected preset and unsaved edits. Existing settings are copied to both libraries once on upgrade. Playback selects the matching settings automatically. Between sessions the editor retains the last confirmed layout.
+
 Swipe the bottom row to reach saved presets across all band modes. **Flat** zeros the shared EQ. **Custom** recalls the last custom curve for that mode. Choosing either leaves named presets intact and clears the current update target for that mode.
 
 Open **Presets → Save as new** to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
 
 After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Select a preset from older versions once before editing to enable updates.
 
-**Export all** writes the named presets to one JSON file. **Import** adds new names without overwriting existing ones or changing playback. The library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
+**Export all** writes the current layout’s presets to one JSON file. **Import** adds new names to that layout without overwriting existing ones or changing playback. Each library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
 
 ## Playback
 
