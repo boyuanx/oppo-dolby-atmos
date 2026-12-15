@@ -19,6 +19,7 @@ public final class PresetTest {
                         values.remove(args[0]);
                         return proxy;
                     }
+                    if (name.equals("getAll")) return new HashMap<>(values);
                     if (name.startsWith("get")) return values.getOrDefault(args[0], args[1]);
                     if (name.startsWith("put")) {
                         values.put((String) args[0], args[1]);
@@ -79,7 +80,32 @@ public final class PresetTest {
                 || !"Three".equals(saved.selected(prefs, 31))) throw new AssertionError("Imported selection");
     }
 
+    private static void layouts() {
+        SharedPreferences stereo = preferences(), spatial = preferences();
+        PresetLibrary old = PresetLibrary.load(stereo);
+        if (!old.store(stereo, "Legacy", curve(10), false) || !old.select(stereo, "Legacy"))
+            throw new AssertionError("Legacy selection");
+        PresetLibrary.seedSpatial(stereo, spatial);
+        PresetLibrary copy = PresetLibrary.load(spatial);
+        if (!"Legacy".equals(copy.selected(spatial, 10)) || new CurveSettings(spatial).hz.length != 10)
+            throw new AssertionError("Migration");
+        if (!old.store(stereo, "Room", curve(5), false) || !old.select(stereo, "Room")
+                || !copy.store(spatial, "Room", curve(31), false) || !copy.select(spatial, "Room")
+                || !copy.delete(spatial, "Legacy")) throw new AssertionError("Separate libraries");
+        PresetLibrary.seedSpatial(stereo, spatial);
+        if (new CurveSettings(stereo).hz.length != 5 || new CurveSettings(spatial).hz.length != 31
+                || !"Room".equals(PresetLibrary.load(stereo).selected(stereo, 5))
+                || !"Room".equals(PresetLibrary.load(spatial).selected(spatial, 31))
+                || PresetLibrary.load(spatial).entries.containsKey("Legacy")
+                || !PresetLibrary.load(stereo).entries.containsKey("Legacy"))
+            throw new AssertionError("Layout recall");
+        new CurveSettings(spatial).edit(0, -480);
+        if (new CurveSettings(stereo).levels[0] != 100 || new CurveSettings(spatial).levels[0] != -480)
+            throw new AssertionError("Edit isolation");
+    }
+
     public static void main(String[] args) throws Exception {
+        layouts();
         editing();
         PresetLibrary library = new PresetLibrary();
         library.entries.put("Quiet", curve(5));
