@@ -31,6 +31,8 @@ Dolby Mobile uses the shared EQ. Earlier stereo profiles carry over only their s
 
 ## Presets
 
+Swipe the bottom row to reach saved presets across all band modes. **Flat** zeros the shared EQ. **Custom** recalls the last custom curve for that mode. Choosing either leaves named presets intact and clears the current update target for that mode.
+
 Open **Presets → Save as new** to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
 
 After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Select a preset from older versions once before editing to enable updates.

@@ -2,6 +2,10 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Companion 0.18
+
+With 64 test presets in the Android emulator, the row scrolled to the last preset and kept it visible after changing band modes and reopening the app. On the Oppo, saved names appeared beside Flat and Custom during Apple Music 7.1.4 playback.
+
 ## Companion 0.17.1
 
 With Studio 0.17 on the Oppo, Apple Music switched between 44.1 kHz stereo and spatialized 48 kHz 7.1.4. The effect followed the session in both directions. The rooms crossfaded and the stereo settings returned unchanged. Dolby Mobile appeared with either slider active and cleared with both at zero. Dolby Atmos appeared for 7.1.4 with a confirmed JOC decoder.
