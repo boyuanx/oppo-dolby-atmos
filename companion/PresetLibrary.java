@@ -17,6 +17,20 @@ final class PresetLibrary {
     private long revision;
     final Map<String, CurveSettings> entries = new LinkedHashMap<>();
 
+    // The original preference file remains the stereo bank. Seed before either bank is edited.
+    static void seedSpatial(SharedPreferences stereo, SharedPreferences spatial) {
+        if (spatial.getBoolean("initialized", false)) return;
+        SharedPreferences.Editor out = spatial.edit();
+        stereo.getAll().forEach((key, value) -> {
+            if (key.equals("enabled") || key.startsWith("tx") || key.equals("spatialLayout")) return;
+            if (value instanceof String) out.putString(key, (String) value);
+            else if (value instanceof Integer) out.putInt(key, (Integer) value);
+            else if (value instanceof Boolean) out.putBoolean(key, (Boolean) value);
+            else if (value instanceof Long) out.putLong(key, (Long) value);
+        });
+        out.putBoolean("initialized", true).apply();
+    }
+
     static void checkName(String name) {
         if (name.isEmpty() || name.length() > NAME_LENGTH || !name.equals(name.trim())
                 || name.codePoints().anyMatch(c -> Character.isISOControl(c)

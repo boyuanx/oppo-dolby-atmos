@@ -32,6 +32,8 @@ public final class Panel extends Activity {
     private PresetLibrary savedPresets;
     private Button mode, library;
     private Dialog presetDialog;
+    private SharedPreferences boundBank;
+    private boolean documentSpatial;
     private static final int IMPORT = 31, EXPORT = 32;
     private LinearLayout body;
     private TextView status;
@@ -45,6 +47,7 @@ public final class Panel extends Activity {
     private SpeakerMap room;
     private StereoRoom stereoRoom;
     private boolean surround;
+    private boolean resumed, roomInitialized;
     private Button all, fold;
     private LinearLayout txControls;
     private SeekBar mobileSurround, naturalBass;
@@ -81,6 +84,7 @@ public final class Panel extends Activity {
             lastBand = state.getInt("last", 0);
             selected = state.getInt("channel", -1);
             collapsed = state.getBoolean("collapsed");
+            documentSpatial = state.getBoolean("documentSpatial");
         }
         String caller = getCallingPackage();
         if (AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL.equals(getIntent().getAction())
@@ -123,6 +127,13 @@ public final class Panel extends Activity {
         body.setPadding(0, dp(4), 0, dp(4));
         buildHeader();
         channelSelector();
+        if (state != null && state.containsKey("roomBlend")) {
+            setRoomBlend(state.getFloat("roomBlend"));
+            roomInitialized = true;
+            surround = state.getBoolean("surround");
+            all.setVisibility(surround ? View.VISIBLE : View.GONE);
+            showMap(false);
+        }
         editor = column(body);
         scroll.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
         setContentView(scroll);
@@ -131,10 +142,15 @@ public final class Panel extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        if (roomInitialized) {
+            state.putFloat("roomBlend", stereoRoom.getAlpha());
+            state.putBoolean("surround", surround);
+        }
         state.putInt("channel", selected);
         state.putInt("band", activeBand);
         state.putInt("last", lastBand);
         state.putBoolean("collapsed", collapsed);
+        state.putBoolean("documentSpatial", documentSpatial);
         super.onSaveInstanceState(state);
     }
 
@@ -163,7 +179,7 @@ public final class Panel extends Activity {
         header.addView(power, dp(44), dp(44));
         power.setOnClickListener(v -> {
             boolean on = power.isChecked();
-            Monitor.prefs(this).edit().putBoolean("enabled", on).apply();
+            Monitor.global(this).edit().putBoolean("enabled", on).apply();
             manual = false;
             if (on) start();
             else Monitor.stop(this);
@@ -172,6 +188,9 @@ public final class Panel extends Activity {
     }
 
     private void buildEditor() {
+        editor.animate().cancel();
+        editor.setAlpha(1f);
+        editor.setTranslationY(0f);
         editor.removeAllViews();
         presets = null;
         savedPresets = null;
@@ -204,8 +223,9 @@ public final class Panel extends Activity {
     // A mode switch replaces the frequency plot only. The selected speaker and
     // its controls stay mounted while the matching settings bank is rebound.
     private void bindCurve(boolean animate) {
-        model = new CurveSettings(Monitor.prefs(this), selected);
-        shared = selected < 0 ? null : new CurveSettings(Monitor.prefs(this));
+        boundBank = Monitor.prefs(this);
+        model = new CurveSettings(boundBank, selected);
+        shared = selected < 0 ? null : new CurveSettings(boundBank);
         if (lastBand >= model.hz.length) lastBand = 0;
         if (activeBand >= model.hz.length) activeBand = -1;
         room.update(model);
@@ -399,7 +419,7 @@ public final class Panel extends Activity {
         CurveSettings current = new CurveSettings(prefs);
         String target = saved.selected(prefs, current.hz.length);
         boolean edited = target != null && !samePreset(current, saved.entries.get(target));
-        LinearLayout card = sheet("Presets");
+        LinearLayout card = sheet(Monitor.spatial(this) ? "7.1.4 presets" : "Stereo presets");
         if (edited) {
             Button update = action(row(card), "Update  ·  " + target, () -> {
                 LinearLayout confirm = sheet("Update preset?");
@@ -529,7 +549,9 @@ public final class Panel extends Activity {
     private void document(int request) {
         Intent intent = new Intent(request == IMPORT ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
-        if (request == EXPORT) intent.putExtra(Intent.EXTRA_TITLE, "Atmos EQ presets.json");
+        documentSpatial = Monitor.spatial(this);
+        if (request == EXPORT) intent.putExtra(Intent.EXTRA_TITLE,
+                documentSpatial ? "Atmos EQ 7.1.4 presets.json" : "Atmos EQ Stereo presets.json");
         try {
             startActivityForResult(intent, request);
             presetDialog.dismiss();
@@ -542,10 +564,11 @@ public final class Panel extends Activity {
         super.onActivityResult(request, result, data);
         if ((request != IMPORT && request != EXPORT) || result != RESULT_OK || data == null
                 || data.getData() == null || !"content".equals(data.getScheme())) return;
+        SharedPreferences destination = Monitor.bank(this, documentSpatial);
         new Thread(() -> {
             try {
                 if (request == EXPORT) {
-                    byte[] bytes = PresetLibrary.load(Monitor.prefs(this)).encode().getBytes(StandardCharsets.UTF_8);
+                    byte[] bytes = PresetLibrary.load(destination).encode().getBytes(StandardCharsets.UTF_8);
                     try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
                         if (out == null) throw new IOException();
                         out.write(bytes);
@@ -558,11 +581,11 @@ public final class Panel extends Activity {
                         incoming = PresetLibrary.read(in);
                     }
                     runOnUiThread(() -> {
-                        PresetLibrary latest = PresetLibrary.load(Monitor.prefs(this));
+                        PresetLibrary latest = PresetLibrary.load(destination);
                         try {
                             int added = latest.merge(incoming);
-                            latest.save(Monitor.prefs(this));
-                            presetControls();
+                            latest.save(destination);
+                            if (boundBank == destination) presetControls();
                             int skipped = incoming.entries.size() - added;
                             notice("Imported " + added + (skipped == 0 ? "" : "  ·  Skipped " + skipped + " existing names"));
                         } catch (IllegalArgumentException full) {
@@ -653,9 +676,11 @@ public final class Panel extends Activity {
         room.setVisibility(View.GONE);
         all.setVisibility(View.GONE);
         body.addView(roomClip, -1, -2);
+        roomClip.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> updateRoomBlend());
         fold.setOnClickListener(v -> {
             collapsed = !collapsed;
             showMap(true);
+            updateRoomBlend();
         });
         showMap(false);
     }
@@ -679,7 +704,7 @@ public final class Panel extends Activity {
             public void onProgressChanged(SeekBar s, int value, boolean user) {
                 s.setStateDescription("Position " + (value + 1) + " of 4");
                 if (!user || manual || surround || !s.isEnabled()) return;
-                Monitor.prefs(Panel.this).edit().remove("txPreset")
+                Monitor.global(Panel.this).edit().remove("txPreset")
                         .putInt("txWidth", mobileSurround.getProgress())
                         .putInt("txBass", naturalBass.getProgress()).apply();
                 Monitor.update();
@@ -699,21 +724,40 @@ public final class Panel extends Activity {
     }
 
     private void switchRoom(boolean spatial) {
-        if (roomMotion != null) roomMotion.cancel();
+        stopRoomMotion();
         surround = spatial;
         all.setVisibility(spatial ? View.VISIBLE : View.GONE);
         showMap(false);
-        float target = spatial ? 0f : 1f;
-        if (collapsed || !roomClip.isShown() || !roomClip.isLaidOut()
-                || !hasWindowFocus() || !ValueAnimator.areAnimatorsEnabled()) {
+        if (roomInitialized) updateRoomBlend();
+        else {
+            setRoomBlend(spatial ? 0f : 1f);
+            roomInitialized = true;
+        }
+    }
+
+    private void updateRoomBlend() {
+        if (!roomInitialized) return;
+        float target = surround ? 0f : 1f;
+        if (collapsed || !ValueAnimator.areAnimatorsEnabled()) {
+            stopRoomMotion();
             setRoomBlend(target);
             return;
         }
+        // Oppo's media island takes window focus while the panel stays resumed and visible.
+        if (!resumed || roomClip.getWindowVisibility() != View.VISIBLE || !roomClip.isShown() || !roomClip.isLaidOut()
+                || stereoRoom.getAlpha() == target || (roomMotion != null && roomMotion.isRunning())) return;
         roomMotion = ValueAnimator.ofFloat(stereoRoom.getAlpha(), target);
         roomMotion.setDuration(340);
         roomMotion.setInterpolator(EASE);
         roomMotion.addUpdateListener(a -> setRoomBlend((float) a.getAnimatedValue()));
         roomMotion.start();
+    }
+
+    private void stopRoomMotion() {
+        if (roomMotion != null) {
+            roomMotion.cancel();
+            roomMotion = null;
+        }
     }
 
     private void setRoomBlend(float stereo) {
@@ -763,10 +807,16 @@ public final class Panel extends Activity {
             selectBand(-1);
             return;
         }
+        boolean changeScope = (selected < 0) != (channel < 0);
         activeBand = -1;
         selected = channel;
         buildEditor();
         showStatus();
+        if (changeScope && ValueAnimator.areAnimatorsEnabled()) {
+            editor.setAlpha(0f);
+            editor.setTranslationY(dp(channel < 0 ? 14 : -14));
+            editor.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(EASE).start();
+        }
     }
 
     private Button chip(LinearLayout parent, String title, int height) {
@@ -796,17 +846,26 @@ public final class Panel extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        roomClip.post(this::updateRoomBlend);
         if (editor.getChildCount() == 0) buildEditor();
-        else bindCurve(false);
+        else if (boundBank == Monitor.prefs(this)) bindCurve(false);
         showStatus();
+        updateRoomBlend();
         if (Monitor.enabled(this) && !manual) start();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        stopRoomMotion();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {
         if (picker != null) picker.dismiss();
         if (presetDialog != null) presetDialog.dismiss();
         if (foldMotion != null) foldMotion.cancel();
-        if (roomMotion != null) roomMotion.cancel();
+        stopRoomMotion();
         panels.remove(this);
         super.onDestroy();
     }
@@ -819,14 +878,21 @@ public final class Panel extends Activity {
 
     private void showStatus() {
         if (model == null) return;
-        boolean spatial = !manual && Monitor.enabled(this) && Monitor.state() > 0
-                && Monitor.channels() == ChannelMix.CHANNELS;
-        if (surround != spatial) switchRoom(spatial);
-        if (!spatial && selected >= 0) {
+        boolean spatial = !manual && Monitor.spatial(this);
+        if (!roomInitialized || surround != spatial) switchRoom(spatial);
+        SharedPreferences prefs = Monitor.prefs(this);
+        boolean changed = boundBank != prefs;
+        if (changed) {
+            if (presetDialog != null) presetDialog.dismiss();
+            if (picker != null) picker.dismiss();
+            activeBand = -1;
+            lastBand = 0;
+        }
+        // Replacing the old controls cancels in-flight drags before changing banks.
+        if (changed || (!spatial && selected >= 0)) {
             selected = activeBand = -1;
             buildEditor();
         }
-        SharedPreferences prefs = Monitor.prefs(this);
         boolean advanced = prefs.getBoolean("advanced", false);
         if (model.advanced != advanced || model.pro != (advanced && prefs.getBoolean("pro", false))) {
             activeBand = -1;

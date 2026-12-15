@@ -48,24 +48,30 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply sync(int uid, int session, CurveSettings curve) throws IOException {
-        return sync(uid, session, curve, 0, 0);
+        return sync(uid, session, curve, curve, 0, 0);
     }
 
-    Reply sync(int uid, int session, CurveSettings curve, int width, int bass) throws IOException {
+    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int bass) throws IOException {
         if (!DedicatedEffect.validTx(width, bass)) throw new IOException("Invalid Dolby Mobile settings");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
-            out.writeByte(curve.hz.length);
+            out.writeByte(stereo.hz.length);
             out.writeInt(uid);
             out.writeInt(session);
             out.writeByte(width);
             out.writeByte(bass);
-            for (int level : curve.levels) out.writeShort(level);
-            out.writeShort(curve.preamp);
-            out.writeUTF(curve.mix.encode());
+            writeCurve(stereo);
+            out.writeByte(atmos.hz.length);
+            writeCurve(atmos);
             out.flush();
             return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readUTF());
         } finally { timeout.cancel(false); }
+    }
+
+    private void writeCurve(CurveSettings curve) throws IOException {
+        for (int level : curve.levels) out.writeShort(level);
+        out.writeShort(curve.preamp);
+        out.writeUTF(curve.mix.encode());
     }
 
     private void abort() {

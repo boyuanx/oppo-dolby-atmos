@@ -4,7 +4,7 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x45510007;
+    static final int VERSION = 0x45510008;
     private int session, count, bands, owner;
     private int codecPid;
     private long codecTime;
@@ -30,16 +30,14 @@ public final class RootEngine implements AutoCloseable {
         while (true) {
             int mode = in.read();
             if (mode == -1 || mode == 0) return;
-            if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
             int uid = in.readInt(), direct = in.readInt();
             int width = in.readByte(), bass = in.readByte();
             if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)) throw new IOException();
-            int[] values = new int[mode];
-            for (int i = 0; i < mode; i++) values[i] = in.readShort();
-            CurveSettings curve = new CurveSettings(values, in.readShort(), in.readUTF());
+            CurveSettings stereo = readCurve(in, mode);
+            CurveSettings atmos = readCurve(in, in.readUnsignedByte());
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, curve, width, bass);
+                result = sync(uid, direct, stereo, atmos, width, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
                     if (!confirmed && blocks > 0) {
@@ -64,7 +62,14 @@ public final class RootEngine implements AutoCloseable {
         }
     }
 
-    private int sync(int uid, int direct, CurveSettings curve, int width, int bass) throws Exception {
+    private static CurveSettings readCurve(DataInputStream in, int mode) throws IOException {
+        if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
+        int[] values = new int[mode];
+        for (int i = 0; i < mode; i++) values[i] = in.readShort();
+        return new CurveSettings(values, in.readShort(), in.readUTF());
+    }
+
+    private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
         int id = player.session;
         if (id <= 0) return id;
@@ -79,6 +84,8 @@ public final class RootEngine implements AutoCloseable {
             owner = uid;
             count = n;
         }
+        // Select on the detected session, before applying even the first block of settings.
+        CurveSettings curve = n == ChannelMix.CHANNELS ? atmos : stereo;
         if (bands != curve.hz.length) {
             bands = curve.hz.length;
             confirmed = false;

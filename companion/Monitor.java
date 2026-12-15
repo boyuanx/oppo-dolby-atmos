@@ -43,7 +43,7 @@ public final class Monitor extends Service {
     private static final int[] LEGACY_BASS = {1, 2, 2, 2, 3, 1, 2};
 
     static int txValue(Context context, String key) {
-        SharedPreferences settings = prefs(context);
+        SharedPreferences settings = global(context);
         int fallback = 0;
         if (settings.contains("txPreset")) {
             int preset = settings.getInt("txPreset", -1);
@@ -74,12 +74,27 @@ public final class Monitor extends Service {
     private int direct;
     private int status = CHECKING;
 
-    static SharedPreferences prefs(Context context) {
+    static SharedPreferences global(Context context) {
         return context.getSharedPreferences("equalizer", MODE_PRIVATE);
     }
 
+    static boolean spatial(Context context) {
+        return global(context).getBoolean("spatialLayout", false);
+    }
+
+    static SharedPreferences prefs(Context context) {
+        return bank(context, spatial(context));
+    }
+
+    static SharedPreferences bank(Context context, boolean spatial) {
+        SharedPreferences stereo = global(context);
+        SharedPreferences atmos = context.getSharedPreferences("equalizer714", MODE_PRIVATE);
+        PresetLibrary.seedSpatial(stereo, atmos);
+        return spatial ? atmos : stereo;
+    }
+
     static boolean enabled(Context context) {
-        return prefs(context).getBoolean("enabled", true);
+        return global(context).getBoolean("enabled", true);
     }
 
     static int state() {
@@ -162,7 +177,8 @@ public final class Monitor extends Service {
         busy = true;
         int token = generation, requested = direct;
         String target = player;
-        CurveSettings curve = new CurveSettings(prefs(this));
+        CurveSettings stereo = new CurveSettings(bank(this, false));
+        CurveSettings atmos = new CurveSettings(bank(this, true));
         int width = txValue(this, "txWidth");
         int bass = txValue(this, "txBass");
         worker.execute(() -> {
@@ -174,7 +190,7 @@ public final class Monitor extends Service {
                 if (target == null) throw new PackageManager.NameNotFoundException();
                 int uid = getPackageManager().getPackageUid(target, 0);
                 if (uid < 10000) throw new PackageManager.NameNotFoundException();
-                RootBridge.Reply response = bridge.sync(uid, requested, curve, width, bass);
+                RootBridge.Reply response = bridge.sync(uid, requested, stereo, atmos, width, bass);
                 next = response.status;
                 count = response.channels;
                 applied = response.txActive;
@@ -209,6 +225,10 @@ public final class Monitor extends Service {
     private void report(int value, int count, String format, boolean tx, boolean canAdjust) {
         if (status == value && channels == count && activeTx == tx
                 && adjustable == canAdjust && codec.equals(format)) return;
+        // Session gaps during skips must not switch the editor or overwrite its last layout.
+        if (value > 0 && (count == 2 || count == ChannelMix.CHANNELS)
+                && spatial(this) != (count == ChannelMix.CHANNELS))
+            global(this).edit().putBoolean("spatialLayout", count == ChannelMix.CHANNELS).apply();
         adjustable = canAdjust;
         activeTx = tx;
         codec = format;
