@@ -12,7 +12,9 @@ On the tested phone, Apple Music showed the Spatial Audio switch and the Dolby A
 
 ## Installation
 
-This is a source release. Building the [codec service](product/software/) requires separately supplied firmware libraries. The repository includes no flashable module or proprietary binaries.
+Use the [module builder](module/README.md) with your own Xiaomi.eu 17 Ultra HyperOS 3 ROM and the original OPPO codec XML. The repository excludes firmware binaries and the finished module. [Build the kit from source](module/BUILD.md).
+
+After temporary root and a KernelSU soft reboot, the module checks the decoder and refreshes stale media services when idle. Use **Action** in KernelSU to retry. [Test results](evidence/oppo-auto/)
 
 **Disable the trial before updating the firmware or software codec APEX.** The service checks the exact firmware build and exits on a mismatch.
 
@@ -25,6 +27,7 @@ Run the recorded playback and recovery tests with Python 3.9 or later. They work
 ```sh
 python3 -B -m unittest discover -s public_probe
 python3 -B -m unittest discover -s runtime
+python3 -B -m unittest discover -s module
 ```
 
 [Phone tests](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
