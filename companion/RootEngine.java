@@ -94,7 +94,10 @@ public final class RootEngine implements AutoCloseable {
         }
         dedicated.apply(levels, trims, mute, width, bass);
         long now = android.os.SystemClock.elapsedRealtime();
-        if (player.pid != codecPid || now - codecTime >= 1500) {
+        if (n != ChannelMix.CHANNELS) {
+            codec = "";
+            codecPid = 0;
+        } else if (player.pid != codecPid || now - codecTime >= 1500) {
             codec = Playback.codec(player.pid);
             codecPid = player.pid;
             codecTime = now;

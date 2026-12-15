@@ -53,7 +53,7 @@ public final class Panel extends Activity {
     private FrameLayout plot;
     private PopupWindow picker;
     private FrameLayout roomClip;
-    private ValueAnimator foldMotion;
+    private ValueAnimator foldMotion, roomMotion;
     private static final PathInterpolator EASE = new PathInterpolator(.2f, 0, 0, 1);
 
     static void refresh() {
@@ -604,7 +604,7 @@ public final class Panel extends Activity {
         roomClip.addView(txControls, new FrameLayout.LayoutParams(-1, dp(66), Gravity.BOTTOM));
         // Crop the ceiling to keep the listener above the faders at the original aspect ratio.
         stereoRoom.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) ->
-                v.setTranslationY(Math.min(0, (r-l)*45f/420 - dp(66))));
+                alignRooms());
         mobileSurround = txFader("Surround");
         naturalBass = txFader("Bass");
         room.setVisibility(View.GONE);
@@ -644,6 +644,43 @@ public final class Panel extends Activity {
             }
         });
         return fader;
+    }
+
+    // Both illustrations share the same perspective. Pan them together while
+    // fading the stereo layer over the channel map so the listener stays aligned.
+    private void alignRooms() {
+        float crop = Math.min(0, roomClip.getWidth() * 45f / 420 - dp(66));
+        float offset = crop * stereoRoom.getAlpha();
+        room.setTranslationY(offset);
+        stereoRoom.setTranslationY(offset);
+    }
+
+    private void switchRoom(boolean spatial) {
+        if (roomMotion != null) roomMotion.cancel();
+        surround = spatial;
+        all.setVisibility(spatial ? View.VISIBLE : View.GONE);
+        showMap(false);
+        float target = spatial ? 0f : 1f;
+        if (collapsed || !roomClip.isShown() || !roomClip.isLaidOut()
+                || !hasWindowFocus() || !ValueAnimator.areAnimatorsEnabled()) {
+            setRoomBlend(target);
+            return;
+        }
+        roomMotion = ValueAnimator.ofFloat(stereoRoom.getAlpha(), target);
+        roomMotion.setDuration(340);
+        roomMotion.setInterpolator(EASE);
+        roomMotion.addUpdateListener(a -> setRoomBlend((float) a.getAnimatedValue()));
+        roomMotion.start();
+    }
+
+    private void setRoomBlend(float stereo) {
+        room.setVisibility(stereo == 1f ? View.GONE : View.VISIBLE);
+        stereoRoom.setVisibility(stereo == 0f ? View.GONE : View.VISIBLE);
+        txControls.setVisibility(stereoRoom.getVisibility());
+        stereoRoom.setAlpha(stereo);
+        txControls.setAlpha(stereo);
+        txControls.setTranslationY(dp(66) * (1 - stereo));
+        alignRooms();
     }
 
     private void showMap(boolean animate) {
@@ -726,6 +763,7 @@ public final class Panel extends Activity {
         if (picker != null) picker.dismiss();
         if (presetDialog != null) presetDialog.dismiss();
         if (foldMotion != null) foldMotion.cancel();
+        if (roomMotion != null) roomMotion.cancel();
         panels.remove(this);
         super.onDestroy();
     }
@@ -740,14 +778,7 @@ public final class Panel extends Activity {
         if (model == null) return;
         boolean spatial = !manual && Monitor.enabled(this) && Monitor.state() > 0
                 && Monitor.channels() == ChannelMix.CHANNELS;
-        if (surround != spatial) {
-            surround = spatial;
-            room.setVisibility(spatial ? View.VISIBLE : View.GONE);
-            stereoRoom.setVisibility(spatial ? View.GONE : View.VISIBLE);
-            txControls.setVisibility(spatial ? View.GONE : View.VISIBLE);
-            all.setVisibility(spatial ? View.VISIBLE : View.GONE);
-            showMap(false);
-        }
+        if (surround != spatial) switchRoom(spatial);
         if (!spatial && selected >= 0) {
             selected = activeBand = -1;
             buildEditor();
@@ -761,7 +792,7 @@ public final class Panel extends Activity {
         }
         graph.setEnabled(!manual);
         all.setEnabled(!manual);
-        room.setEnabled(!manual);
+        room.setEnabled(!manual && spatial);
         if (mute != null) {
             mute.setEnabled(!manual);
             reset.setEnabled(!manual);
@@ -792,17 +823,21 @@ public final class Panel extends Activity {
             default: text = "Checking Apple Music…";
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;
-        boolean adjustable = !manual && (!stereo || Monitor.txAdjustable());
+        boolean adjustable = !manual && !spatial && (!stereo || Monitor.txAdjustable());
         mobileSurround.setEnabled(adjustable);
         naturalBass.setEnabled(adjustable);
         mobileSurround.setProgress(Monitor.txValue(this, "txWidth"));
         naturalBass.setProgress(Monitor.txValue(this, "txBass"));
         stereoRoom.setControls(mobileSurround.getProgress(), naturalBass.getProgress());
         if (on && id > 0) {
-            if (!Monitor.codec().isEmpty()) text += "  ·  " + Monitor.codec();
-            if (Monitor.channels() == ChannelMix.CHANNELS) text += "  ·  7.1.4  ·  48 kHz";
-            else if (stereo) text += !adjustable ? "  ·  Update effect"
-                    : Monitor.txActive() ? "  ·  Stereo  ·  Dolby Mobile" : "  ·  Stereo  ·  Shared EQ";
+            if (spatial) {
+                text += "  ·  7.1.4";
+                if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
+            } else if (stereo) {
+                text += "  ·  Stereo";
+                if (!adjustable) text += "  ·  Update effect";
+                else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
+            }
         }
         if (selected < 0) showTrim();
         boolean retry = on && id == Monitor.DENIED;
