@@ -2,6 +2,10 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Companion 0.20
+
+Host tests covered all 16 Surround and Bass combinations, invalid imports, legacy presets and 7.1.4 isolation. The emulator restored the updated slider positions after a restart with no audio processing. The Oppo accepted the in-place update and launched the panel.
+
 ## Companion 0.19
 
 Apple Music on the Oppo switched between 44.1 kHz stereo and 48 kHz 7.1.4 with the media island open. Captured frames showed both room crossfades and the transition between All channels and Top front right. The effect reported processing for both channel counts.

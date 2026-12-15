@@ -9,6 +9,16 @@ adb install -r build/AtmosEQ.apk
 
 Open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
 
+## Release build
+
+The default build uses a local debug key. For distribution, use a dedicated signing key kept outside the checkout. Use the same signing identity for every update. A differently signed APK cannot update the local build in place.
+
+```sh
+bash companion/build.sh --release /absolute/path/to/keystore alias
+```
+
+The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
+
 ## Modes
 
 Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
@@ -25,9 +35,9 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to �
 
 The speakers move apart as **Surround** increases. **Bass** lights the woofer center, cone and outer ring in three steps. The room reflects the controls and stays still during playback. Tap **Stereo room** to fold the view.
 
-Tap or drag **Surround** and **Bass** to any of four stops. The leftmost stop disables that effect. Both at zero bypass Dolby Mobile. The shared EQ stays active. The sliders are saved independently of named EQ presets and have no effect on 7.1.4.
+Tap or drag **Surround** and **Bass** to any of four stops. The leftmost stop disables that effect. Both at zero bypass Dolby Mobile. The shared EQ stays active. Stereo presets save both positions, including zero. They have no effect on 7.1.4.
 
-Dolby Mobile uses the shared EQ. Earlier stereo profiles carry over only their surround and bass positions. The stereo processor runs at 48 kHz, uses 16-bit samples internally and applies linked peak control before the shared EQ.
+Dolby Mobile uses the shared EQ. The stereo processor runs at 48 kHz, uses 16-bit samples internally and applies linked peak control before the shared EQ.
 
 ## Presets
 
@@ -37,9 +47,9 @@ Swipe the bottom row to reach saved presets across all band modes. **Flat** zero
 
 Open **Presets → Save as new** to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
 
-After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Select a preset from older versions once before editing to enable updates.
+After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Older presets leave the sliders unchanged. Select one and choose **Update** to save the current positions.
 
-**Export all** writes the current layout’s presets to one JSON file. **Import** adds new names to that layout without overwriting existing ones or changing playback. Each library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
+**Export all** writes the current layout’s presets to one JSON file. **Import** adds new names to that layout without overwriting existing ones or changing playback. Importing a stereo preset into 7.1.4 drops the two slider values. Each library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
 
 ## Playback
 
@@ -51,10 +61,10 @@ Playback callbacks and periodic checks follow active playback. Switching off clo
 
 ## Tests
 
+The host tests use Android Studio’s `layoutlib.jar` for Android JSON support. Set `LAYOUTLIB_JAR` if installed outside the default macOS location.
+
 ```sh
-javac -d build/eq-tests companion/{Players,ChannelMix}.java companion/test/{PlayersTest,ChannelMixTest}.java
-java -cp build/eq-tests local.audio.atmos.PlayersTest
-java -cp build/eq-tests local.audio.atmos.ChannelMixTest
+bash companion/test/host.sh
 bash companion/test/build.sh "$PRIVATE_OUT"
 bash companion/test/build-root.sh
 ```
