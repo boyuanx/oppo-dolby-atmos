@@ -1,0 +1,77 @@
+package local.audio.atmos;
+
+import java.io.*;
+import java.util.concurrent.*;
+
+/** One KernelSU authorization per helper lifetime. Only the installed APK path enters the command. */
+final class RootBridge implements AutoCloseable {
+    private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private final Process process;
+    private final DataOutputStream out;
+    private final DataInputStream in;
+
+    static RootBridge launch(String apk) throws IOException {
+        return new RootBridge(new ProcessBuilder("su", "-c", command(apk)).start());
+    }
+
+    static String command(String apk) throws IOException {
+        if (!apk.startsWith("/data/app/") || !apk.endsWith("/base.apk") ||
+                !apk.matches("[A-Za-z0-9_./=+~-]+") || apk.contains("..")) throw new IOException();
+        return "CLASSPATH=" + apk + " exec /system/bin/app_process /system/bin local.audio.atmos.RootEngine";
+    }
+
+    RootBridge(Process child) throws IOException {
+        process = child;
+        out = new DataOutputStream(new BufferedOutputStream(child.getOutputStream()));
+        in = new DataInputStream(child.getInputStream());
+        ScheduledFuture<?> timeout = timer.schedule(this::abort, 25, TimeUnit.SECONDS);
+        try {
+            if (in.readInt() != RootEngine.VERSION) throw new IOException();
+        } catch (IOException e) {
+            abort();
+            throw e;
+        } finally { timeout.cancel(false); }
+    }
+
+    static final class Reply {
+        final int status, channels, blocks;
+        final String codec;
+        Reply(int status, int channels, int blocks, String codec) {
+            this.codec = codec;
+            this.status = status;
+            this.channels = channels;
+            this.blocks = blocks;
+        }
+    }
+
+    Reply sync(int uid, int session, CurveSettings curve) throws IOException {
+        ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
+        try {
+            out.writeByte(curve.hz.length);
+            out.writeInt(uid);
+            out.writeInt(session);
+            for (int level : curve.levels) out.writeShort(level);
+            out.writeShort(curve.preamp);
+            out.writeUTF(curve.mix.encode());
+            out.flush();
+            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readUTF());
+        } finally { timeout.cancel(false); }
+    }
+
+    private void abort() {
+        process.destroyForcibly();
+        try { out.close(); } catch (IOException ignored) { }
+    }
+
+    @Override public void close() {
+        try {
+            out.close();
+            if (!process.waitFor(1, TimeUnit.SECONDS)) abort();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            abort();
+        } catch (IOException e) {
+            abort();
+        }
+    }
+}

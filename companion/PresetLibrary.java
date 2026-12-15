@@ -1,0 +1,180 @@
+package local.audio.atmos;
+
+import android.content.SharedPreferences;
+import android.util.JsonReader;
+import android.util.JsonToken;
+import android.util.JsonWriter;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** Named snapshots. Import validates an entire document before touching the local library. */
+final class PresetLibrary {
+    static final int LIMIT = 64, NAME_LENGTH = 40;
+    private static final int MAX_BYTES = 256 * 1024;
+    private static final String FORMAT = "atmosEqPresetsV1";
+    private static final String REVISION = "presetRevision";
+    private long revision;
+    final Map<String, CurveSettings> entries = new LinkedHashMap<>();
+
+    static void checkName(String name) {
+        if (name.isEmpty() || name.length() > NAME_LENGTH || !name.equals(name.trim())
+                || name.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT || Character.getType(c) == Character.SURROGATE))
+            throw new IllegalArgumentException("Invalid name");
+    }
+
+    static PresetLibrary load(SharedPreferences prefs) {
+        String data = prefs.getString(FORMAT, null);
+        try {
+            PresetLibrary library = data == null ? new PresetLibrary() : parse(new StringReader(data));
+            library.revision = prefs.getLong(REVISION, 0L);
+            return library;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    void save(SharedPreferences prefs) {
+        edit(prefs).putString(FORMAT, encode()).apply();
+    }
+
+    // These actions run on the main thread. A second panel can change the
+    // library or its selection while the first is showing a confirmation.
+    private boolean fresh(SharedPreferences prefs) {
+        return revision == prefs.getLong(REVISION, 0L);
+    }
+
+    private SharedPreferences.Editor edit(SharedPreferences prefs) {
+        return prefs.edit().putLong(REVISION, ++revision);
+    }
+
+    private static String key(int bands) { return "currentPreset." + bands; }
+
+    String selected(SharedPreferences prefs, int bands) {
+        String name = prefs.getString(key(bands), null);
+        CurveSettings curve = entries.get(name);
+        return curve != null && curve.hz.length == bands ? name : null;
+    }
+
+    boolean select(SharedPreferences prefs, String name) {
+        CurveSettings curve = entries.get(name);
+        if (curve == null || !fresh(prefs)) return false;
+        curve.restore(prefs);
+        edit(prefs).putString(key(curve.hz.length), name).apply();
+        return true;
+    }
+
+    boolean store(SharedPreferences prefs, String name, CurveSettings curve, boolean update) {
+        checkName(name);
+        int count = curve.hz.length;
+        if (!fresh(prefs) || curve.channel >= 0) return false;
+        if (update) {
+            if (!name.equals(selected(prefs, count))) return false;
+        } else if (entries.containsKey(name) || entries.size() >= LIMIT) return false;
+        entries.put(name, curve);
+        edit(prefs).putString(FORMAT, encode()).putString(key(count), name).apply();
+        return true;
+    }
+
+    boolean delete(SharedPreferences prefs, String name) {
+        if (!fresh(prefs)) return false;
+        CurveSettings curve = entries.remove(name);
+        if (curve == null) return false;
+        String key = key(curve.hz.length);
+        SharedPreferences.Editor out = edit(prefs).putString(FORMAT, encode());
+        if (name.equals(prefs.getString(key, null))) out.remove(key);
+        out.apply();
+        return true;
+    }
+
+    // Never overwrite a local name, even if the incoming file changes its mode.
+    int merge(PresetLibrary incoming) {
+        Map<String, CurveSettings> combined = new LinkedHashMap<>(entries);
+        incoming.entries.forEach(combined::putIfAbsent);
+        if (combined.size() > LIMIT) throw new IllegalArgumentException("Too many presets");
+        int count = combined.size() - entries.size();
+        entries.putAll(combined);
+        return count;
+    }
+
+    String encode() {
+        StringWriter buf = new StringWriter();
+        try (JsonWriter out = new JsonWriter(buf)) {
+            out.beginObject().name(FORMAT).beginArray();
+            for (Map.Entry<String, CurveSettings> item : entries.entrySet()) {
+                CurveSettings curve = item.getValue();
+                out.beginObject().name("name").value(item.getKey())
+                        .name("preampMb").value(curve.preamp).name("gainsMb").beginArray();
+                for (int gain : curve.levels) out.value(gain);
+                out.endArray().name("mix").value(curve.mix.encode()).endObject();
+            }
+            out.endArray().endObject();
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+        return buf.toString();
+    }
+
+    static PresetLibrary read(InputStream stream) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        byte[] chunk = new byte[4096];
+        for (int n; (n = stream.read(chunk)) != -1; ) {
+            if (buf.size() + n > MAX_BYTES) throw new IOException("File too large");
+            buf.write(chunk, 0, n);
+        }
+        return parse(new InputStreamReader(new ByteArrayInputStream(buf.toByteArray()),
+                StandardCharsets.UTF_8.newDecoder()));
+    }
+
+    private static PresetLibrary parse(Reader text) throws IOException {
+        PresetLibrary library = new PresetLibrary();
+        try (JsonReader in = new JsonReader(text)) {
+            in.beginObject();
+            if (!FORMAT.equals(in.nextName())) throw new IOException("Unknown format");
+            in.beginArray();
+            while (in.hasNext()) {
+                if (library.entries.size() >= LIMIT) throw new IOException("Too many presets");
+                String name = null, mix = null;
+                Integer preamp = null;
+                int[] gains = null;
+                in.beginObject();
+                while (in.hasNext()) {
+                    String key = in.nextName();
+                    if (key.equals("name") && name == null && in.peek() == JsonToken.STRING) {
+                        name = in.nextString();
+                        checkName(name);
+                    } else if (key.equals("preampMb") && preamp == null) {
+                        preamp = number(in);
+                    } else if (key.equals("gainsMb") && gains == null) {
+                        int[] values = new int[31];
+                        int n = 0;
+                        in.beginArray();
+                        while (in.hasNext()) {
+                            if (n == values.length) throw new IOException("Too many bands");
+                            values[n++] = number(in);
+                        }
+                        in.endArray();
+                        gains = Arrays.copyOf(values, n);
+                    } else if (key.equals("mix") && mix == null && in.peek() == JsonToken.STRING) {
+                        mix = in.nextString();
+                        if (mix.length() > 3000) throw new IOException("Invalid mix");
+                    } else throw new IOException("Unknown or duplicate field");
+                }
+                in.endObject();
+                if (name == null || preamp == null || mix == null || gains == null
+                        || library.entries.containsKey(name)) throw new IOException("Invalid preset");
+                library.entries.put(name, new CurveSettings(gains, preamp, mix));
+            }
+            in.endArray();
+            in.endObject();
+            if (in.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing content");
+        }
+        return library;
+    }
+
+    private static int number(JsonReader in) throws IOException {
+        if (in.peek() != JsonToken.NUMBER) throw new IOException("Expected integer");
+        return Integer.parseInt(in.nextString());
+    }
+}

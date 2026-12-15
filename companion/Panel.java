@@ -1,0 +1,912 @@
+package local.audio.atmos;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.animation.ValueAnimator;
+import android.view.animation.PathInterpolator;
+import android.content.*;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.*;
+import static local.audio.atmos.Studio.*;
+import android.media.audiofx.AudioEffect;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+public final class Panel extends Activity {
+    private static final Set<Panel> panels = new HashSet<>();
+    private CurveSettings model;
+    private SeekBar slider;
+    private Button level, band;
+    private TextView gain;
+    private int activeBand = -1, lastBand;
+    private TextView headroom;
+    private int viewportHeight;
+    private final Button[] presets = new Button[4];
+    private Button mode, library;
+    private Dialog presetDialog;
+    private static final int IMPORT = 31, EXPORT = 32;
+    private LinearLayout body;
+    private TextView status, stereoBadge;
+    private ToggleButton power;
+    private ResponseView graph;
+    private HorizontalScrollView graphScroll;
+    private CurveSettings shared;
+    private int direct;
+    private boolean manual;
+    private int selected = -1;
+    private SpeakerMap room;
+    private Button all, fold;
+    private ImageButton mute, reset;
+    private LinearLayout editor;
+    private boolean collapsed;
+    private FrameLayout plot;
+    private PopupWindow picker;
+    private FrameLayout roomClip;
+    private ValueAnimator foldMotion;
+    private static final PathInterpolator EASE = new PathInterpolator(.2f, 0, 0, 1);
+
+    static void refresh() {
+        for (Panel panel : panels) panel.showStatus();
+    }
+
+    static void sessionEnded(int id) {
+        if (id <= 0) return;
+        for (Panel panel : panels) {
+            if (panel.direct == id) {
+                panel.direct = 0;
+                panel.manual = false;
+                panel.getIntent().removeExtra(AudioEffect.EXTRA_AUDIO_SESSION);
+            }
+        }
+        Monitor.ended(id);
+        refresh();
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (state != null) {
+            activeBand = state.getInt("band", -1);
+            lastBand = state.getInt("last", 0);
+            selected = state.getInt("channel", -1);
+            collapsed = state.getBoolean("collapsed");
+        }
+        String caller = getCallingPackage();
+        if (AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL.equals(getIntent().getAction())
+                && caller != null && !caller.isEmpty() && !Monitor.PLAYER.equals(caller)) {
+            direct = Math.max(0, getIntent().getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0));
+        }
+        // An external activity can supply any ID. Only auto-attach to verified Apple Music.
+        manual = direct > 0 && !Monitor.authorized(caller, direct);
+        ScrollView scroll = new ScrollView(this) {
+            @Override protected void onMeasure(int width, int height) {
+                viewportHeight = MeasureSpec.getSize(height) - getPaddingTop() - getPaddingBottom();
+                super.onMeasure(width, height);
+            }
+        };
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setBackgroundColor(INK);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        body = new LinearLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit = Math.min(MeasureSpec.getSize(width), dp(480));
+                int exact = MeasureSpec.makeMeasureSpec(limit, MeasureSpec.EXACTLY);
+                super.onMeasure(exact, height);
+                if (graph == null || viewportHeight <= 0) return;
+                int available = viewportHeight - (getMeasuredHeight() - plot.getMeasuredHeight());
+                int fit = Math.max(dp(100), Math.min(dp(136), available));
+                if (plot.getLayoutParams().height != fit) {
+                    plot.getLayoutParams().height = fit;
+                    editor.forceLayout();
+                    super.onMeasure(exact, height);
+                }
+            }
+        };
+        // A second finger must not change the destination of an in-progress edit.
+        body.setMotionEventSplittingEnabled(false);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, dp(4), 0, dp(4));
+        buildHeader();
+        channelSelector();
+        editor = column(body);
+        scroll.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+        setContentView(scroll);
+        setResult(RESULT_OK);
+        panels.add(this);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("channel", selected);
+        state.putInt("band", activeBand);
+        state.putInt("last", lastBand);
+        state.putBoolean("collapsed", collapsed);
+        super.onSaveInstanceState(state);
+    }
+
+    private void buildHeader() {
+        LinearLayout header = row(body);
+        header.setPadding(dp(18), dp(5), dp(18), dp(7));
+        LinearLayout heading = column(header);
+        weight(heading);
+        LinearLayout title = row(heading);
+        title.setBaselineAligned(false);
+        TextView brand = label(title, "Atmos EQ", 23, WHITE);
+        brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        brand.setLetterSpacing(-.035f);
+        stereoBadge = label(title, "STEREO", 11, INK);
+        stereoBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        stereoBadge.setLetterSpacing(.09f);
+        stereoBadge.setPadding(dp(8), dp(3), dp(8), dp(3));
+        GradientDrawable badge = new GradientDrawable();
+        badge.setCornerRadius(dp(4));
+        badge.setColor(COPPER);
+        stereoBadge.setBackground(badge);
+        LinearLayout.LayoutParams badgeSize = new LinearLayout.LayoutParams(-2, -2);
+        badgeSize.setMarginStart(dp(12));
+        stereoBadge.setLayoutParams(badgeSize);
+        stereoBadge.setVisibility(View.GONE);
+        status = label(heading, "", 12, MUTED);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status.setPadding(0, dp(2), 0, dp(4));
+        status.setOnClickListener(v -> {
+            if (!manual && Monitor.enabled(this) && Monitor.state() == Monitor.DENIED) start();
+        });
+        power = new ToggleButton(this);
+        power.setContentDescription("Equalizer");
+        power.setTextOff("");
+        power.setTextOn("");
+        power.setText("");
+        power.setStateListAnimator(null);
+        power.setBackgroundResource(drawable("studio_power"));
+        power.setElevation(dp(3));
+        header.addView(power, dp(44), dp(44));
+        power.setOnClickListener(v -> {
+            boolean on = power.isChecked();
+            Monitor.prefs(this).edit().putBoolean("enabled", on).apply();
+            manual = false;
+            if (on) start();
+            else Monitor.stop(this);
+            refresh();
+        });
+    }
+
+    private void buildEditor() {
+        editor.removeAllViews();
+        java.util.Arrays.fill(presets, null);
+        mute = reset = null;
+        all.setSelected(selected < 0);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setSize(dp(7), dp(7));
+        dot.setColor(selected < 0 ? RED : 0xff62605c);
+        all.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+        if (selected >= 0) channelControls();
+        LinearLayout title = row(editor);
+        title.setPadding(dp(18), 0, dp(18), 0);
+        library = chip(title, "Presets  ▾", 44);
+        library.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        library.setTextSize(13);
+        style(library, false);
+        library.setOnClickListener(v -> showPresets());
+        mode = chip(title, "", 44);
+        mode.setTextSize(12);
+        mode.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        style(mode, false);
+        mode.setOnClickListener(v -> showModes());
+        plot = new FrameLayout(this);
+        editor.addView(plot, -1, dp(126));
+        gainControls();
+        if (selected < 0) presetControls();
+        bindCurve(false);
+    }
+
+    // A mode switch replaces the frequency plot only. The selected speaker and
+    // its controls stay mounted while the matching settings bank is rebound.
+    private void bindCurve(boolean animate) {
+        model = new CurveSettings(Monitor.prefs(this), selected);
+        shared = selected < 0 ? null : new CurveSettings(Monitor.prefs(this));
+        if (lastBand >= model.hz.length) lastBand = 0;
+        if (activeBand >= model.hz.length) activeBand = -1;
+        room.update(model);
+        mode.setText(model.pro ? "Pro  /  31 bands  ▾" : model.advanced ?
+                "Advanced  /  10 bands  ▾" : "Basic  /  5 bands  ▾");
+        if (selected < 0) {
+            presets[1].setVisibility(model.pro ? View.GONE : View.VISIBLE);
+            presets[2].setVisibility(model.pro ? View.GONE : View.VISIBLE);
+        }
+        plot.removeAllViews();
+        graph = new ResponseView(this, model, shared == null ? null : shared.levels,
+                this::edit, this::selectBand);
+        int offset = graphScroll == null ? 0 : graphScroll.getScrollX();
+        graphScroll = null;
+        if (model.pro) {
+            graphScroll = new HorizontalScrollView(this);
+            graphScroll.setFillViewport(true);
+            graph.setMinimumWidth(dp(44 * model.hz.length));
+            graphScroll.addView(graph, -2, -1);
+            graphScroll.setScrollbarFadingEnabled(false);
+            graphScroll.setScrollBarSize(dp(2));
+            plot.addView(graphScroll, -1, -1);
+            HorizontalScrollView viewport = graphScroll;
+            viewport.post(() -> viewport.scrollTo(offset, 0));
+        } else {
+            plot.addView(graph, -1, -1);
+        }
+        load();
+        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            plot.animate().cancel();
+            plot.setAlpha(0);
+            plot.setTranslationY(dp(8));
+            plot.animate().alpha(1).translationY(0).setDuration(220).setInterpolator(EASE).start();
+        }
+    }
+
+    private void showModes() {
+        if (picker != null || manual) return;
+        int current = model.pro ? 2 : model.advanced ? 1 : 0;
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(6), dp(6), dp(6), dp(6));
+        String[] names = {"Basic", "Advanced", "Pro"};
+        String[] counts = {"5 bands", "10 bands", "31 bands"};
+        for (int i = 0; i < names.length; i++) {
+            int index = i;
+            boolean checked = current == i;
+            LinearLayout item = row(list);
+            item.setMinimumHeight(dp(54));
+            item.setPadding(dp(12), dp(6), dp(12), dp(6));
+            item.setFocusable(true);
+            item.setSelected(checked);
+            item.setContentDescription(names[i] + ", " + counts[i]);
+            item.setBackgroundResource(drawable("mode_item"));
+            TextView mark = label(item, checked ? "✓" : "", 16, COPPER);
+            mark.setWidth(dp(24));
+            TextView name = label(item, names[i], 15, checked ? WHITE : 0xffd6d2cd);
+            weight(name);
+            label(item, counts[i], 12, checked ? COPPER : MUTED);
+            item.setOnClickListener(v -> {
+                picker.dismiss();
+                switchMode(index);
+            });
+        }
+        picker = new PopupWindow(list, Math.min(dp(276), body.getWidth()-dp(32)), -2, true);
+        picker.setBackgroundDrawable(menuSurface());
+        picker.setElevation(dp(12));
+        picker.setOutsideTouchable(true);
+        picker.setOnDismissListener(() -> picker = null);
+        picker.showAsDropDown(mode, 0, 0, Gravity.END);
+    }
+
+    private GradientDrawable menuSurface() {
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(PANE);
+        surface.setCornerRadius(dp(15));
+        surface.setStroke(dp(1), 0xff423a34);
+        return surface;
+    }
+
+    private void switchMode(int index) {
+        boolean advanced = index > 0, pro = index == 2;
+        if (model.advanced == advanced && model.pro == pro) return;
+        Monitor.changeMode(this, advanced, pro);
+        refresh();
+    }
+
+    private void presetControls() {
+        LinearLayout bar = row(editor);
+        bar.setPadding(dp(12), 0, dp(12), 0);
+        String[] names = {"Flat", "Bass", "Vocal", "Custom"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            Button b = presets[i] = chip(bar, names[i], 44);
+            b.setOnClickListener(v -> {
+                model.choose(index);
+                Monitor.update();
+                load();
+            });
+        }
+    }
+
+    private Button action(LinearLayout bar, String title, Runnable click) {
+        Button b = chip(bar, title, 48);
+        b.setBackgroundResource(drawable("mode_item"));
+        b.setTextColor(COPPER);
+        b.setOnClickListener(v -> click.run());
+        return b;
+    }
+
+    private LinearLayout sheet(String title) {
+        if (presetDialog != null) presetDialog.dismiss();
+        presetDialog = new Dialog(this);
+        presetDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout heading = row(card);
+        TextView text = label(heading, title, 20, WHITE);
+        text.setPadding(dp(6), 0, 0, 0);
+        weight(text);
+        Button close = action(heading, "×", () -> presetDialog.dismiss());
+        close.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        close.setTextSize(23);
+        close.setContentDescription("Close");
+        presetDialog.setContentView(card);
+        Window window = presetDialog.getWindow();
+        window.setBackgroundDrawable(menuSurface());
+        window.setLayout(Math.min(dp(388), body.getWidth()-dp(28)), -2);
+        return card;
+    }
+
+    private void showPresets() {
+        if (manual) return;
+        SharedPreferences prefs = Monitor.prefs(this);
+        PresetLibrary saved;
+        try {
+            saved = PresetLibrary.load(prefs);
+        } catch (RuntimeException error) {
+            notice("Couldn't read saved presets");
+            return;
+        }
+        CurveSettings current = new CurveSettings(prefs);
+        String target = saved.selected(prefs, current.hz.length);
+        boolean edited = target != null && !samePreset(current, saved.entries.get(target));
+        LinearLayout card = sheet("Presets");
+        if (edited) {
+            Button update = action(row(card), "Update  ·  " + target, () -> {
+                LinearLayout confirm = sheet("Update preset?");
+                label(confirm, target, 16, WHITE).setPadding(dp(6), dp(8), dp(6), dp(4));
+                label(confirm, "Replace the saved EQ and all channel settings with your edits.", 14, MUTED)
+                        .setPadding(dp(6), 0, dp(6), dp(14));
+                LinearLayout actions = row(confirm);
+                action(actions, "Cancel", this::showPresets);
+                action(actions, "Update", () -> {
+                    if (samePreset(current, new CurveSettings(prefs)) && saved.store(prefs, target, current, true))
+                        notice("Updated " + target);
+                    else notice("Settings changed. Review the preset and try again.");
+                    showPresets();
+                });
+                presetDialog.show();
+            });
+            update.setSingleLine();
+            update.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            update.setContentDescription("Update current preset, " + target);
+            update.setSelected(true);
+        }
+        Button save = action(row(card), "+  Save as new  ·  " + current.hz.length + " bands",
+                () -> savePreset(current));
+        save.setSelected(!edited);
+        ScrollView scroll = new ScrollView(this) {
+            @Override protected void onMeasure(int w, int h) {
+                int height = Math.min(dp(312), MeasureSpec.getSize(h));
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
+        };
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        if (saved.entries.isEmpty()) {
+            TextView hint = label(list, "Save the shared EQ, channel curves, levels and mutes together.", 14, MUTED);
+            hint.setPadding(dp(6), dp(20), dp(6), dp(20));
+        }
+        saved.entries.forEach((name, curve) -> {
+            LinearLayout bar = row(list);
+            LinearLayout entry = column(bar);
+            weight(entry);
+            entry.setPadding(dp(6), dp(10), dp(6), dp(10));
+            entry.setBackgroundResource(drawable("mode_item"));
+            entry.setOnClickListener(v -> {
+                presetDialog.dismiss();
+                if (!saved.select(prefs, name)) {
+                    notice("Presets changed. Select a preset again.");
+                    showPresets();
+                    return;
+                }
+                Monitor.changeMode(this, curve.advanced, curve.pro);
+                activeBand = -1;
+                lastBand = 0;
+                bindCurve(true);
+                refresh();
+                notice("Loaded " + name);
+            });
+            boolean active = name.equals(target);
+            label(entry, name, 15, active ? COPPER : WHITE);
+            String state = !active ? "" : edited ? "  ·  Edited" : "  ·  Current";
+            label(entry, curve.hz.length + " bands" + state, 12, MUTED);
+            Button remove = action(bar, "Delete", () -> {
+                LinearLayout confirm = sheet("Delete preset?");
+                label(confirm, name, 16, WHITE).setPadding(dp(6), dp(8), dp(6), dp(14));
+                LinearLayout actions = row(confirm);
+                action(actions, "Cancel", this::showPresets);
+                action(actions, "Delete", () -> {
+                    if (!saved.delete(prefs, name)) notice("Presets changed. Review the list before deleting.");
+                    showPresets();
+                });
+                presetDialog.show();
+            });
+            remove.setTextColor(MUTED);
+            remove.setContentDescription("Delete " + name);
+            remove.setLayoutParams(new LinearLayout.LayoutParams(dp(62), dp(48)));
+        });
+        LinearLayout footer = row(card);
+        action(footer, "Import", () -> document(IMPORT));
+        if (!saved.entries.isEmpty()) action(footer, "Export all", () -> document(EXPORT));
+        presetDialog.show();
+    }
+
+    private static boolean samePreset(CurveSettings a, CurveSettings b) {
+        return a.preamp == b.preamp && Arrays.equals(a.levels, b.levels)
+                && a.mix.encode().equals(b.mix.encode());
+    }
+
+    private void savePreset(CurveSettings current) {
+        LinearLayout card = sheet("Save preset");
+        EditText input = new EditText(this);
+        input.setHint("Preset name");
+        input.setTextColor(WHITE);
+        input.setHintTextColor(MUTED);
+        input.setSingleLine();
+        input.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(PresetLibrary.NAME_LENGTH)});
+        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(COPPER));
+        card.addView(input, -1, -2);
+        LinearLayout bar = row(card);
+        action(bar, "Cancel", this::showPresets);
+        Button save = action(bar, "Save", () -> {
+            String name = input.getText().toString().trim();
+            try {
+                PresetLibrary.checkName(name);
+            } catch (IllegalArgumentException invalid) {
+                input.setError("Enter a valid preset name");
+                return;
+            }
+            PresetLibrary latest = PresetLibrary.load(Monitor.prefs(this));
+            if (latest.entries.containsKey(name)) {
+                input.setError("This name is already in use");
+                return;
+            }
+            if (latest.entries.size() >= PresetLibrary.LIMIT) {
+                input.setError("Preset library is full");
+                return;
+            }
+            if (!samePreset(current, new CurveSettings(Monitor.prefs(this)))
+                    || !latest.store(Monitor.prefs(this), name, current, false))
+                notice("Settings changed. Review the preset and try again.");
+            showPresets();
+        });
+        input.setOnEditorActionListener((v, id, event) -> save.performClick());
+        input.requestFocus();
+        presetDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        presetDialog.show();
+    }
+
+    private void notice(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void document(int request) {
+        Intent intent = new Intent(request == IMPORT ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+        if (request == EXPORT) intent.putExtra(Intent.EXTRA_TITLE, "Atmos EQ presets.json");
+        try {
+            startActivityForResult(intent, request);
+            presetDialog.dismiss();
+        } catch (ActivityNotFoundException error) {
+            notice("No document picker available");
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if ((request != IMPORT && request != EXPORT) || result != RESULT_OK || data == null
+                || data.getData() == null || !"content".equals(data.getScheme())) return;
+        new Thread(() -> {
+            try {
+                if (request == EXPORT) {
+                    byte[] bytes = PresetLibrary.load(Monitor.prefs(this)).encode().getBytes(StandardCharsets.UTF_8);
+                    try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                        if (out == null) throw new IOException();
+                        out.write(bytes);
+                    }
+                    runOnUiThread(() -> notice("Presets exported"));
+                } else {
+                    PresetLibrary incoming;
+                    try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                        if (in == null) throw new IOException();
+                        incoming = PresetLibrary.read(in);
+                    }
+                    runOnUiThread(() -> {
+                        PresetLibrary latest = PresetLibrary.load(Monitor.prefs(this));
+                        try {
+                            int added = latest.merge(incoming);
+                            latest.save(Monitor.prefs(this));
+                            int skipped = incoming.entries.size() - added;
+                            notice("Imported " + added + (skipped == 0 ? "" : "  ·  Skipped " + skipped + " existing names"));
+                        } catch (IllegalArgumentException full) {
+                            notice("Too many presets. The limit is " + PresetLibrary.LIMIT);
+                        }
+                    });
+                }
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> notice(request == IMPORT ? "Couldn't import this preset file" : "Export failed"));
+            }
+        }, "Preset file").start();
+    }
+
+    private int drawable(String name) {
+        return getResources().getIdentifier(name, "drawable", getPackageName());
+    }
+
+    private ImageButton tool(LinearLayout bar, String icon, String description) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(drawable(icon));
+        button.setContentDescription(description);
+        button.setTooltipText(description);
+        button.setBackgroundResource(drawable("studio_tool"));
+        bar.addView(button, dp(44), dp(44));
+        return button;
+    }
+
+    private void channelControls() {
+        LinearLayout bar = row(editor);
+        bar.setPadding(dp(18), dp(3), dp(14), dp(3));
+        bar.setBackgroundColor(PANE);
+        TextView name = label(bar, SpeakerMap.name(selected), 21, WHITE);
+        name.setLetterSpacing(-.025f);
+        name.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        weight(name);
+        mute = tool(bar, "studio_mute", "Mute channel");
+        mute.setOnClickListener(v -> {
+            model.mix.setMuted(selected, !model.mix.muted(selected));
+            saveChannel();
+        });
+        reset = tool(bar, "studio_reset", "Reset " + SpeakerMap.name(selected));
+        reset.setOnClickListener(v -> {
+            model.mix.setAttenuation(selected, model.preamp = 0);
+            model.mix.setMuted(selected, false);
+            for (int i = 0; i < model.hz.length; i++) model.mix.setOverlay(selected, i, model.levels[i] = 0);
+            saveChannel();
+        });
+    }
+
+    private void saveChannel() {
+        model.saveMix();
+        Monitor.update();
+        room.update(model);
+        load();
+    }
+
+    private void channelSelector() {
+        LinearLayout bar = row(body);
+        bar.setPadding(dp(18), 0, dp(18), 0);
+        bar.setBackgroundColor(PANE);
+        fold = chip(bar, "", 44);
+        style(fold, false);
+        fold.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        fold.setTextSize(11);
+        fold.setLetterSpacing(.14f);
+        all = chip(bar, "All channels", 44);
+        all.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
+        all.setTextSize(12);
+        all.setTextColor(0xffd6d2cd);
+        all.setBackground(null);
+        all.setCompoundDrawablePadding(dp(7));
+        all.setOnClickListener(v -> chooseChannel(-1));
+        room = new SpeakerMap(this, this::chooseChannel);
+        // Clip at the original aspect ratio instead of stretching the room during the fold.
+        roomClip = new FrameLayout(this);
+        roomClip.addView(room, -1, -2);
+        body.addView(roomClip, -1, -2);
+        fold.setOnClickListener(v -> {
+            collapsed = !collapsed;
+            showMap(true);
+        });
+        showMap(false);
+    }
+
+    private void showMap(boolean animate) {
+        if (foldMotion != null) foldMotion.cancel();
+        int height = Math.round(body.getWidth() * 360f / 420);
+        if (animate && height > 0 && ValueAnimator.areAnimatorsEnabled()) {
+            room.getLayoutParams().height = height;
+            int start = roomClip.getVisibility() == View.GONE ? 0 : roomClip.getHeight();
+            roomClip.setVisibility(View.VISIBLE);
+            foldMotion = ValueAnimator.ofInt(start, collapsed ? 0 : height);
+            foldMotion.setDuration(280);
+            foldMotion.setInterpolator(EASE);
+            foldMotion.addUpdateListener(animation -> {
+                int h = (int) animation.getAnimatedValue();
+                roomClip.getLayoutParams().height = h;
+                roomClip.setAlpha((float) h / height);
+                if (animation.getAnimatedFraction() == 1f) finishFold();
+                roomClip.requestLayout();
+            });
+            foldMotion.start();
+        } else finishFold();
+        fold.setText(collapsed ? "7.1.4 CHANNELS  ▾" : "7.1.4 CHANNELS");
+        fold.setContentDescription((collapsed ? "Expand" : "Collapse") + " 7.1.4 channel map");
+    }
+
+    private void finishFold() {
+        roomClip.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+        roomClip.setAlpha(1);
+        roomClip.getLayoutParams().height = room.getLayoutParams().height = -2;
+        roomClip.requestLayout();
+    }
+
+    private void chooseChannel(int channel) {
+        if (manual) return;
+        if (channel == selected) {
+            selectBand(-1);
+            return;
+        }
+        activeBand = -1;
+        selected = channel;
+        buildEditor();
+        showStatus();
+    }
+
+    private Button chip(LinearLayout parent, String title, int height) {
+        Button b = new Button(this);
+        b.setText(title);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setPadding(0, 0, 0, 0);
+        b.setStateListAnimator(null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(height), 1);
+        if (parent.getChildCount() > 0) lp.leftMargin = dp(5);
+        parent.addView(b, lp);
+        return b;
+    }
+
+    private void style(Button b, boolean selected) {
+        b.setSelected(selected);
+        android.graphics.drawable.GradientDrawable underline = new android.graphics.drawable.GradientDrawable();
+        underline.setColor(selected ? RED : Color.TRANSPARENT);
+        android.graphics.drawable.LayerDrawable background = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{underline});
+        background.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        background.setLayerHeight(0, dp(2));
+        b.setBackground(background);
+        b.setTextColor(selected ? WHITE : MUTED);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (editor.getChildCount() == 0) buildEditor();
+        else bindCurve(false);
+        showStatus();
+        if (Monitor.enabled(this) && !manual) start();
+    }
+
+    @Override protected void onDestroy() {
+        if (picker != null) picker.dismiss();
+        if (presetDialog != null) presetDialog.dismiss();
+        if (foldMotion != null) foldMotion.cancel();
+        panels.remove(this);
+        super.onDestroy();
+    }
+
+    private void start() {
+        Intent service = new Intent(this, Monitor.class).putExtra("direct", direct);
+        if (direct > 0) service.putExtra("caller", getCallingPackage());
+        startForegroundService(service);
+    }
+
+    private void showStatus() {
+        if (model == null) return;
+        SharedPreferences prefs = Monitor.prefs(this);
+        boolean advanced = prefs.getBoolean("advanced", false);
+        if (model.advanced != advanced || model.pro != (advanced && prefs.getBoolean("pro", false))) {
+            activeBand = -1;
+            lastBand = 0;
+            bindCurve(true);
+        }
+        graph.setEnabled(!manual);
+        all.setEnabled(!manual);
+        room.setEnabled(!manual);
+        if (mute != null) {
+            mute.setEnabled(!manual);
+            reset.setEnabled(!manual);
+        }
+        mode.setEnabled(!manual);
+        library.setEnabled(!manual);
+        boolean on = Monitor.enabled(this) && !manual;
+        power.setChecked(on);
+        slider.setEnabled(!manual);
+        gain.setEnabled(!manual);
+        level.setEnabled(!manual);
+        band.setEnabled(!manual);
+        for (Button preset : presets) if (preset != null) preset.setEnabled(!manual);
+        int id = Monitor.state();
+        String text;
+        if (manual) text = "Audio session " + direct + "  ·  Switch on to apply";
+        else if (!on) text = "Off  ·  Your settings are saved";
+        else if (id > 0) text = direct > 0 ? "Player" : "Apple Music";
+        else switch (id) {
+            case Monitor.DENIED: text = "KernelSU access required · Retry"; break;
+            case Monitor.FAILED: text = "EQ unavailable for this route"; break;
+            case Monitor.NO_ENGINE: text = "Offline  ·  Audio module unavailable"; break;
+            case Monitor.MISSING: text = "Apple Music isn’t installed"; break;
+            case Players.UNAVAILABLE: text = "Audio diagnostics unavailable"; break;
+            case Players.MULTIPLE: text = "Waiting for one Apple Music session"; break;
+            case 0: text = DedicatedEffect.available() ? "Ready  ·  Play a song in Apple Music" :
+                    "Offline  ·  Audio module unavailable"; break;
+            default: text = "Checking Apple Music…";
+        }
+        boolean stereo = on && id > 0 && Monitor.channels() == 2;
+        stereoBadge.setVisibility(stereo ? View.VISIBLE : View.GONE);
+        if (on && id > 0) {
+            if (!Monitor.codec().isEmpty()) text += "  ·  " + Monitor.codec();
+            if (Monitor.channels() == ChannelMix.CHANNELS) text += "  ·  7.1.4  ·  48 kHz";
+            else if (stereo) text += selected < 0 ? "  ·  Shared EQ only" : "  ·  Edits apply in 7.1.4";
+        }
+        if (selected < 0) showTrim();
+        boolean retry = on && id == Monitor.DENIED;
+        status.setClickable(retry);
+        status.setFocusable(retry);
+        status.setMinHeight(retry ? dp(32) : 0);
+        status.setText(text);
+        status.setTextColor(retry ? COPPER : MUTED);
+    }
+
+    static String frequency(int hz) {
+        if (hz < 1000) return Integer.toString(hz);
+        return (hz % 1000 == 0 ? Integer.toString(hz / 1000) : Float.toString(hz / 1000f)) + "k";
+    }
+
+    private void load() {
+        selectBand(activeBand);
+        if (selected < 0) select();
+        else {
+            mute.setSelected(model.mix.muted(selected));
+            String action = mute.isSelected() ? "Unmute channel" : "Mute channel";
+            mute.setContentDescription(action);
+            mute.setTooltipText(action);
+        }
+        graph.invalidate();
+    }
+
+    private void select() {
+        for (int i = 0; i < presets.length; i++)
+            if (presets[i] != null) style(presets[i], i == model.preset);
+    }
+
+    private void edit(int i, int mb) {
+        model.edit(i, mb);
+        Monitor.update();
+        if (selected < 0 && !presets[3].isSelected()) select();
+        if (selected >= 0) room.updateChannel(model, selected);
+        if (i != activeBand) selectBand(i);
+        else showGain();
+        graph.invalidate();
+    }
+
+    private void selectBand(int i) {
+        activeBand = i;
+        if (i >= 0) lastBand = i;
+        graph.setSelectedBand(i);
+        int hz = model.hz[lastBand];
+        band.setText(frequency(hz).replace("k", " k") + (hz < 1000 ? " Hz" : "Hz") + " gain");
+        style(level, i < 0);
+        style(band, i >= 0);
+        slider.setContentDescription(i < 0 ? level.getText() : band.getText());
+        slider.setMin(minimum(i) / 10);
+        slider.setMax(i < 0 ? 0 : model.pro && selected >= 0
+                ? Math.min(1500, 1500 - shared.levels[i]) / 10 : 150);
+        showGain();
+    }
+
+    private void showGain() {
+        int i = activeBand;
+        int value = i < 0 ? model.preamp : model.levels[i];
+        if (model.pro && selected >= 0) value = Math.max(minimum(i), Math.min(value, slider.getMax() * 10));
+        String text = String.format(Locale.US, "%+.1f dB", value / 100f);
+        gain.setText(text);
+        slider.setProgress(value / 10);
+        slider.setStateDescription(text);
+        boolean canReset = !manual && i >= 0 && value != 0;
+        gain.setClickable(canReset);
+        gain.setTooltipText(canReset ? "Reset this band" : null);
+        gain.setContentDescription(canReset ? text + ", reset " + band.getText() : text);
+        if (selected < 0) showTrim();
+    }
+
+    private void showTrim() {
+        int trim = model.trim();
+        if (Monitor.channels() == ChannelMix.CHANNELS) {
+            ChannelMix.Effective mix = model.mix.effective(model.levels, model.preamp);
+            trim = mix.sharedTrim();
+        }
+        headroom.setText(String.format(Locale.US, "Auto headroom   ·   Shared input %+.1f dB",
+                trim / 100f));
+    }
+
+    private int minimum(int i) {
+        if (selected < 0) return -1500;
+        if (i < 0) return model.pro ? -6000 - shared.preamp : -6000;
+        return model.pro ? Math.max(-1500, -1500 - shared.levels[i]) : -1500;
+    }
+
+    private void gainControls() {
+        LinearLayout controls = column(editor);
+        controls.setPadding(dp(18), 0, dp(18), 0);
+        View rule = new View(this);
+        rule.setBackgroundColor(0xff35312e);
+        controls.addView(rule, -1, dp(1));
+        LinearLayout bar = row(controls);
+        level = chip(bar, selected < 0 ? "Preamp" : "Channel level", 44);
+        level.setOnClickListener(v -> selectBand(-1));
+        band = chip(bar, "", 44);
+        band.setOnClickListener(v -> selectBand(lastBand));
+        level.setMinWidth(0);
+        band.setMinWidth(0);
+        level.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(44));
+        lp.leftMargin = dp(17);
+        band.setLayoutParams(lp);
+        gain = label(bar, "", 17, 0xffefbd8b);
+        gain.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1));
+        gain.setOnClickListener(v -> {
+            if (!manual && activeBand >= 0 && model.levels[activeBand] != 0) edit(activeBand, 0);
+        });
+        gain.setMinWidth(dp(88));
+        gain.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        slider = new SeekBar(this);
+        slider.setSplitTrack(false);
+        slider.setThumb(grip(dp(22), dp(32), dp(7)));
+        slider.setProgressDrawable(new Studio.Track(getResources().getDisplayMetrics().density));
+        slider.setPadding(dp(11), 0, dp(11), 0);
+        controls.addView(slider, -1, dp(48));
+        if (selected < 0) headroom = label(controls, "", 12, MUTED);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+            public void onProgressChanged(SeekBar s, int progress, boolean user) {
+                if (user) edit(activeBand, progress * 10);
+            }
+        });
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout column(LinearLayout parent) {
+        LinearLayout column = new LinearLayout(this);
+        column.setMotionEventSplittingEnabled(false);
+        column.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(column, -1, -2);
+        return column;
+    }
+
+    private LinearLayout row(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(this);
+        row.setMotionEventSplittingEnabled(false);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        parent.addView(row, -1, -2);
+        return row;
+    }
+
+    private void weight(View v) {
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private TextView label(LinearLayout parent, String text, int size, int color) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        parent.addView(v);
+        return v;
+    }
+
+}

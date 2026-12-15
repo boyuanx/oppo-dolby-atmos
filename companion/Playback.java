@@ -1,0 +1,37 @@
+package local.audio.atmos;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.concurrent.*;
+
+final class Playback {
+    private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+
+    static String codec(int pid) {
+        if (pid <= 0) return "";
+        try {
+            Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "media.resource_manager").start();
+            ScheduledFuture<?> timeout = timer.schedule(p::destroyForcibly, 1300, TimeUnit.MILLISECONDS);
+            try (BufferedReader lines = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                return Players.codec(lines, pid);
+            } finally {
+                timeout.cancel(false);
+                p.destroy();
+            }
+        } catch (IOException | SecurityException ignored) {
+            return "";
+        }
+    }
+
+    static Players.Result find(int uid) throws IOException {
+        Process process = new ProcessBuilder("/system/bin/dumpsys", "-t", "2", "audio").start();
+        ScheduledFuture<?> timeout = timer.schedule(process::destroyForcibly, 3, TimeUnit.SECONDS);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            return Players.inspect(reader, uid);
+        } finally {
+            timeout.cancel(false);
+            process.destroy();
+        }
+    }
+}

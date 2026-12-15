@@ -1,0 +1,109 @@
+package local.audio.atmos;
+
+import java.io.*;
+
+/** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
+public final class RootEngine implements AutoCloseable {
+    static final int VERSION = 0x45510002;
+    private int session, count, bands, owner;
+    private int codecPid;
+    private long codecTime;
+    private String codec = "";
+    private DedicatedEffect dedicated;
+    private boolean confirmed;
+
+    public static void main(String[] args) {
+        if (android.os.Process.myUid() != 0 || args.length != 0) System.exit(1);
+        int exit = 0;
+        try (RootEngine engine = new RootEngine()) {
+            engine.serve(new DataInputStream(System.in), new DataOutputStream(System.out));
+        } catch (Exception failure) {
+            exit = 1;
+        }
+        // Playback's timeout executor must never outlive the client pipe.
+        System.exit(exit);
+    }
+
+    private void serve(DataInputStream in, DataOutputStream out) throws IOException {
+        out.writeInt(VERSION);
+        out.flush();
+        while (true) {
+            int mode = in.read();
+            if (mode == -1 || mode == 0) return;
+            if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
+            int uid = in.readInt(), direct = in.readInt();
+            if (uid < 10000 || direct < 0) throw new IOException();
+            int[] values = new int[mode];
+            for (int i = 0; i < mode; i++) values[i] = in.readShort();
+            CurveSettings curve = new CurveSettings(values, in.readShort(), in.readUTF());
+            int result, blocks = 0;
+            try {
+                result = sync(uid, direct, curve);
+                if (result > 0 && dedicated != null) {
+                    blocks = dedicated.blocks();
+                    if (!confirmed && blocks > 0) {
+                        android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
+                        confirmed = true;
+                    }
+                }
+            } catch (IOException e) {
+                result = Players.UNAVAILABLE;
+            } catch (Exception e) {
+                android.util.Log.w("AtmosRoot", "EQ update failed", e);
+                result = Monitor.FAILED;
+            }
+            if (result <= 0) close();
+            out.writeInt(result);
+            out.writeInt(count);
+            out.writeInt(blocks);
+            out.writeUTF(result > 0 ? codec : "");
+            out.flush();
+        }
+    }
+
+    private int sync(int uid, int direct, CurveSettings curve) throws Exception {
+        Players.Result player = Playback.find(uid);
+        int id = player.session;
+        if (id <= 0) return id;
+        if (direct != 0 && direct != id) return Players.UNAVAILABLE;
+        int n = player.nativeChannels();
+        if (n == 0) return Monitor.FAILED;
+        if (session != id || owner != uid || count != n) {
+            close();
+            if (!DedicatedEffect.available()) return Monitor.NO_ENGINE;
+            dedicated = new DedicatedEffect(id, n);
+            session = id;
+            owner = uid;
+            count = n;
+        }
+        if (bands != curve.hz.length) {
+            bands = curve.hz.length;
+            confirmed = false;
+        }
+        int[][] levels = new int[n][];
+        int[] trims = new int[n];
+        boolean[] mute = new boolean[n];
+        ChannelMix.Effective mix = n == 12 ? curve.mix.effective(curve.levels, curve.preamp) : null;
+        for (int ch = 0; ch < n; ch++) {
+            levels[ch] = mix == null ? curve.levels : mix.levels(ch);
+            trims[ch] = mix == null ? curve.trim() : mix.trim(ch);
+            mute[ch] = mix != null && mix.muted(ch);
+        }
+        dedicated.apply(levels, trims, mute);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (player.pid != codecPid || now - codecTime >= 1500) {
+            codec = Playback.codec(player.pid);
+            codecPid = player.pid;
+            codecTime = now;
+        }
+        return session;
+    }
+
+    @Override public void close() {
+        if (dedicated != null) dedicated.close();
+        dedicated = null;
+        confirmed = false;
+        session = owner = bands = count = codecPid = 0;
+        codec = "";
+    }
+}

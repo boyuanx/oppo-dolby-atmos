@@ -1,0 +1,146 @@
+package local.audio.atmos;
+
+import android.media.audiofx.AudioEffect;
+
+import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.UUID;
+
+/** Session-scoped controller for the Studio insert. No access exemptions or launch logic. */
+final class DedicatedEffect implements AutoCloseable {
+    private static final UUID TYPE = UUID.fromString("779c2e00-befa-4cd6-aa01-41efab51c931");
+    private static final UUID IMPL = UUID.fromString("779c2e01-befa-4cd6-aa01-41efab51c931");
+
+    private final int channels;
+    private final Method get, set;
+    private AudioEffect effect;
+    private int[][] levels;
+    private int[] trims;
+    private boolean[] muted;
+    private boolean enabled;
+
+    private static boolean matches(AudioEffect.Descriptor d) {
+        return d != null && TYPE.equals(d.type) && IMPL.equals(d.uuid) && "Atmos EQ Studio".equals(d.name);
+    }
+
+    static boolean available() {
+        try {
+            for (AudioEffect.Descriptor d : AudioEffect.queryEffects()) if (matches(d)) return true;
+        } catch (RuntimeException ignored) { }
+        return false;
+    }
+
+    DedicatedEffect(int session, int channels) throws Exception {
+        if (session <= 0 || (channels != 2 && channels != 12))
+            throw new IllegalArgumentException("Unsupported session or layout");
+        this.channels = channels;
+        get = AudioEffect.class.getMethod("getParameter", byte[].class, byte[].class);
+        set = AudioEffect.class.getMethod("setParameter", byte[].class, byte[].class);
+        effect = AudioEffect.class.getConstructor(UUID.class, UUID.class, int.class, int.class)
+                .newInstance(TYPE, IMPL, 0, session);
+        try {
+            if (!matches(effect.getDescriptor())) throw new IllegalStateException("Unexpected effect");
+            verify(false);
+        } catch (Exception e) {
+            close();
+            throw e;
+        }
+    }
+
+    private static byte[] ints(int... values) {
+        ByteBuffer b = ByteBuffer.allocate(values.length * 4).order(ByteOrder.nativeOrder());
+        for (int v : values) b.putInt(v);
+        return b.array();
+    }
+
+    private int verify(boolean active) throws Exception {
+        if (effect == null || !effect.hasControl() || effect.getEnabled() != active)
+            throw new IllegalStateException("Unexpected control state");
+        // AudioFlinger can acknowledge enable before the next mixer cycle starts the HAL.
+        byte[] info = new byte[16];
+        for (int i = 0; ; i++) {
+            if ((int) get.invoke(effect, ints(3), info) != info.length)
+                throw new IllegalStateException("Missing stream metadata");
+            ByteBuffer b = ByteBuffer.wrap(info).order(ByteOrder.nativeOrder());
+            if (b.getInt() != 48000 || b.getInt() != (channels == 2 ? 3 : 0x2d63f))
+                throw new IllegalStateException("Unexpected stream configuration");
+            int state = b.getInt();
+            if (state == (active ? 1 : 0)) return b.getInt();
+            if (!active || levels != null || state != 0 || i >= 20)
+                throw new IllegalStateException("Unexpected HAL state");
+            Thread.sleep(10);
+        }
+    }
+
+    int blocks() throws Exception {
+        if (!enabled) throw new IllegalStateException("Inactive controller");
+        return verify(true);
+    }
+
+    private void send(int id, int... args) throws Exception {
+        if ((int) set.invoke(effect, ints(id), ints(args)) != AudioEffect.SUCCESS)
+            throw new IllegalStateException("Rejected parameter " + id);
+    }
+
+    void apply(int[][] levelsMb, int[] trimsMb, boolean[] mute) throws Exception {
+        if (levelsMb == null || trimsMb == null || mute == null || levelsMb.length != channels
+                || trimsMb.length != channels || mute.length != channels || levelsMb[0] == null)
+            throw new IllegalArgumentException("Channel count mismatch");
+        int count = levelsMb[0].length;
+        if (count != 5 && count != 10 && count != 31)
+            throw new IllegalArgumentException("Unsupported band count");
+        int[][] next = new int[channels][];
+        int[] gain = trimsMb.clone();
+        boolean[] silent = mute.clone();
+        for (int ch = 0; ch < channels; ++ch) {
+            if (levelsMb[ch] == null || levelsMb[ch].length != count || gain[ch] < (count == 31 ? -6000 : -18000) || gain[ch] > 0)
+                throw new IllegalArgumentException("Invalid channel settings");
+            next[ch] = levelsMb[ch].clone();
+            for (int mb : next[ch]) {
+                if (count == 31 ? mb < -1500 || mb > 1500 : mb < -3000 || mb > 3000)
+                    throw new IllegalArgumentException("Band outside combined range");
+            }
+        }
+
+        try {
+            verify(enabled);
+            for (int ch = 0; ch < channels; ++ch) {
+                if (levels != null && silent[ch] == muted[ch] && gain[ch] == trims[ch]
+                        && java.util.Arrays.equals(levels[ch], next[ch])) continue;
+                // One command atomically replaces this channel's filters and headroom.
+                int[] profile = new int[4 + count];
+                profile[0] = ch;
+                profile[1] = count;
+                profile[2] = gain[ch];
+                profile[3] = silent[ch] ? 1 : 0;
+                System.arraycopy(next[ch], 0, profile, 4, count);
+                send(4, profile);
+            }
+            if (!enabled) {
+                if (effect.setEnabled(true) != AudioEffect.SUCCESS)
+                    throw new IllegalStateException("Could not enable dedicated EQ");
+                enabled = true;
+            }
+            blocks();
+            levels = next;
+            trims = gain;
+            muted = silent;
+        } catch (Exception e) {
+            close();
+            throw e;
+        }
+    }
+
+    @Override public void close() {
+        if (effect == null) return;
+        try {
+            if (enabled && effect.hasControl()) effect.setEnabled(false);
+        } catch (RuntimeException ignored) { }
+        try {
+            effect.release();
+        } catch (RuntimeException ignored) { }
+        effect = null;
+        enabled = false;
+    }
+}

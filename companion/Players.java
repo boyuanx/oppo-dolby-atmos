@@ -1,0 +1,102 @@
+package local.audio.atmos;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+final class Players {
+    static final int UNAVAILABLE = -1, MULTIPLE = -2;
+    private static final Pattern TRACK = Pattern.compile(
+            "type:android\\.media\\.AudioTrack +u/pid:(\\d+)/(\\d+) +state:started +"
+            + "attr:AudioAttributes: +usage=USAGE_MEDIA +.* +sessionId:(\\d+)\\b");
+
+    static final class Result {
+        final int session, pid;
+        final boolean stereo, atmos;
+        int nativeChannels() {
+            return atmos ? ChannelMix.CHANNELS : stereo ? 2 : 0;
+        }
+
+        Result(int id, boolean stereo) {
+            this(id, stereo, false, 0);
+        }
+        Result(int id, boolean stereo, boolean atmos, int pid) {
+            this.pid = id > 0 ? pid : 0;
+            this.session = id;
+            this.atmos = id > 0 && atmos && !stereo;
+            this.stereo = id > 0 && stereo;
+        }
+    }
+
+    // Only current clients for the process owning the playing track. Ignore historical events.
+    static String codec(BufferedReader reader, int pid) throws IOException {
+        boolean match = false;
+        String name = "", codec = "";
+        for (String line; (line = reader.readLine()) != null;) {
+            line = line.trim();
+            if (line.startsWith("Process Pid override:") || line.startsWith("Events logs")) break;
+            if (line.startsWith("Pid:")) match = pid > 0 && line.equals("Pid: " + pid);
+            if (!match) continue;
+            if (line.equals("Client:")) name = "";
+            if (line.startsWith("Name: ")) name = line.substring(6);
+            if (!line.contains("-audio-codec:")) continue;
+            String format;
+            switch (name) {
+                case "c2.dolby.eac3.decoder.eac3-joc": format = "E-AC-3 JOC"; break;
+                case "c2.android.aac.decoder": format = "AAC"; break;
+                case "c2.android.flac.decoder": format = "FLAC"; break;
+                case "c2.android.mp3.decoder": format = "MP3"; break;
+                case "c2.android.opus.decoder": format = "Opus"; break;
+                default: return "";
+            }
+            if (!codec.isEmpty() && !codec.equals(format)) return "";
+            codec = format;
+        }
+        return codec;
+    }
+
+    static int read(BufferedReader reader, int uid) throws IOException {
+        return inspect(reader, uid).session;
+    }
+
+    static Result inspect(BufferedReader reader, int uid) throws IOException {
+        boolean stereo = true, atmos = true;
+        boolean players = false;
+        int found = 0, pid = 0;
+        Set<Integer> other = new HashSet<>();
+        for (String line; (line = reader.readLine()) != null;) {
+            line = line.trim();
+            if (!players) {
+                players = line.equals("players:");
+                continue;
+            }
+            if (line.startsWith("(not logged)")) line = line.substring(12).trim();
+            if (line.isEmpty() || line.startsWith("ducked players piids:"))
+                return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid);
+            if (!line.startsWith("AudioPlaybackConfiguration piid:")) return new Result(UNAVAILABLE, false);
+            Matcher m = TRACK.matcher(line);
+            if (!m.find()) continue;
+            int id, process;
+            try {
+                process = Integer.parseInt(m.group(2));
+                id = Integer.parseInt(m.group(3));
+            } catch (NumberFormatException e) {
+                return new Result(UNAVAILABLE, false);
+            }
+            if (id == 0) continue;
+            if (!m.group(1).equals(Integer.toString(uid))) {
+                other.add(id);
+                continue;
+            }
+            if (found != 0 && found != id) return new Result(MULTIPLE, false);
+            stereo &= line.contains("FormatInfo{isSpatialized=false, channelMask=0x3,");
+            atmos &= line.contains("FormatInfo{isSpatialized=true, channelMask=0x2d63f, sampleRate=48000}");
+            pid = found == 0 || pid == process ? process : 0;
+            found = id;
+        }
+        return new Result(UNAVAILABLE, false);
+    }
+}
