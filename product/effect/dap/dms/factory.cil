@@ -1,0 +1,7 @@
+(typeattributeset hal_audio_client (hal_lab_probe))
+(allow hal_audio_default hal_lab_dms_service (service_manager (find)))
+(allow hal_audio_default hal_lab_dms (binder (call transfer)))
+(allow hal_lab_dms hal_audio_default (binder (call transfer)))
+(allow hal_audio_default hal_lab_dms (fd (use)))
+(allow hal_lab_dms hal_audio_default (fd (use)))
+(allow hal_lab_probe hal_audio_default (memfd_file (getattr read write map)))

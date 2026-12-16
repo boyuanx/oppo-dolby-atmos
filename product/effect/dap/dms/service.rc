@@ -1,0 +1,12 @@
+on post-fs-data
+    mkdir /data/vendor/dolby 0770 media media
+    mkdir /data/vendor/daptest 0770 media media
+    restorecon_recursive /data/vendor/dolby
+    restorecon_recursive /data/vendor/daptest
+
+service vendor.dms-hal /vendor/bin/hw/vendor.dolby.dms.service
+    class hal
+    user media
+    group audio media
+    interface aidl vendor.dolby.dms.IDms/default
+    oneshot
