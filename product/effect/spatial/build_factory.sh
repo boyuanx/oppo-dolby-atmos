@@ -14,6 +14,7 @@ ln -s "$(cd "$factory/stage" && pwd)" "$out/stage"
 extra=()
 if [[ ${ROOMLAB_PACED:-0} == 1 ]]; then
     extra=(-DROOMLAB_PACED "$src/framework/paced.cpp" "$out/stage/android.hardware.audio.effect-V3-ndk.so")
+    if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
 fi
 "$bin/aarch64-linux-android36-clang++" -std=c++20 -O2 -fno-exceptions -nostdlib++ \
     -Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384 \

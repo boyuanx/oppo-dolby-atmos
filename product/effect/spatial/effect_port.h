@@ -31,8 +31,9 @@ struct Port {
         mq.statusMQ = status.dupeDesc();
         return true;
     }
-    void start(EndpointCallback callback) {
-        worker = std::thread([this, callback] {
+    using AfterReply = void (*)(void*, const float*, int);
+    void start(EndpointCallback callback, AfterReply afterReply = nullptr) {
+        worker = std::thread([this, callback, afterReply] {
             while (!stop) {
                 uint32_t bits = 0;
                 int rc = event->wait(ready, &bits, 0, true);
@@ -47,6 +48,9 @@ struct Port {
                     callback.render(callback.context, src.data(), dst.data(), int(n/12)) &&
                     output.write(dst.data(), n/6)) reply = {0, int(n), int(n/6)};
                 if (!status.writeBlocking(&reply, 1, 100000000) || reply.status) break;
+                // src is private until the next read, even if the client has
+                // already queued its next request.
+                if (afterReply) afterReply(callback.context, src.data(), int(n/12));
             }
             stop = true;
         });

@@ -19,6 +19,11 @@ using namespace aidl::android::hardware::audio::effect;
 using namespace aidl::android::media::audio::common;
 using namespace std::chrono_literals;
 constexpr int frames = 960, samples = frames * 12;
+#ifdef ROOMLAB_PIPELINE
+constexpr int staging = 1;
+#else
+constexpr int staging = 0;
+#endif
 #include "../../offline_fmq.h"
 
 bool play(IEffect& effect) {
@@ -56,8 +61,8 @@ bool play(IEffect& effect) {
     int late = 0, active = 0;
     long long worst = 0, wake = 0;
     auto due = Clock::now() + 20ms;
-    for (int n = 0; n < 750; ++n, due += 20ms) {
-        if (n < 100) {
+    for (int n = 0; n < 750+staging; ++n, due += 20ms) {
+        if (n < 100 || n == 750) {
             std::fill_n(block, samples, 0.f);
             if (n == 50) block[0] = .001f;
         } else {
@@ -66,7 +71,13 @@ bool play(IEffect& effect) {
         }
         std::this_thread::sleep_until(due);
         auto start = Clock::now();
-        if (!stream.process(block, n)) return false;
+        if (!stream.process(block, n)) {
+            auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start);
+            __android_log_print(ANDROID_LOG_ERROR, "RoomPace", "failedBlock=%d waitUs=%lld",
+                n, (long long)elapsed.count());
+            effect.command(CommandId::STOP);
+            return false;
+        }
         auto end = Clock::now();
         auto us = [](Clock::duration t) -> long long {
             return std::chrono::duration_cast<std::chrono::microseconds>(t).count();
@@ -77,6 +88,10 @@ bool play(IEffect& effect) {
         bool signal = false;
         for (int i = 0; i < frames*2; ++i) {
             if (!std::isfinite(block[i]) || std::abs(block[i]) > .1f) return false;
+            if (n < staging) {
+                if (block[i] != 0) return false;
+                continue;
+            }
             update(digest, block[i]);
             update(trimmed, .1f * block[i]);
             if (n >= 50 && n < 100 && std::abs(block[i]) > peak) {
@@ -85,16 +100,18 @@ bool play(IEffect& effect) {
             }
             signal |= block[i] != 0;
         }
-        if (n >= 100 && signal) ++active;
+        if (n >= 100+staging && signal) ++active;
     }
     __android_log_print(ANDROID_LOG_INFO, "RoomPace",
-        "blocks=750 activeTones=%d wakeMaxUs=%lld finishMaxUs=%lld late=%d",
-        active, wake, worst, late);
+        "blocks=%d activeTones=%d wakeMaxUs=%lld finishMaxUs=%lld late=%d",
+        750+staging, active, wake, worst, late);
     __android_log_print(ANDROID_LOG_INFO, "RoomPace",
         "openToStartUs=%lld peakFrame=%d peak=%.9g digest=%016llx trimmed=%016llx",
         (long long)startup.count(), peakFrame, peak, (unsigned long long)digest,
         (unsigned long long)trimmed);
-    return ok(effect.command(CommandId::STOP), "stop") && !late && active >= 648 && peakFrame >= 0;
+    int innerPeak = peakFrame - staging*frames;
+    return ok(effect.command(CommandId::STOP), "stop") && !late && active >= 648 &&
+        (innerPeak == 296 || innerPeak == 1696 || innerPeak == 1920);
 }
 
 void runTrials() {

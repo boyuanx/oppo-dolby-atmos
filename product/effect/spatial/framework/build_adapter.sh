@@ -3,7 +3,8 @@ set -euo pipefail
 eq=${1:?Effect build directory}
 common=${2:?Cross lab directory}
 out=${3:?Private output directory}
-if [[ ${4:-stock} == stock && ( ${ROOMLAB_SMALL_BLOCKS:-0} == 1 || ${ROOMLAB_MEASURE:-0} == 1 ) ]]; then
+if [[ ${4:-stock} == stock && ( ${ROOMLAB_SMALL_BLOCKS:-0} == 1 || ${ROOMLAB_MEASURE:-0} == 1 ||
+    ${ROOMLAB_PIPELINE:-0} == 1 || ${ROOMLAB_STOCK_STALL:-0} == 1 ) ]]; then
     echo "RoomLab timing probes require a model or worker build" >&2
     exit 2
 fi
@@ -34,6 +35,12 @@ case ${4:-stock} in
 esac
 if [[ ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then extra+=(-DROOMLAB_SMALL_BLOCKS); fi
 if [[ ${ROOMLAB_MEASURE:-0} == 1 ]]; then extra+=(-DROOMLAB_MEASURE); fi
+if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
+if [[ ${ROOMLAB_STOCK_ERROR:-0} == 1 ]]; then
+    [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
+    extra+=(-DROOMLAB_STOCK_ERROR)
+fi
+if [[ ${ROOMLAB_STOCK_STALL:-0} == 1 ]]; then extra+=(-DROOMLAB_STOCK_STALL); fi
 "$bin/aarch64-linux-android36-clang++" -std=c++20 -O2 -Wall -Werror -fno-rtti -fno-exceptions -nostdlib++ \
     -isystem "$eq/fmq" -isystem "$eq/include" -isystem "$common/include" -include "$common/include/__config_site" \
     -fPIC -shared -Wl,-soname,libroomlab.so,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384 \

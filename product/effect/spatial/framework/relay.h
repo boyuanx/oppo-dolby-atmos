@@ -31,8 +31,33 @@ class Relay {
     int64_t worstUs = 0, totalUs = 0;
     int64_t lockUs = 0, stockUs = 0, otherUs = 0;
 
+#ifdef ROOMLAB_PIPELINE
+    // One fixed 20 ms block of lookahead for the paced client only.
+    float nextOutput[960*2]{};
+    bool pending = false;
+    bool deliver(float* out, int n) {
+        std::lock_guard guard(state);
+        if (retired || n != 960) return false;
+        std::copy_n(nextOutput, n*2, out);
+        pending = true;
+        return true;
+    }
+    void prepare(const float* in, int n) {
+        auto start = std::chrono::steady_clock::now();
+        std::lock_guard guard(state);
+        if (!pending) return; // STOP or RESET won the race.
+        pending = false;
+        // The previous reply is already published. Report this failure
+        // explicitly on the next request instead of abandoning its queue.
+        if (!processBlock(in, nextOutput, n, start)) retired = true;
+    }
+#endif
+
     bool stock(const float* in, float* out, int n) {
         IEffect::Status reply{};
+#ifdef ROOMLAB_STOCK_ERROR
+        if (blocks == 170) return false;
+#endif
         if (!input.write(in, n*12) || event->wake(Port::ready) ||
             !status.readBlocking(&reply, 1, 80000000) || reply.status ||
             reply.fmqConsumed != n*12 || reply.fmqProduced != n*2 ||
@@ -77,6 +102,9 @@ class Relay {
         using Clock = std::chrono::steady_clock;
         auto locked = Clock::now();
         if (retired) return false;
+#ifdef ROOMLAB_STOCK_STALL
+        if (blocks == 170) std::this_thread::sleep_for(std::chrono::milliseconds(24));
+#endif
         if (!stock(in, out, n)) return false;
         auto rendered = Clock::now();
         // Aggregate counters only. Never retain or export test samples.
@@ -85,11 +113,15 @@ class Relay {
         if (std::any_of(out, out+n*2, [](float x) { return x != 0; })) ++active;
 #ifdef ROOMLAB_MODEL
         if (alternate) {
-            // Reserve at most half the block period for the complete
-            // exchange. A slow stock block must not consume the model's
-            // entire budget, or a healthy worker can be retired at startup.
+#ifdef ROOMLAB_PIPELINE
+            // One queued period plus half the next. Keep the optional
+            // worker's own wait capped at half a period.
+            auto deadline = std::min(start + std::chrono::milliseconds(30),
+                                     rendered + std::chrono::milliseconds(10));
+#else
             auto deadline = std::min(start + std::chrono::microseconds(n*1000000LL/96000),
                                      rendered + std::chrono::milliseconds(25));
+#endif
             alternate->mix(in, out, n, deadline);
         } else {
             for (int i = 0; i < n*2; ++i) out[i] *= ProfileRenderer::trim;
@@ -117,6 +149,12 @@ class Relay {
         std::lock_guard guard(state);
         if ((retired || port->stop) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+#ifdef ROOMLAB_PIPELINE
+        if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
+            pending = false;
+            std::fill_n(nextOutput, 960*2, 0.f);
+        }
+#endif
 #ifdef ROOMLAB_SMALL_BLOCKS
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
             filled = 0;
@@ -171,9 +209,18 @@ class Relay {
             EventFlag::createEventFlag(status.getEventFlagWord(), &event)) return false;
         port = std::make_unique<Port>(c.input.frameCount);
         if (!port->bind(out)) return false;
+#ifdef ROOMLAB_PIPELINE
+        if (c.input.frameCount != 960) return false;
+        port->start({this, [](void* ctx, const float*, float* dst, int n) {
+            return static_cast<Relay*>(ctx)->deliver(dst, n);
+        }}, [](void* ctx, const float* src, int n) {
+            static_cast<Relay*>(ctx)->prepare(src, n);
+        });
+#else
         port->start({this, [](void* ctx, const float* in, float* out, int n) {
             return static_cast<Relay*>(ctx)->process(in, out, n);
         }});
+#endif
         return true;
     }
     ~Relay() {
