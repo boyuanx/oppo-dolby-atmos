@@ -32,6 +32,21 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Worker queue ownership
+
+The registered worker now watches the audio HAL's Binder handle. The
+reference worker passed five muted emulator trials with 3,755 timely
+replies. On a second image, simulated owner loss and a failed close
+left the old queues pending. The next open retried cleanup and the
+new session completed 1,500 hops with the uninterrupted control digest.
+
+The final wired update trial on that image failed its transition check.
+Processing had already fallen back after 115 hops instead of 598.
+The slowest relay call took 11.994 ms against a 10 ms worker allowance
+after stock. The exact cause is unconfirmed. All 1,328,448 post-fade
+samples matched stock and all client deadlines were met. Actual Binder
+death delivery and native worker recovery from HAL loss remain untested.
+
 ### 2026-12-15 · Direct adapter at 960 frames
 
 The unity-gain direct session adapter now hands a 960-frame request

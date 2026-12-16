@@ -651,6 +651,19 @@ Check for DMS reachability, actual ODM file selection, callback completion
 and the vendor compatibility result separately. A successful open or DMS
 callback alone cannot establish processing.
 
+Build the registered worker and adapter together. The adapter passes the
+local stock effect's Binder handle to `openOwned`. A death notification
+retires the old queues if the audio HAL exits. A replacement open retries
+failed cleanup before requesting fresh queues. The private socket test
+continues to use `open`. Mismatched registered builds stay on stock.
+
+For the reference `worker` build only, set `ROOMLAB_RETIRE_TEST=1` with
+the buffered session test. The first STOP simulates losing the owner and
+skips the first close. Require `simulated close failure`, then
+`retry closed=1`, an active trial with 1,500 hops and successful teardown.
+This exercises cleanup without terminating the audio HAL. It does not
+verify delivery of a Binder death notification.
+
 One background control thread owns remote setup and teardown. START waits
 up to 75 ms for that thread, in addition to stock initialization. A late
 result is discarded. The next track stays on the trimmed stock path while
