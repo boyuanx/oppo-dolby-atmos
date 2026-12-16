@@ -3,7 +3,7 @@ set -euo pipefail
 eq=${1:?Effect build directory}
 common=${2:?Cross lab directory}
 out=${3:?Private output directory}
-if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 && ( ( ${4:-stock} != native-dms && ${4:-stock} != native-verified && ${4:-stock} != native-compatible && ${4:-stock} != worker ) || ${ROOMLAB_MEASURE:-0} != 1 ) ]]; then
+if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 && ( ( ${4:-stock} != native-dms && ${4:-stock} != native-verified && ${4:-stock} != native-compatible && ${4:-stock} != native-fallback && ${4:-stock} != worker ) || ${ROOMLAB_MEASURE:-0} != 1 ) ]]; then
     echo "Stock level requires a measured worker or DMS lab adapter" >&2
     exit 2
 fi
@@ -24,16 +24,17 @@ case ${4:-stock} in
     stock) ;;
     model) extra=(-DROOMLAB_MODEL "$(dirname "$0")/../reference.cpp") ;;
     loss) extra=(-DROOMLAB_MODEL -DROOMLAB_LOSS "$(dirname "$0")/../reference.cpp") ;;
-    worker|worker-loss|worker-stop-stall|native|native-open-stall|native-dms|native-verified|native-compatible)
+    worker|worker-loss|worker-stop-stall|native|native-open-stall|native-dms|native-verified|native-compatible|native-fallback)
         if [[ "$4" == native* ]]; then
             extra+=(-DROOMLAB_NATIVE)
             cp "${5:?Private ODM tuning XML}" "$out/dax-default-spatializer.xml"
         fi
-        if [[ "$4" == native-dms || "$4" == native-verified || "$4" == native-compatible ]]; then
+        if [[ "$4" == native-dms || "$4" == native-verified || "$4" == native-compatible || "$4" == native-fallback ]]; then
             extra+=(-DROOMLAB_DMS)
             touch "$out/with-dms"
         fi
         if [[ "$4" == native-compatible ]]; then extra+=(-DROOMLAB_PATCH_CHECK); fi
+        if [[ "$4" == native-fallback ]]; then extra+=(-DROOMLAB_FALLBACK); fi
         if [[ "$4" == worker-loss ]]; then extra+=(-DROOMLAB_LOSS); fi
         if [[ "$4" == worker-stop-stall ]]; then extra+=(-DROOMLAB_STOP_STALL); fi
         if [[ "$4" == native-open-stall ]]; then extra+=(-DROOMLAB_OPEN_STALL); fi
@@ -42,7 +43,7 @@ case ${4:-stock} in
             extra+=(-DROOMLAB_RETIRE_TEST)
         fi
         if [[ ${ROOMLAB_A2DP:-0} == 1 ]]; then
-            [[ ( $4 == worker || $4 == native-verified || $4 == native-compatible ) && ${ROOMLAB_SESSION:-0} == 1 &&
+            [[ ( $4 == worker || $4 == native-verified || $4 == native-compatible || $4 == native-fallback ) && ${ROOMLAB_SESSION:-0} == 1 &&
                 ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
             extra+=(-DROOMLAB_A2DP)
         fi

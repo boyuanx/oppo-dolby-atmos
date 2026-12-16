@@ -124,7 +124,7 @@ static Effect loadVendor(Destroy& destroy) {
 
 class SpatializerService final : public aidl::local::audio::BnSpatializer {
     Effect effect;
-    const bool vendor;
+    bool vendor;
     std::mutex mutex;
     bool opened = false;
     bool running = false;
@@ -233,11 +233,22 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
         c.output.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
 #ifdef ROOMLAB_NATIVE
 #ifdef ROOMLAB_DMS
-        ndk::SpAIBinder dms(AServiceManager_checkService("vendor.dolby.dms.IDms/default"));
-        bool available = dms.get() && AIBinder_ping(dms.get()) == STATUS_OK;
-        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "DMS reachable=%d", available);
-        if (!available) return wrongState();
-        updated = false;
+        if (vendor) {
+            ndk::SpAIBinder dms(AServiceManager_checkService("vendor.dolby.dms.IDms/default"));
+            bool available = dms.get() && AIBinder_ping(dms.get()) == STATUS_OK;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "DMS reachable=%d", available);
+            if (!available) {
+#ifdef ROOMLAB_FALLBACK
+                effect = makeReference();
+                vendor = false;
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "fallback model DMS");
+                return openLocked(rate, nc, out);
+#else
+                return wrongState();
+#endif
+            }
+            updated = false;
+        }
 #endif
         compatibility = 0;
 #endif
@@ -245,7 +256,16 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
 #ifdef ROOMLAB_NATIVE
         __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "vendor open=%d compatibility=%d",
                             rc.isOk(), compatibility.load());
-        if (rc.isOk() && compatibility != 1) {
+        if (rc.isOk() && vendor && compatibility != 1) {
+#ifdef ROOMLAB_FALLBACK
+            effect->close();
+            *out = {};
+            effect = makeReference();
+            vendor = false;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker",
+                                "fallback model compatibility=%d", compatibility.load());
+            return openLocked(rate, nc, out);
+#endif
 #if defined(ROOMLAB_DMS) && !defined(ROOMLAB_VERIFIED)
             // AVD-only connectivity check. Keep all FMQs private and empty.
             AudioDeviceDescription headphone;

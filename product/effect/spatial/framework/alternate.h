@@ -26,7 +26,11 @@ constexpr float stockGain = ProfileRenderer::trim;
 // One 480-frame staging block plus the model response, less the stock peak.
 class Alternate {
 #ifdef ROOMLAB_NATIVE
+#ifdef ROOMLAB_FALLBACK
+    static constexpr int delay = ProfileRenderer::delay;
+#else
     static constexpr int delay = 1216;
+#endif
 #else
     static constexpr int delay = ProfileRenderer::delay;
 #endif
