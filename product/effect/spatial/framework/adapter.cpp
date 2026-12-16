@@ -111,6 +111,13 @@ class Adapter final : public BnEffect {
                 return result;
             }
 #endif
+#if defined(ROOMLAB_VERIFIED) && defined(ROOMLAB_SESSION) && defined(ROOMLAB_STOCK_LEVEL)
+            if (vendorRejected) {
+                stockOnly = true;
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock queues after vendor rejection");
+                return result;
+            }
+#endif
             if (!out->statusMQ.grantors.empty()) {
                 auto next = std::make_unique<Relay>(*out);
                 OpenEffectReturn queues;

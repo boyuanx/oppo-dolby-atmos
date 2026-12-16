@@ -45,7 +45,12 @@ static void diagnostic(const __android_log_message* log) {
         if (strstr(log->message, "Security Check is PASS.")) {
             int unknown = 0;
             compatibility.compare_exchange_strong(unknown, 1);
-        } else compatibility = -1;
+        } else if (!strcmp(log->message, "check Dolby Security Check is FAIL.")) {
+            compatibility = -1;
+        } else {
+            // Unknown diagnostics still deny queues but allow a later retry.
+            compatibility = -2;
+        }
     }
     __android_log_logd_logger(log);
 }
@@ -224,6 +229,10 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
 #endif
             effect->close();
             *out = {};
+#ifdef ROOMLAB_VERIFIED
+            if (compatibility.load() == -1)
+                return Status::fromServiceSpecificError(aidl::local::audio::ISpatializer::INCOMPATIBLE_PLATFORM);
+#endif
             return Status::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
         }
 #endif

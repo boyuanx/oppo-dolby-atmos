@@ -15,6 +15,10 @@ std::shared_ptr<IEffect> makeReference();
 namespace {
 #ifdef ROOMLAB_STOCK_LEVEL
 constexpr float stockGain = 1.f;
+#ifdef ROOMLAB_VERIFIED
+// Process lifetime only. Never change queue depth on a running stream.
+std::atomic<bool> vendorRejected{false};
+#endif
 #else
 constexpr float stockGain = ProfileRenderer::trim;
 #endif
@@ -212,7 +216,16 @@ class Alternate {
 #ifdef ROOMLAB_WORKER
         worker = ISpatializer::fromBinder(ndk::SpAIBinder(
             AServiceManager_checkService("local.audio.ISpatializer/roomlab")));
-        if (!worker || !worker->openOwned(48000, 12, owner, &mq).isOk()) return false;
+        if (!worker) return false;
+        auto opened = worker->openOwned(48000, 12, owner, &mq);
+        if (!opened.isOk()) {
+#if defined(ROOMLAB_VERIFIED) && defined(ROOMLAB_STOCK_LEVEL)
+            if (opened.getExceptionCode() == EX_SERVICE_SPECIFIC &&
+                opened.getServiceSpecificError() == ISpatializer::INCOMPATIBLE_PLATFORM)
+                vendorRejected = true;
+#endif
+            return false;
+        }
         owned = true;
         if (!worker->setEnabled(true).isOk() ||
             !worker->setProfile(2).isOk() || !worker->start().isOk()) return false;
