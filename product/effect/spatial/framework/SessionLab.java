@@ -1,9 +1,9 @@
-import android.media.audiofx.AudioEffect;
+package local.audio.atmos;
+
 import android.os.Build;
 import android.os.Process;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,7 +37,9 @@ public final class SessionLab {
     }
 
     private static void attach(String[] args) throws Exception {
-        if (Process.myUid() != 2000 || !Build.HARDWARE.startsWith("ranchu") || args.length != 0)
+        boolean edits = args.length == 1 && args[0].equals("--edits");
+        if (Process.myUid() != 2000 || !Build.HARDWARE.startsWith("ranchu")
+                || (args.length != 0 && !edits))
             throw new IllegalArgumentException("RoomLab shell required");
         String uid = single(Pattern.compile("package:local[.]audio[.]roomlab uid:([0-9]+)"),
                 "cmd", "package", "list", "packages", "-U", "local.audio.roomlab");
@@ -47,18 +49,33 @@ public final class SessionLab {
         String[] fields = track.split(" +");
         if (!uid.equals(fields[0]) || Integer.parseInt(fields[1]) <= 0)
             throw new IllegalStateException("Expected the active RoomLab session");
-        UUID type = UUID.fromString("779c2e00-befa-4cd6-aa01-41efab51c931");
-        UUID impl = UUID.fromString("779c2e01-befa-4cd6-aa01-41efab51c931");
-        AudioEffect effect = AudioEffect.class.getConstructor(UUID.class, UUID.class, int.class, int.class)
-                .newInstance(type, impl, 0, Integer.parseInt(fields[1]));
-        try {
-            if (!effect.hasControl() || !impl.equals(effect.getDescriptor().uuid)
-                    || effect.setEnabled(true) != AudioEffect.SUCCESS)
-                throw new IllegalStateException("Session insert unavailable");
+        try (DedicatedEffect effect = new DedicatedEffect(Integer.parseInt(fields[1]), 12)) {
+            int[] trims = new int[12];
+            boolean[] mute = new boolean[12];
+            effect.apply(new int[12][5], trims, mute, 0, 0);
             System.out.println("Studio enabled");
-            Thread.sleep(6500);
-        } finally {
-            effect.release();
+            if (!edits) {
+                Thread.sleep(6500);
+                return;
+            }
+
+            int before = effect.blocks();
+            Thread.sleep(750);
+            int[][] advanced = new int[12][10];
+            advanced[0][3] = -300;
+            effect.apply(advanced, trims, mute, 0, 0);
+            Thread.sleep(750);
+            int[][] pro = new int[12][31];
+            pro[1][11] = -600;
+            // Keep the front-left marker free of filters for the gain check.
+            trims[0] = -600;
+            effect.apply(pro, trims, mute, 0, 0);
+            Thread.sleep(2500);
+            int after = effect.blocks();
+            if (after <= before) throw new IllegalStateException("Studio stalled");
+            System.out.println("Studio edits processed across " + (after-before) + " blocks");
+            effect.apply(new int[12][5], new int[12], mute, 0, 0);
+            Thread.sleep(2500);
         }
     }
 }
