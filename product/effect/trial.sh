@@ -55,8 +55,8 @@ pro=/data/adb/atmos-studio-trial
 lab=libatmoseqlab.so
 config=/odm/etc/audio_effects_config.xml
 cfgsha=52118a780a5cec614e1d806d6305d7fbceb6d45d723b14971437ad755251c290
-labsha=97eeeac1551a4de6f1dca81e395784256eb553feff938c3e9eb6ca7b51d4d0f0
-protree=aae3b6bf92bf94e6baf9ba749bb789e5c28075f3154842049b00c95749ddd998
+labsha=cfc48b01de730d3e3dfabd0b02f717a7336bd3035b4d243d14ca6368be06f4c7
+protree=79d19e9d31e3af14d00bcf15e9164f630c33448a251517edd61c0711464153c1
 procfg=a30de80e062998d4b25db6690800be173a28c3987a8d5604971f7469d7316282
 pro_rollback() {
     trap - EXIT HUP INT TERM
@@ -76,7 +76,7 @@ pro_rollback() {
     echo stock-restored
 }
 pro_trial() {
-    src=/data/local/tmp/atmos-studio-017
+    src=/data/local/tmp/atmos-studio-021
     [ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/$(pidof audiohalservice.qti)/ns/mnt)" ]
     [ "$(digest /vendor/lib64/android.hardware.audio.effect-V3-ndk.so)" = f1544cb682f98cb1944379004038f891a7a27000e23bd23838d69016c9dffa8a ]
     [ "$(tree_digest "$fx")" = "$tree" ]

@@ -48,7 +48,8 @@ final class DedicatedEffect implements AutoCloseable {
         try {
             if (!matches(effect.getDescriptor())) throw new IllegalStateException("Unexpected effect");
             verify(false, routedStereo);
-            boolean txSupported = this.channels == 2 && TX.equals(effect.getDescriptor().implementor);
+            boolean txSupported = channels == 2 && (this.channels == 2 || routedStereo)
+                    && TX.equals(effect.getDescriptor().implementor);
             adjustable = txSupported && supportsAdjustments();
         } catch (Exception e) {
             close();
@@ -89,12 +90,12 @@ final class DedicatedEffect implements AutoCloseable {
         }
     }
 
-    // Version 2 applies stereo controls independently of any built-in EQ.
+    // Version 3 accepts routed stereo only while the extra lanes remain silent.
     private boolean supportsAdjustments() {
         try {
             byte[] data = new byte[16];
             return (int) get.invoke(effect, ints(8), data) == data.length
-                    && java.util.Arrays.equals(data, ints(2, 0, 0, 0));
+                    && java.util.Arrays.equals(data, ints(channels == 2 ? 2 : 3, 0, 0, 0));
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             return false;
         }
@@ -110,7 +111,15 @@ final class DedicatedEffect implements AutoCloseable {
 
     int blocks() throws Exception {
         if (!enabled) throw new IllegalStateException("Inactive controller");
-        return verify(true);
+        int blocks = verify(true);
+        if (adjustable && channels == 12 && !supportsAdjustments()) {
+            // A failed capability query is ambiguous. Clear the request even
+            // if the DSP already latched bypass, or let the caller release it.
+            send(9, 0, 0);
+            adjustable = false;
+            android.util.Log.i("AtmosRoot", "Routed stereo unavailable, using EQ only");
+        }
+        return blocks;
     }
 
     private void send(int id, int... args) throws Exception {
@@ -154,7 +163,7 @@ final class DedicatedEffect implements AutoCloseable {
                 send(4, profile);
             }
             if (adjustable && (txWidth != width || txBass != bass)) {
-                send(7, width, bass);
+                send(channels == 2 ? 7 : 9, width, bass);
                 txWidth = width;
                 txBass = bass;
             }

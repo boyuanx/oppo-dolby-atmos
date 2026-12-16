@@ -62,7 +62,7 @@ struct Stream {
             !dsp.configure(rate, channels) ||
             EventFlag::createEventFlag(status.getEventFlagWord(), &event)) return false;
 #ifdef ATMOS_TX
-        if (channels == 2) tx = std::make_unique<atmos::TxStereo>();
+        if (channels == 2 || channels == 12) tx = std::make_unique<atmos::TxStereo>();
 #endif
         mq.statusMQ = status.dupeDesc();
         mq.inputDataMQ = input.dupeDesc();
@@ -82,7 +82,7 @@ struct Stream {
                     n % channels == 0 && output.availableToWrite() >= n) {
                     if (active) {
 #ifdef ATMOS_TX
-                        if (tx) tx->process(buffer.data(), n / channels);
+                        if (tx) tx->process(buffer.data(), n / channels, channels);
 #endif
                         dsp.process(buffer.data(), buffer.data(), n / channels);
                     } else {
@@ -210,7 +210,8 @@ public:
         int32_t adjustment[6];
         if (stream->tx && payload->bytes.size() == sizeof(adjustment)) {
             memcpy(adjustment, payload->bytes.data(), sizeof(adjustment));
-            if (adjustment[1] == 4 && adjustment[2] == 8 && adjustment[3] == 7)
+            if (adjustment[1] == 4 && adjustment[2] == 8 &&
+                adjustment[3] == (stream->channels == 2 ? 7 : 9))
                 return stream->tx->adjust(adjustment[4], adjustment[5]) ? Result::ok() : bad();
         }
 #endif
@@ -234,8 +235,9 @@ public:
             if (request[3] == 8) {
 #ifdef ATMOS_TX
                 if (!stream->tx) return bad();
-                info[4] = 2;
-                info[5] = info[6] = info[7] = 0;
+                info[4] = stream->channels == 2 ? 2 : 3;
+                info[5] = info[6] = 0;
+                info[7] = stream->tx->bypassed();
 #else
                 return bad();
 #endif

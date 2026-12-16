@@ -114,6 +114,7 @@ class TxStereo {
     int current = 0;
     static constexpr int fadeFrames = 960;
     int remaining = 0;
+    bool multichannel = false;
 
 public:
     TxStereo() = default;
@@ -139,15 +140,32 @@ public:
         return true;
     }
 
+    bool bypassed() const { return multichannel; }
+
     void reset() {
+        multichannel = false;
         banks[0].start(0, 0);
         banks[1].start(0, 0);
         active = target = Settings{};
         remaining = 0;
     }
 
-    void process(float* pcm, size_t frames) {
-        for (size_t i = 0; i < frames; ++i, pcm += 2) {
+    void process(float* pcm, size_t frames, size_t stride = 2) {
+        if (multichannel) return;
+        if (stride == 12) {
+            // Inspect the full block before touching FL/FR. A track switch can
+            // reach the mixer before Studio learns the new player layout.
+            for (size_t i = 0; i < frames; ++i) {
+                for (size_t ch = 2; ch < stride; ++ch) {
+                    if (pcm[i * stride + ch] != 0.f) {
+                        reset();
+                        multichannel = true;
+                        return;
+                    }
+                }
+            }
+        }
+        for (size_t i = 0; i < frames; ++i, pcm += stride) {
             if (!remaining) {
                 if (requested == active && !active.room && !active.bass) return;
                 if (!(requested == active)) {

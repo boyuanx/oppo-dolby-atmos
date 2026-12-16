@@ -301,7 +301,78 @@ static bool dedicatedSweep(IEffect& effect, Stream& stream) {
     return readBlocks(effect, 9720);
 }
 
+using TxVariants = std::array<std::array<float, frames*2>, 16>;
+
+static bool routedTxSweep(IEffect& effect, const Parameter::Common& common,
+                          const TxVariants& variants) {
+    IEffect::OpenEffectReturn mq;
+    Stream stream;
+    int32_t caps[8]{0,4,16,8};
+    if (!effect.open(common, std::nullopt, &mq).isOk() || !stream.bind(mq) ||
+        !effect.command(CommandId::START).isOk() ||
+        !readInfo(effect,caps) || caps[4] != 3 || caps[5] || caps[6] || caps[7] ||
+        vendor(effect,{0,4,8,7,1,1}) || vendor(effect,{0,4,8,9,1}) ||
+        vendor(effect,{0,4,4,9,1,1}) || vendor(effect,{0,4,8,9,4,1}) ||
+        vendor(effect,{0,4,8,9,1,-1})) return false;
+
+    std::array<float, samples> dry{}, block;
+    for (int f = 0; f < frames; ++f)
+        std::copy_n(&variants[0][2*f], 2, &dry[f*channels]);
+    block = dry;
+    if (!stream.process(block.data(),0) || block != dry) return false;
+    for (int i = 0; i < 16; ++i) {
+        if (!vendor(effect,{0,4,8,9,i/4,i%4})) return false;
+        for (int n = 0; n < 50; ++n) {
+            block = dry;
+            if (!stream.process(block.data(),n)) return false;
+            for (int f = 0; f < frames; ++f) {
+                const float* row = &block[f*channels];
+                for (int ch = 2; ch < channels; ++ch) if (row[ch] != 0) return false;
+                if (n == 49 && memcmp(row,&variants[i][2*f],2*sizeof(float))) return false;
+            }
+        }
+    }
+    if (!vendor(effect,{0,4,8,9,0,0})) return false;
+    for (int n = 0; n < 4; ++n) {
+        block = dry;
+        if (!stream.process(block.data(),n)) return false;
+    }
+    if (memcmp(block.data(),dry.data(),sizeof(float)*samples)) return false;
+    puts("Dolby Mobile routed stereo 16 combinations match stereo=PASS");
+
+    // A route switch can arrive even with both controls off.
+    block = dry;
+    block[2] = .125f;
+    if (!stream.process(block.data(),0) || !readInfo(effect,caps) || caps[7] != 1 ||
+        !vendor(effect,{0,4,8,9,2,1})) return false;
+    block = dry;
+    if (!stream.process(block.data(),1) || block != dry ||
+        !effect.command(CommandId::RESET).isOk() ||
+        !effect.command(CommandId::START).isOk() ||
+        !readInfo(effect,caps) || caps[7]) return false;
+    for (int ch = 2; ch < channels; ++ch) {
+        block = dry;
+        if (!stream.process(block.data(),0) || block == dry) return false;
+        // Even a single sample in the last frame must protect the entire block.
+        auto marked = dry;
+        marked[(frames-1)*channels+ch] = .125f;
+        block = marked;
+        if (!stream.process(block.data(),1) ||
+            memcmp(block.data(),marked.data(),sizeof(float)*samples)) return false;
+        block = dry;
+        if (!stream.process(block.data(),2) || block != dry ||
+            !effect.command(CommandId::RESET).isOk() ||
+            !effect.command(CommandId::START).isOk()) return false;
+        block.fill(0);
+        if (!stream.process(block.data(),3)) return false;
+        for (float sample : block) if (sample != 0) return false;
+    }
+    puts("Dolby Mobile multichannel bypass latch and reset=PASS");
+    return effect.command(CommandId::STOP).isOk() && effect.close().isOk();
+}
+
 static bool txSweep(IEffect& effect, Parameter::Common common) {
+    const auto routed = common;
     common.input.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
     common.output = common.input;
     IEffect::OpenEffectReturn mq;
@@ -320,9 +391,9 @@ static bool txSweep(IEffect& effect, Parameter::Common common) {
     if (readInfo(effect, removed)) return false;
     int32_t caps[8]{0,4,16,8};
     if (!readInfo(effect,caps) || caps[4] != 2 || caps[5] || caps[6] || caps[7] ||
-        vendor(effect,{0,4,8,7,4,1}) || vendor(effect,{0,4,8,7,1,-2}) ||
+        vendor(effect,{0,4,8,9,1,1}) || vendor(effect,{0,4,8,7,4,1}) || vendor(effect,{0,4,8,7,1,-2}) ||
         vendor(effect,{0,4,4,5,6}) || vendor(effect,{0,4,8,7,-1,0})) return false;
-    std::array<std::array<float, frames*2>, 16> variants{};
+    TxVariants variants{};
     for (int i = 0; i < 16; ++i) {
         if (!vendor(effect,{0,4,8,7,i/4,i%4})) return false;
         for (int n = 0; n < 50; ++n) {
@@ -347,7 +418,8 @@ static bool txSweep(IEffect& effect, Parameter::Common common) {
     memset(block,0,sizeof(block));
     if (!stream.process(block,1)) return false;
     for (float sample : block) if (sample != 0) return false;
-    return effect.command(CommandId::STOP).isOk() && effect.close().isOk();
+    return effect.command(CommandId::STOP).isOk() && effect.close().isOk() &&
+        routedTxSweep(effect, routed, variants);
 }
 
 static bool run(IEffect& effect, bool ctrl, bool matrix, bool dedicated) {
