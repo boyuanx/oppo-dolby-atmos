@@ -1,0 +1,97 @@
+# Project progress
+
+## Current state · 2026-12-15
+
+**Apple Music plays Atmos on the tested Find X9 Ultra.** The decoder feeds
+48 kHz 7.1.4 audio to the stock Oplus spatializer. Atmos EQ Studio adjusts
+the playback session. The independent headphone renderer and its four profile
+settings remain experimental. Apple Music and Studio do not use them.
+
+The Studio baseline is `c0ec48d`. This checkpoint adds the renderer,
+calibration tools and Bluetooth route checker. Raw captures stay local.
+
+## Milestones
+
+### 2026-12-14 · Decoder and activation
+
+- [A separate default9 service](product/isolated/DEFAULT9.md) worked in a
+  cold-boot emulator image. A late manifest mount and soft reboot did not
+  establish the same registration on the Oppo. The working module adds the
+  decoder to the existing software Codec2 store.
+- [Oppo playback](evidence/oppo-live/) confirmed the Apple Music Spatial
+  Audio switch, Atmos badge and multichannel decoder output.
+  [Activation checks](evidence/oppo-auto/) covered temporary KernelSU root,
+  Magic Mount RS and a soft reboot. Keep the firmware checks and
+  [recovery procedure](evidence/oppo-live/README.md#state-and-recovery).
+
+### 2026-12-15 · Studio and playback
+
+- Studio uses a dedicated session effect for 5, 10 and 31 bands with
+  per-channel editing. This supersedes the system-wide DynamicsProcessing
+  volume experiment.
+- Verified stereo and 7.1.4 switching on the Oppo. Each layout remembers its
+  preset. Stereo presets also store Dolby Mobile surround and bass.
+
+### 2026-12-15 · Xiaomi processing and independent rendering
+
+- [Native effect tests](product/effect/dap/README.md) found that the Xiaomi
+  17 Ultra passed the software check. All eight Oppo requests failed it and
+  produced identical output across profiles within each layout. Connecting
+  the native service on the emulator did not resolve the check. For hardware
+  offload, none of the six Xiaomi DSP mappings resolved on the tested Oppo
+  configurations.
+- [AIDL worker and audio bridge](product/effect/spatial/README.md) passed
+  silent tests on the Oppo with the original reference renderer. Each layout
+  completed 300 remote blocks. Forced disconnect after 80 blocks verified
+  203,328 fallback samples per layout. No physical output stream opened.
+- The [independent profile model](product/effect/spatial/profiles/README.md)
+  uses 24 synthetic Xiaomi captures. Dynamic (Auto) and Movie produced
+  byte-identical results on these signals and share a model. Automatic
+  content classification remains unverified.
+
+## Profile checkpoint · 2026-12-15
+
+Waveform correlation with Xiaomi headphone output, by input layout and mix.
+Host and Android ARM64 emulator scores agreed to six decimal places.
+
+| Profile | Stereo 9 s | Stereo 12 s | 7.1.4 9 s | 7.1.4 12 s |
+| --- | ---: | ---: | ---: | ---: |
+| Dynamic | 99.0972% | 98.4247% | 99.1053% | 99.1394% |
+| Movie | 99.0972% | 98.4247% | 99.1053% | 99.1394% |
+| Music | 98.6231% | 98.0652% | 98.5089% | 98.4787% |
+| Voice | 98.5760% | 98.3450% | 99.1454% | 99.1391% |
+
+All 16 comparisons exceeded 98%. Both mixes were excluded from coefficient
+fitting but reused to choose designs. Fresh validation is still needed.
+Correlation alone cannot establish matching loudness or perceived sound.
+
+### Remaining differences
+
+Signed levels below compare model RMS with Xiaomi RMS after aligning the
+model at 1,440 frames and Xiaomi at 1,216 frames and compensating for the
+model's −20 dB lab trim offline. Positive values mean the model was louder.
+
+- **Stereo Music, 12 s** — The loud passage at 2–4 s accounted for 67.24%
+  of squared error despite a +0.31 dB level difference. The quiet passage
+  immediately afterward measured +3.55 dB with 95.55% correlation. Across
+  the clip, left/right correlation was 0.421 versus Xiaomi's 0.482.
+- **Stereo Voice, 9 s** — The first quiet 3 s measured +5.16 dB, followed
+  by −0.25 dB in the loud section. This mix had the highest mean absolute
+  level error at 2.54 dB.
+- **7.1.4 Music** — Loud passages measured −0.99 dB on the 9 s mix and
+  −1.02 dB on the 12 s mix. On the shorter mix, left/right correlation
+  was 0.372 versus Xiaomi's 0.427.
+
+### Integration limits and next checks
+
+1. Use the existing captures to test gain recovery after loud passages and
+   stereo width separately. Track level and octave errors alongside correlation.
+   Reserve fresh Xiaomi material for a blind check when available.
+2. Test a channel-changing 12-to-2 endpoint in isolation. Studio preserves
+   channel count and its root helper has no PCM feed. The profiled bridge
+   adds 110 ms before output latency. Eight normal and eight forced-disconnect
+   runs passed on the audio-disabled emulator. Live Oppo routing, latency
+   and stock fallback still need verification.
+3. Check the existing playback path with connected Bluetooth earbuds using
+   `python3 runtime/bluetooth_route.py "$OPPO"` during a known Atmos track.
+   Bluetooth playback and Android Auto output remain unverified.

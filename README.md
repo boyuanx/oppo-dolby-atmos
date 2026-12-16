@@ -34,4 +34,4 @@ python3 -B -m unittest discover -s runtime
 python3 -B -m unittest discover -s module
 ```
 
-[Phone tests](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
+[Progress](PROGRESS.md) · [Phone tests](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
