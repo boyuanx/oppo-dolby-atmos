@@ -91,6 +91,14 @@ class Adapter final : public BnEffect {
         auto result = original->open(inner, std::nullopt, out);
         auto expected = c.input;
         expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_STOCK_LEVEL)
+        // Other player layouts stay on the original effect and its queues.
+        if (result.isOk() && !twelve) {
+            stockOnly = true;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock queues for other layout");
+            return result;
+        }
+#endif
         if (result.isOk() && twelve && c.output == expected && (c.input.frameCount == 4096 || c.input.frameCount == 960) &&
             c.input.base.sampleRate == 48000 && c.input.base.format.type == AudioFormatType::PCM &&
             c.input.base.format.pcm == PcmType::FLOAT_32_BIT) {
@@ -181,6 +189,11 @@ class Adapter final : public BnEffect {
 #endif
 #ifdef ROOMLAB_MODEL
         if ((relay || stockOnly) && p.getTag() == Parameter::common) return unsupported();
+#endif
+#ifdef ROOMLAB_MODEL
+        if (stockOnly && !twelve) return original->setParameter(p);
+#else
+        if (!twelve) return original->setParameter(p);
 #endif
         if (p.getTag() == Parameter::specific) {
             const auto& s = p.get<Parameter::specific>();
