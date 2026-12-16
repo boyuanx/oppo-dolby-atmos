@@ -33,6 +33,16 @@ with a 96-frame fade; the next play reattached with 1,527 hops. The earlier
 private lab identity-shim build also passes; the platform-identity control now
 uses the patched worker.
 
+A separate `native-fallback` RoomLab mode keeps the unmodified vendor check and
+platform identity. When the check fails, the worker replaces the vendor effect
+with the independent Music model and retries open; no vendor code or identity
+is patched. In the matched OS3 image, RoomLab AudioTrack recorded the FAIL
+diagnostic, `fallback model compatibility=-1`, 1,518–1,527 model hops and zero
+underruns. Killing the worker at 768 hops produced the 96-frame stock blend and
+the next play reattached with 1,518 hops. This provides a compatible AudioTrack
+route without a bypass, but the model remains approximate and the phone route
+is still not installed.
+
 The physical Oppo still runs the stock Oplus spatializer. No production phone
 route, Apple Music routing or phone latency measurement is installed.
 Deploying the test factory, policy or patched worker on the phone remains
@@ -56,6 +66,22 @@ untested and is not part of this checkpoint.
 - `native-verified` remains the unmodified-check negative control. This
   addresses the emulator platform-compatibility blocker; the physical phone
   route and Apple Music integration remain untested.
+
+### 2026-12-16 · Independent model fallback for a rejected vendor worker
+
+- Added the `native-fallback` RoomLab mode. It loads the unmodified vendor
+  effect with the platform identity; when the vendor check fails, the worker
+  replaces that effect with `makeReference()` and retries open. The vendor
+  library, check and device properties are unchanged, and no `execmem` or
+  runtime patch is used.
+- On the matched OS3 image, AudioTrack logged the FAIL diagnostic and
+  `fallback model compatibility=-1`, then completed 1,518–1,527 model hops
+  with zero reported underruns over 720,000 frames. Killing the worker at 768
+  hops produced the 96-frame stock blend; init restarted it and the next play
+  reattached with 1,518 model hops.
+- This is a compatible AudioTrack path without bypass. It supplies the
+  independent Music model, not native Xiaomi accuracy; the physical phone
+  route remains untested.
 
 ### 2026-12-16 · HyperOS 4 headphone route
 
@@ -789,8 +815,9 @@ The exact vendor path reproduces the captures without these errors.
    after loud passages and stereo width separately. Track level and octave
    errors alongside correlation. Reserve fresh Xiaomi material for a blind
    check when available.
-3. The separate native worker now passes its vendor check with the lab runtime
-   compatibility patch and recovers after a mid-play kill in the framework
+3. The separate native worker now passes with the lab runtime compatibility
+   patch or falls back to the independent Music model when the unmodified check
+   rejects the platform, and recovers after a mid-play kill in the framework
    emulator. Measure route changes, live Apple Music latency and fallback
    before a phone trial. Studio preserves channel count and its root helper
    has no PCM feed.

@@ -363,6 +363,11 @@ open keeps the negotiated staging block. The next open must report
 impulse peak from frame 1,256 to 296. The adapter remembers a rejection
 until the factory exits. It never switches queues midstream.
 
+`native-fallback` uses the same unmodified check and platform identity but
+replaces the rejected vendor effect with the independent Music model inside the
+worker. Expect the FAIL diagnostic, `fallback model compatibility=-1` and
+nonzero worker hops instead of the stock-only rejection.
+
 For the missing-worker control, keep `ROOMLAB_EXPECT_STOCK=1` and omit
 `ROOMLAB_REJECT_DIRECT`. Include only the same adapter library and
 `with-session` marker in the plugin directory. Both opens must attempt
@@ -664,6 +669,7 @@ and images local. Only the disposable image uses the worker policy.
 | `native-open-stall` | Xiaomi | Same XML, delay open by two seconds |
 | `native-verified` | Xiaomi with platform identity | Unmodified vendor check negative control |
 | `native-compatible` | Xiaomi with platform identity | Runtime lab check patch for target-compatible rendering |
+| `native-fallback` | Xiaomi with platform identity | Independent Music model after a rejected vendor check |
 | `worker-stop-stall` | Independent Music model | Delay stop by two seconds |
 
 Android init starts the worker in its own SELinux domain. The effect
@@ -704,6 +710,17 @@ For the native compatibility control in the previous section, use
 for the patched path. The patched path expects DMS reachability,
 `compatibility=1`, and nonzero worker hops instead of the stock-only
 rejection result.
+
+The `native-fallback` variant keeps the unmodified vendor check and platform
+identity. A failed check makes the worker discard the vendor effect and open
+`makeReference()` with the independent Music model; no library patch, identity
+shim or `execmem` is used. The adapter uses the model's 1,440-frame delay for
+this variant. On the matched OS3 image, RoomLab AudioTrack logged the FAIL
+diagnostic, `fallback model compatibility=-1`, 1,527 and 1,518 model hops, and
+zero underruns over 720,000 frames. Killing the worker at 768 hops produced the
+96-frame stock blend; init restarted it and the next play reattached with 1,518
+model hops. This is a compatible AudioTrack route without the bypass, not a
+native Xiaomi renderer.
 
 With the matched HyperOS 3 image and this shim, the native-dms worker reached
 DMS, selected `/odm/etc/dolby/dax-default-spatializer.xml` and passed the check.
