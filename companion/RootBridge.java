@@ -48,22 +48,23 @@ final class RootBridge implements AutoCloseable {
         }
     }
 
-    Reply profileOnly(int profile) throws IOException {
+    Reply profileOnly(int profile, boolean lfe) throws IOException {
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
             out.writeByte(RootEngine.PROFILE_ONLY);
             out.writeByte(profile);
+            out.writeBoolean(lfe);
             out.flush();
             return new Reply(Monitor.MISSING, 0, 0, false, false, "", in.readByte());
         } finally { timeout.cancel(false); }
     }
 
     Reply sync(int uid, int session, CurveSettings curve) throws IOException {
-        return sync(uid, session, curve, curve, 0, 0, SpatialProfile.UNSET);
+        return sync(uid, session, curve, curve, 0, 0, SpatialProfile.UNSET, false);
     }
 
-    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int bass, int profile) throws IOException {
+    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int bass, int profile, boolean lfe) throws IOException {
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         if (!DedicatedEffect.validTx(width, bass)) throw new IOException("Invalid Dolby Mobile settings");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
@@ -74,6 +75,7 @@ final class RootBridge implements AutoCloseable {
             out.writeByte(width);
             out.writeByte(bass);
             out.writeByte(profile);
+            out.writeBoolean(lfe);
             writeCurve(stereo);
             out.writeByte(atmos.hz.length);
             writeCurve(atmos);

@@ -13,6 +13,10 @@ import android.graphics.*;
 import static local.audio.atmos.Studio.*;
 import android.media.audiofx.AudioEffect;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -37,6 +41,7 @@ public final class Panel extends Activity {
     private Button profileToggle;
     private LinearLayout profileCard;
     private RadioGroup profileChoices;
+    private Switch includeLfe;
     private Button leaveProfile;
     private TextView profileStatus;
     private Dialog presetDialog;
@@ -250,6 +255,31 @@ public final class Panel extends Activity {
             option.setOnClickListener(v -> selectSpatialProfile(choice));
             profileChoices.addView(option, new RadioGroup.LayoutParams(-2, -2, 1));
         }
+
+        includeLfe = new Switch(this);
+        String name = "Include LFE";
+        SpannableString text = new SpannableString(name + "\nSpeakers · Dynamic, Music and Voice");
+        text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new RelativeSizeSpan(12f / 14), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        includeLfe.setSingleLine(false);
+        includeLfe.setText(text);
+        includeLfe.setTextColor(WHITE);
+        includeLfe.setTextSize(14);
+        includeLfe.setMinHeight(dp(48));
+        includeLfe.setPadding(dp(7), dp(4), dp(7), dp(4));
+        includeLfe.setSwitchPadding(dp(8));
+        includeLfe.setThumbTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{COPPER, MUTED}));
+        includeLfe.setTrackTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{0xff795638, 0xff504b46}));
+        includeLfe.setOnCheckedChangeListener((button, checked) -> {
+            if (manual || direct != 0 || checked == Monitor.includeLfe(this)) return;
+            Monitor.includeLfe(this, checked);
+            refresh();
+        });
+        card.addView(includeLfe, -1, -2);
     }
 
     private void styleProfileButton(Button button, String text, int size) {
@@ -282,6 +312,8 @@ public final class Panel extends Activity {
         for (int i = 0; i < profileChoices.getChildCount(); i++)
             profileChoices.getChildAt(i).setEnabled(editable);
         leaveProfile.setVisibility(editable && choice >= 0 ? View.VISIBLE : View.GONE);
+        includeLfe.setEnabled(editable);
+        includeLfe.setChecked(Monitor.includeLfe(this));
 
         String text;
         if (!editable) text = "Unavailable in player panel";

@@ -17,7 +17,7 @@ final class SpatialProfileTest {
         check(!SpatialProfile.matches(type, type, "Other", "Dolby Laboratories"));
         for (int i = -128; i <= 127; ++i) check(SpatialProfile.valid(i) == (i >= 0 && i <= 3));
         check(String.join(",", SpatialProfile.NAMES).equals("Dynamic,Movie,Music,Voice"));
-        check(new SpatialProfile().apply(SpatialProfile.UNSET) == SpatialProfile.UNSET);
+        check(new SpatialProfile().apply(4, true) == SpatialProfile.FAILED);
         System.out.println("Spatial profile tests passed");
     }
 }

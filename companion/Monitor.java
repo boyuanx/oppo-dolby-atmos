@@ -41,6 +41,19 @@ public final class Monitor extends Service {
     static void selectProfile(Context context, int value) {
         if (value != SpatialProfile.UNSET && !SpatialProfile.valid(value)) return;
         global(context).edit().putInt("spatialProfile", value).apply();
+        refreshProfile();
+    }
+
+    static boolean includeLfe(Context context) {
+        return global(context).getBoolean("includeLfe", false);
+    }
+
+    static void includeLfe(Context context, boolean enabled) {
+        global(context).edit().putBoolean("includeLfe", enabled).apply();
+        refreshProfile();
+    }
+
+    private static void refreshProfile() {
         if (running != null) {
             running.sentProfile = SpatialProfile.UNSET;
             running.generation++;
@@ -198,6 +211,7 @@ public final class Monitor extends Service {
         CurveSettings atmos = new CurveSettings(bank(this, true));
         int width = txValue(this, "txWidth");
         int bass = txValue(this, "txBass");
+        boolean lfe = includeLfe(this);
         int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
             int next, count = 0, sent = SpatialProfile.UNSET;
@@ -214,8 +228,8 @@ public final class Monitor extends Service {
                     }
                 }
                 RootBridge.Reply response = uid >= 10000
-                        ? bridge.sync(uid, requested, stereo, atmos, width, bass, profile)
-                        : bridge.profileOnly(profile);
+                        ? bridge.sync(uid, requested, stereo, atmos, width, bass, profile, lfe)
+                        : bridge.profileOnly(profile, lfe);
                 sent = response.profile;
                 next = response.status;
                 count = response.channels;

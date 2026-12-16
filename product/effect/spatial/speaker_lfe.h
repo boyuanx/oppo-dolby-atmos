@@ -8,16 +8,26 @@ struct SpeakerMix {
     bool speaker = false;
     int profile = -1;
 
-    void parameter(const void* data, size_t size) {
-        int32_t p[5];
-        if (size != sizeof(p)) return;
-        std::memcpy(p, data, sizeof(p));
-        if (p[1] == 4 && p[2] == 4 && p[3] == 0x100) profile = p[4];
+    bool includeLfe = false;
+
+    enum class Action { Forward, Local, Invalid };
+    Action parameter(const void* data, size_t size) {
+        int32_t p[5]{};
+        if (size < 4 * sizeof(int32_t)) return Action::Forward;
+        std::memcpy(p, data, std::min(size, sizeof(p)));
+        const bool scalar = size == sizeof(p) && p[1] == 4 && p[2] == 4;
+        if (p[3] == 0x53544c46) { // Studio-only Include LFE switch.
+            if (!scalar || (p[4] != 0 && p[4] != 1)) return Action::Invalid;
+            includeLfe = p[4] == 1;
+            return Action::Local;
+        }
+        if (scalar && p[3] == 0x100) profile = p[4];
+        return Action::Forward;
     }
 
     bool enabled() const {
         // Movie's own virtualizer already renders the LFE channel.
-        return speaker && (profile == 0 || profile == 2 || profile == 3);
+        return includeLfe && speaker && (profile == 0 || profile == 2 || profile == 3);
     }
 
     // 48 kHz float 7.1.4 only. The input LFE is already band-limited.

@@ -73,21 +73,21 @@ struct Bridge {
     }
 };
 
-void update(studio::SpeakerMix& mix, const Parameter& p) {
+using Action = studio::SpeakerMix::Action;
+Action update(studio::SpeakerMix& mix, const Parameter& p) {
     if (p.getTag() == Parameter::deviceDescription) {
         const auto& devices = p.get<Parameter::deviceDescription>();
         mix.speaker = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_SPEAKER;
     } else if (p.getTag() == Parameter::specific) {
         const auto& s = p.get<Parameter::specific>();
-        if (s.getTag() != Parameter::Specific::spatializer) return;
+        if (s.getTag() != Parameter::Specific::spatializer) return Action::Forward;
         const auto& spatial = s.get<Parameter::Specific::spatializer>();
-        if (spatial.getTag() != Spatializer::vendor) return;
+        if (spatial.getTag() != Spatializer::vendor) return Action::Forward;
         std::optional<DefaultExtension> ext;
         if (!spatial.get<Spatializer::vendor>().extension.getParcelable(&ext) && ext)
-            mix.parameter(ext->bytes.data(), ext->bytes.size());
-    } else return;
-    __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "speaker=%d profile=%d fold=%d",
-                        mix.speaker, mix.profile, mix.enabled());
+            return mix.parameter(ext->bytes.data(), ext->bytes.size());
+    }
+    return Action::Forward;
 }
 
 class Adapter final : public IEffectDelegator {
@@ -154,10 +154,16 @@ public:
         std::lock_guard guard(control);
         std::unique_lock<std::mutex> block;
         if (bridge) block = std::unique_lock(bridge->audio);
-        auto result = original->setParameter(p);
+        auto next = route;
+        auto action = update(next, p);
+        if (action == Action::Invalid) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+        auto result = action == Action::Local ? Result::ok() : original->setParameter(p);
         if (result.isOk()) {
             if (p.getTag() == Parameter::common) config = p.get<Parameter::common>();
-            update(route, p);
+            if (next.speaker != route.speaker || next.profile != route.profile || action == Action::Local)
+                __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "speaker=%d profile=%d fold=%d include=%d",
+                                    next.speaker, next.profile, next.enabled(), next.includeLfe);
+            route = next;
             if (bridge) bridge->mix = route;
         }
         return result;
