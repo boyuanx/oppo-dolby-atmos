@@ -38,9 +38,15 @@ class Relay {
 #ifdef ROOMLAB_MEASURE
     // Synthetic end marker, isolated by at least one second of silence.
     int64_t frame = 0, lastInput = -1, lastPeak = -1;
+    int64_t silentInput = 0, unexpectedOutput = 0;
     float peak = 0;
     void observe(const float* in, const float* out, int n) {
         for (int i = 0; i < n; ++i, ++frame) {
+            if (frame == silentInput &&
+                std::all_of(in+i*12, in+(i+1)*12, [](float v) { return v == 0; })) {
+                ++silentInput;
+                if (out[i*2] != 0 || out[i*2+1] != 0) ++unexpectedOutput;
+            }
             if (in[i*12] != 0) {
                 if (lastInput >= 0 && frame-lastInput > 24000)
                     __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
@@ -61,10 +67,12 @@ class Relay {
     void reportTail() {
         if (!frame) return;
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
-            "tail frames=%lld lastInput=%lld peakOffset=%lld queued=%d",
+            "tail frames=%lld lastInput=%lld peakOffset=%lld silentInput=%lld unexpectedOutput=%lld queued=%d",
             (long long)frame, (long long)lastInput, (long long)lastPeak,
+            (long long)silentInput, (long long)unexpectedOutput,
             int(std::any_of(nextOutput.begin(), nextOutput.end(), [](float v) { return v != 0; })));
         frame = 0;
+        silentInput = unexpectedOutput = 0;
         lastInput = lastPeak = -1;
         peak = 0;
     }
