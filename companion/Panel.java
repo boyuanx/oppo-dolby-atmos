@@ -5,7 +5,10 @@ import android.app.Dialog;
 import android.animation.ValueAnimator;
 import android.view.animation.PathInterpolator;
 import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.*;
 import static local.audio.atmos.Studio.*;
 import android.media.audiofx.AudioEffect;
@@ -30,7 +33,10 @@ public final class Panel extends Activity {
     private int viewportHeight;
     private LinearLayout presets;
     private PresetLibrary savedPresets;
-    private Button mode, library, profile;
+    private Button mode, library;
+    private RadioGroup profileChoices;
+    private Button leaveProfile;
+    private TextView profileStatus;
     private Dialog presetDialog;
     private SharedPreferences boundBank;
     private boolean documentSpatial;
@@ -126,6 +132,7 @@ public final class Panel extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, dp(4), 0, dp(4));
         buildHeader();
+        buildSpatialProfile();
         channelSelector();
         if (state != null && state.containsKey("roomBlend")) {
             setRoomBlend(state.getFloat("roomBlend"));
@@ -187,6 +194,105 @@ public final class Panel extends Activity {
         });
     }
 
+    private void buildSpatialProfile() {
+        LinearLayout card = column(body);
+        LinearLayout.LayoutParams cardLayout = (LinearLayout.LayoutParams) card.getLayoutParams();
+        cardLayout.setMargins(dp(12), 0, dp(12), dp(8));
+        card.setBackground(menuSurface());
+        card.setPadding(dp(6), dp(3), dp(6), dp(3));
+
+        LinearLayout heading = row(card);
+        heading.setPadding(dp(7), 0, 0, 0);
+        heading.setMinimumHeight(dp(48));
+        LinearLayout summary = column(heading);
+        weight(summary);
+        TextView title = label(summary, "Dolby profile", 14, WHITE);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setAccessibilityHeading(true);
+        profileStatus = label(summary, "", 12, MUTED);
+        profileStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        leaveProfile = new Button(this);
+        styleProfileButton(leaveProfile, "Clear", 12);
+        leaveProfile.setMinimumWidth(dp(56));
+        leaveProfile.setTextColor(new ColorStateList(new int[][]{
+                {-android.R.attr.state_enabled}, {}
+        }, new int[]{0xff928b85, COPPER}));
+        leaveProfile.setContentDescription("Clear saved profile and keep the current Dolby setting");
+        leaveProfile.setTooltipText("Keep the current Dolby setting without sending a profile");
+        leaveProfile.setOnClickListener(v -> selectSpatialProfile(SpatialProfile.UNSET));
+        heading.addView(leaveProfile, -2, -2);
+
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setFillViewport(true);
+        card.addView(strip, -1, -2);
+        profileChoices = new RadioGroup(this);
+        profileChoices.setOrientation(RadioGroup.HORIZONTAL);
+        profileChoices.setMotionEventSplittingEnabled(false);
+        GradientDrawable track = new GradientDrawable();
+        track.setColor(INK);
+        track.setCornerRadius(dp(9));
+        profileChoices.setBackground(new InsetDrawable(track, 0, dp(4), 0, dp(4)));
+        strip.addView(profileChoices, -2, -2);
+        ColorStateList optionColors = new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}
+        }, new int[]{0xfff2c295, 0xff928b85, WHITE});
+        for (int i = 0; i < SpatialProfile.NAMES.length; i++) {
+            int choice = i;
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setButtonDrawable((Drawable) null);
+            styleProfileButton(option, SpatialProfile.NAMES[i], 13);
+            option.setMinWidth(dp(58));
+            option.setMinimumWidth(dp(58));
+            option.setTextColor(optionColors);
+            option.setOnClickListener(v -> selectSpatialProfile(choice));
+            profileChoices.addView(option, new RadioGroup.LayoutParams(-2, -2, 1));
+        }
+    }
+
+    private void styleProfileButton(Button button, String text, int size) {
+        button.setText(text);
+        button.setTextSize(size);
+        button.setAllCaps(false);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setBackgroundResource(drawable("profile_option"));
+        button.setBackgroundTintList(null);
+        button.setPadding(dp(8), dp(4), dp(8), dp(4));
+        button.setStateListAnimator(null);
+    }
+
+    private void selectSpatialProfile(int choice) {
+        if (manual || direct != 0) return;
+        Monitor.selectProfile(this, choice);
+        refresh();
+    }
+
+    private void showSpatialProfile(boolean on, int monitorState) {
+        boolean editable = !manual && direct == 0;
+        int choice = Monitor.profile(this);
+        int result = Monitor.sentProfile();
+        boolean sent = editable && on && choice >= 0 && result == choice;
+        if (choice < 0) profileChoices.clearCheck();
+        else profileChoices.check(profileChoices.getChildAt(choice).getId());
+        for (int i = 0; i < profileChoices.getChildCount(); i++)
+            profileChoices.getChildAt(i).setEnabled(editable);
+        leaveProfile.setVisibility(editable && choice >= 0 ? View.VISIBLE : View.GONE);
+
+        String text;
+        if (!editable) text = "Unavailable in player panel";
+        else if (choice < 0) text = "System-wide · Unchanged";
+        else if (!on) text = "Saved · EQ off";
+        else if (monitorState == Monitor.DENIED) text = "Saved · KernelSU required";
+        else if (sent) text = "System-wide · Command sent";
+        else if (result == SpatialProfile.UNAVAILABLE) text = "Saved · Dolby output unavailable";
+        else if (result == SpatialProfile.FAILED) text = "Couldn’t send profile";
+        else text = "Saved · Waiting to send";
+        if (!text.contentEquals(profileStatus.getText())) profileStatus.setText(text);
+        profileStatus.setTextColor(sent ? COPPER : MUTED);
+    }
+
     private void buildEditor() {
         editor.animate().cancel();
         editor.setAlpha(1f);
@@ -209,10 +315,6 @@ public final class Panel extends Activity {
         library.setTextSize(13);
         style(library, false);
         library.setOnClickListener(v -> showPresets());
-        profile = chip(title, "Profile", 44);
-        profile.setTextSize(12);
-        style(profile, false);
-        profile.setOnClickListener(v -> showProfiles());
         mode = chip(title, "", 44);
         mode.setTextSize(12);
         mode.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -422,28 +524,6 @@ public final class Panel extends Activity {
             curve.bass = Monitor.txValue(this, "txBass");
         }
         return curve;
-    }
-
-    private void showProfiles() {
-        if (manual || direct != 0) return;
-        LinearLayout card = sheet("Spatializer profile");
-        label(card, "Applies to all spatialized audio on the Dolby system effect. "
-                + "Oplus and the stereo EQ stay unchanged.", 14, MUTED)
-                .setPadding(dp(6), dp(4), dp(6), dp(12));
-        int selectedProfile = Monitor.profile(this);
-        for (int i = -1; i < SpatialProfile.NAMES.length; i++) {
-            final int choice = i;
-            String name = i < 0 ? "Leave unchanged" : SpatialProfile.NAMES[i];
-            Button option = action(row(card), name, () -> {
-                Monitor.selectProfile(this, choice);
-                presetDialog.dismiss();
-                showStatus();
-            });
-            option.setSelected(i == selectedProfile);
-        }
-        label(card, "Leave unchanged stops sending commands. It keeps the current effect setting.",
-                12, MUTED).setPadding(dp(6), dp(10), dp(6), dp(6));
-        presetDialog.show();
     }
 
     private void showPresets() {
@@ -961,15 +1041,6 @@ public final class Panel extends Activity {
         }
         mode.setEnabled(!manual);
         library.setEnabled(!manual);
-        profile.setEnabled(!manual && direct == 0);
-        int choice = Monitor.profile(this);
-        boolean sent = choice >= 0 && Monitor.enabled(this) && Monitor.sentProfile() == choice;
-        String name = choice < 0 ? "Profile" : SpatialProfile.NAMES[choice];
-        String profileState = sent ? "sent" : Monitor.sentProfile() == SpatialProfile.FAILED
-                ? "failed" : "saved";
-        profile.setText(choice < 0 ? "Profile  ▾" : name + " · " + profileState);
-        profile.setContentDescription(choice < 0 ? "Spatializer profile" : "Spatializer profile, " + name + ", " + profileState);
-        style(profile, sent);
         boolean on = Monitor.enabled(this) && !manual;
         power.setChecked(on);
         slider.setEnabled(!manual);
@@ -979,6 +1050,7 @@ public final class Panel extends Activity {
         if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
             presets.getChildAt(i).setEnabled(!manual);
         int id = Monitor.state();
+        showSpatialProfile(on, id);
         String text;
         if (manual) text = "Audio session " + direct + "  ·  Switch on to apply";
         else if (!on) text = "Off  ·  Your settings are saved";
