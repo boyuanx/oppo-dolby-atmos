@@ -36,6 +36,10 @@ case ${4:-stock} in
         if [[ "$4" == worker-loss ]]; then extra+=(-DROOMLAB_LOSS); fi
         if [[ "$4" == worker-stop-stall ]]; then extra+=(-DROOMLAB_STOP_STALL); fi
         if [[ "$4" == native-open-stall ]]; then extra+=(-DROOMLAB_OPEN_STALL); fi
+        if [[ ${ROOMLAB_RETIRE_TEST:-0} == 1 ]]; then
+            [[ $4 == worker ]] || exit 2
+            extra+=(-DROOMLAB_RETIRE_TEST)
+        fi
         source "$(dirname "$0")/build_worker.sh"
         extra+=(-Wl,-z,nodelete)
         ;;

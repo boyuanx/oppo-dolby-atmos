@@ -179,7 +179,7 @@ class Alternate {
         return limitToStock(wet.data(), dry.data(), hop*2);
     }
   public:
-    bool start(Parameter::Common c) {
+    bool start(Parameter::Common c, const ndk::SpAIBinder& owner = {}) {
         // RoomLab front-left impulse peaks. The larger stock transaction
         // incurs an additional 480 frames before the direct response.
         if (c.input.frameCount != 960 && c.input.frameCount != 4096) return false;
@@ -190,7 +190,7 @@ class Alternate {
 #ifdef ROOMLAB_WORKER
         worker = ISpatializer::fromBinder(ndk::SpAIBinder(
             AServiceManager_checkService("local.audio.ISpatializer/roomlab")));
-        if (!worker || !worker->open(48000, 12, &mq).isOk()) return false;
+        if (!worker || !worker->openOwned(48000, 12, owner, &mq).isOk()) return false;
         owned = true;
         if (!worker->setEnabled(true).isOk() ||
             !worker->setProfile(2).isOk() || !worker->start().isOk()) return false;

@@ -11,4 +11,6 @@ interface ISpatializer {
     void start();
     void stop();
     void close();
+    // Registered workers tie their queues to the lifetime of the audio HAL.
+    IEffect.OpenEffectReturn openOwned(int sampleRate, int channels, IBinder owner);
 }

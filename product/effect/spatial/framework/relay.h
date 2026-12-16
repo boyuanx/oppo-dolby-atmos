@@ -312,7 +312,7 @@ class Relay {
                 return result;
             }
 #endif
-            alternate.connect(processing);
+            alternate.connect(processing, effect.asBinder());
 #else
             auto next = std::make_unique<Alternate>();
             if (next->start(processing)) alternate = std::move(next);

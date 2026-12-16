@@ -12,6 +12,7 @@ class WorkerControl {
     inline static std::atomic<bool> busy{false};
     struct State {
         Parameter::Common config;
+        ndk::SpAIBinder owner;
         Alternate renderer;
         std::condition_variable changed;
         std::mutex mutex;
@@ -20,7 +21,7 @@ class WorkerControl {
     std::shared_ptr<State> current;
 
     static void run(std::shared_ptr<State> task) {
-        bool ready = task->renderer.start(task->config);
+        bool ready = task->renderer.start(task->config, task->owner);
         {
             std::unique_lock lock(task->mutex);
             task->ready = ready;
@@ -42,10 +43,11 @@ class WorkerControl {
     explicit operator bool() const { return bool(current); }
     Alternate* operator->() { return &current->renderer; }
 
-    void connect(const Parameter::Common& config) {
+    void connect(const Parameter::Common& config, const ndk::SpAIBinder& owner) {
         if (current || busy.exchange(true)) return;
         auto task = std::make_shared<State>();
         task->config = config;
+        task->owner = owner;
         auto begin = std::chrono::steady_clock::now();
         std::unique_lock lock(task->mutex);
         std::thread(run, task).detach();

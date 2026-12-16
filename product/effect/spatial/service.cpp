@@ -86,6 +86,48 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     bool opened = false;
     bool running = false;
 
+#ifdef ROOMLAB_WORKER
+    struct Lease {
+        std::weak_ptr<SpatializerService> service;
+    };
+    ndk::SpAIBinder owner;
+    Lease* active = nullptr;
+#ifdef ROOMLAB_RETIRE_TEST
+    bool injectFailure = true;
+#endif
+    ndk::ScopedAIBinder_DeathRecipient death{AIBinder_DeathRecipient_new([](void* cookie) {
+        auto lease = static_cast<Lease*>(cookie);
+        if (auto service = lease->service.lock()) service->disconnected(lease);
+    })};
+
+    void disconnected(Lease* lease) {
+        std::lock_guard lock(mutex);
+        // A late death notification must never close a replacement stream.
+        if (active != lease) return;
+        active = nullptr;
+        owner = {};
+        retire();
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "owner died closed=%d", !opened);
+    }
+    void retire() {
+        if (running && effect->command(CommandId::STOP).isOk()) running = false;
+#ifdef ROOMLAB_RETIRE_TEST
+        if (injectFailure) {
+            injectFailure = false;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "simulated close failure");
+            return;
+        }
+#endif
+        if (opened && effect->close().isOk()) opened = running = false;
+    }
+    void releaseOwner() {
+        if (!active) return;
+        AIBinder_unlinkToDeath(owner.get(), death.get(), active);
+        active = nullptr;
+        owner = {};
+    }
+#endif
+
     static bool authorized() {
 #ifdef ROOMLAB_WORKER
         return AIBinder_getCallingUid() == getuid();
@@ -97,8 +139,17 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     static Status wrongState() { return Status::fromExceptionCode(EX_ILLEGAL_STATE); }
 
   public:
-    SpatializerService(Effect e, bool v) : effect(std::move(e)), vendor(v) {}
+    SpatializerService(Effect e, bool v) : effect(std::move(e)), vendor(v) {
+#ifdef ROOMLAB_WORKER
+        AIBinder_DeathRecipient_setOnUnlinked(death.get(), [](void* cookie) {
+            delete static_cast<Lease*>(cookie);
+        });
+#endif
+    }
     ~SpatializerService() override {
+#ifdef ROOMLAB_WORKER
+        releaseOwner();
+#endif
         if (running) effect->command(CommandId::STOP);
         if (opened) effect->close();
     }
@@ -115,6 +166,41 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     Status open(int rate, int nc, IEffect::OpenEffectReturn* out) override {
         if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
+#ifdef ROOMLAB_WORKER
+        return wrongState();
+#else
+        return openLocked(rate, nc, out);
+#endif
+    }
+
+    Status openOwned(int rate, int nc, const ndk::SpAIBinder& token,
+                     IEffect::OpenEffectReturn* out) override {
+#ifdef ROOMLAB_WORKER
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
+        std::lock_guard lock(mutex);
+        if (active) return wrongState();
+        if (!token.get() || !AIBinder_isRemote(token.get())) return invalid();
+        // An orphaned effect can outlive a failed STOP or close. Never hand
+        // its queues to another stream. Retry teardown before opening anew.
+        if (opened) {
+            retire();
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "retry closed=%d", !opened);
+            if (opened) return wrongState();
+        }
+        auto lease = new Lease{ref<SpatializerService>()};
+        if (AIBinder_linkToDeath(token.get(), death.get(), lease) != STATUS_OK) return wrongState();
+        active = lease;
+        owner = token;
+        auto rc = openLocked(rate, nc, out);
+        if (!rc.isOk()) releaseOwner();
+        return rc;
+#else
+        return wrongState();
+#endif
+    }
+
+  private:
+    Status openLocked(int rate, int nc, IEffect::OpenEffectReturn* out) {
         if (opened) return wrongState();
 #ifdef ROOMLAB_OPEN_STALL
         __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "stalling open");
@@ -218,6 +304,15 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
         if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!running) return wrongState();
+#ifdef ROOMLAB_RETIRE_TEST
+        // Simulate losing the first owner while running, without stopping
+        // the audio HAL. The next open must recover from a failed close.
+        if (injectFailure) {
+            releaseOwner();
+            retire();
+            return wrongState();
+        }
+#endif
 #ifdef ROOMLAB_STOP_STALL
         __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "stalling stop");
         usleep(2000000);
@@ -230,6 +325,9 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
             // A failed reference queue is terminal. Discard its descriptors
             // and allow a fresh open while reporting the original stop error.
             running = opened = false;
+#ifdef ROOMLAB_WORKER
+            releaseOwner();
+#endif
         }
         return rc;
     }
@@ -237,9 +335,17 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     Status close() override {
         if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
+#ifdef ROOMLAB_WORKER
+        if (!active) return wrongState();
+#endif
         if (!opened || running) return wrongState();
         auto rc = effect->close();
         if (rc.isOk()) opened = false;
+#ifdef ROOMLAB_WORKER
+        // The adapter discards its handle after close, even on failure.
+        // Leave failed cleanup pending for the next openOwned call.
+        releaseOwner();
+#endif
         return rc;
     }
 };
