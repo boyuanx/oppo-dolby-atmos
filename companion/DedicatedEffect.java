@@ -63,6 +63,7 @@ final class DedicatedEffect implements AutoCloseable {
         return b.array();
     }
 
+    int id() { return effect.getId(); }
     int effectChannels() { return channels; }
 
     private int verify(boolean active) throws Exception {

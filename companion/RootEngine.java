@@ -7,6 +7,7 @@ public final class RootEngine implements AutoCloseable {
     static final int VERSION = 0x4551000b;
     static final int PROFILE_ONLY = 1;
     private final SpatialProfile spatial = new SpatialProfile();
+    private final StereoBypass bypass = new StereoBypass();
     private int session, count, bands, owner;
     private int codecPid;
     private long codecTime;
@@ -52,6 +53,7 @@ public final class RootEngine implements AutoCloseable {
                 result = sync(uid, direct, stereo, atmos, width, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
+                    if (count == 2 && !routedStereo) bypass.update(dedicated.id());
                     if (!confirmed && blocks > 0) {
                         android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
                         confirmed = true;
@@ -129,6 +131,7 @@ public final class RootEngine implements AutoCloseable {
     }
 
     @Override public void close() {
+        bypass.close();
         if (dedicated != null) dedicated.close();
         dedicated = null;
         confirmed = false;

@@ -24,6 +24,17 @@ final class Playback {
         }
     }
 
+    static int oppoOnMixer(int studioId) throws IOException {
+        Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "media.audio_flinger").start();
+        ScheduledFuture<?> timeout = timer.schedule(p::destroyForcibly, 1300, TimeUnit.MILLISECONDS);
+        try (BufferedReader lines = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+            return StereoBypass.find(lines, studioId);
+        } finally {
+            timeout.cancel(false);
+            p.destroy();
+        }
+    }
+
     static Players.Result find(int uid) throws IOException {
         Process process = new ProcessBuilder("/system/bin/dumpsys", "-t", "2", "audio").start();
         ScheduledFuture<?> timeout = timer.schedule(process::destroyForcibly, 3, TimeUnit.SECONDS);
