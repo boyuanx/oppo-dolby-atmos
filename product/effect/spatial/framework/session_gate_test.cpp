@@ -7,6 +7,27 @@
 #include <limits>
 
 int main() {
+    roomlab::WiredGate device;
+    assert(!device.start()); // No device notification.
+    device.select(true, true);
+    assert(!device.start()); // Stock-only playback cannot arm a duplicate START.
+    device.stop();
+    device.select(true, false);
+    assert(!device.start()); // Stock rejected the description.
+    device.stop();
+    device.select(true, true);
+    device.select(false, true);
+    assert(!device.start()); // Last selection was not wired.
+    device.stop();
+    device.select(true, true);
+    assert(device.start());
+    assert(!device.start()); // A failed START must not leave permission behind.
+    device.stop();
+    assert(!device.start()); // Reconnect needs a fresh selection.
+    device.stop();
+    device.select(true, true);
+    assert(device.start());
+
     roomlab::SessionGate gate;
     auto& insert = roomlab::insert;
     float source[12]{0.1f}, mix[12]{0.1f};
