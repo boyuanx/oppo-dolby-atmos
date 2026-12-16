@@ -25,6 +25,9 @@ class Relay {
 #ifdef ROOMLAB_SESSION
     roomlab::SessionGate gate;
     unsigned matched = 0;
+#ifndef ROOMLAB_PIPELINE
+    roomlab::WiredGate device;
+#endif
 #endif
 #ifdef ROOMLAB_MODEL
 #ifdef ROOMLAB_WORKER
@@ -232,6 +235,16 @@ class Relay {
     explicit Relay(const IEffect::OpenEffectReturn& mq)
         : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false) {}
 #ifdef ROOMLAB_ROUTE_GUARD
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+    Result selectDevice(IEffect& effect, const Parameter& p, bool wired) {
+        // The emulator repeats the old wired description on unplug.
+        // Revoke before forwarding any update, even an identical one.
+        routeChanged();
+        auto result = effect.setParameter(p);
+        device.select(wired, result.isOk());
+        return result;
+    }
+#endif
     void routeChanged() {
         std::lock_guard guard(state);
         if (alternate) alternate->revoke();
@@ -239,6 +252,9 @@ class Relay {
 #endif
     Result command(IEffect& effect, CommandId cmd) {
         std::lock_guard guard(state);
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        bool wiredForStart = cmd == CommandId::START && device.start();
+#endif
         if ((retired || port->stop) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
@@ -257,6 +273,9 @@ class Relay {
         }
 #endif
         auto result = effect.command(cmd);
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        if (result.isOk() && (cmd == CommandId::STOP || cmd == CommandId::RESET)) device.stop();
+#endif
 #ifdef ROOMLAB_MODEL
         if (result.isOk() && cmd == CommandId::START && !alternate) {
             // Cold initialization of the OEM room model can exceed the
@@ -287,6 +306,12 @@ class Relay {
 #ifdef ROOMLAB_WORKER
 #ifdef ROOMLAB_SESSION
             gate.reset();
+#ifndef ROOMLAB_PIPELINE
+            if (!wiredForStart) {
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock only: no wired output");
+                return result;
+            }
+#endif
 #endif
             alternate.connect(processing);
 #else

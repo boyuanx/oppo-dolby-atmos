@@ -137,6 +137,17 @@ class Adapter final : public BnEffect {
     Result getState(State* out) override { return original->getState(out); }
     Result setParameter(const Parameter& p) override {
         std::lock_guard guard(lock);
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        if (relay && p.getTag() == Parameter::deviceDescription) {
+            const auto& devices = p.get<Parameter::deviceDescription>();
+            bool wired = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_HEADPHONE &&
+                         devices[0].connection == "analog";
+            auto result = relay->selectDevice(*original, p, wired);
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                "devices=%zu wired=%d stockAccepted=%d", devices.size(), wired, result.isOk());
+            return result;
+        }
+#endif
 #ifdef ROOMLAB_MEASURE
         if (p.getTag() == Parameter::sourceMetadata) {
             const auto& tracks = p.get<Parameter::sourceMetadata>().tracks;
@@ -163,6 +174,10 @@ class Adapter final : public BnEffect {
             if (v.getTag() != Spatializer::spatializationLevel) return unsupported();
             __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "level=%d",
                                 int(v.get<Spatializer::spatializationLevel>()));
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+            if (relay && v.get<Spatializer::spatializationLevel>() != Spatialization::Level::MULTICHANNEL)
+                relay->routeChanged();
+#endif
             // RoomLab has one synthetic 7.1.4 source. A phone cannot infer the
             // active track count from the mixer layout alone.
             if (twelve && v.get<Spatializer::spatializationLevel>() == Spatialization::Level::MULTICHANNEL) {

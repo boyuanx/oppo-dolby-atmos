@@ -7,6 +7,21 @@
 // Disposable single-output lab. Keep one synthetic insert block only until
 // comparison. Neither audio thread can wait for the other or allocate here.
 namespace roomlab {
+// Serialized by the adapter control lock. Even a failed START consumes
+// the selection. Only a successful STOP or RESET opens a new trial.
+class WiredGate {
+    bool confirmed = false, started = false;
+  public:
+    void select(bool wired, bool accepted) { confirmed = !started && wired && accepted; }
+    bool start() {
+        bool allow = confirmed;
+        confirmed = false;
+        started = true;
+        return allow;
+    }
+    void stop() { confirmed = started = false; }
+};
+
 struct InsertBlock {
     std::mutex mutex;
     std::atomic<uint64_t> sequence{0};
