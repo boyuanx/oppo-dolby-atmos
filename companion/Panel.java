@@ -39,7 +39,7 @@ public final class Panel extends Activity {
     private PresetLibrary savedPresets;
     private Button mode, library;
     private Button profileToggle;
-    private LinearLayout profileCard;
+    private PopupWindow profilePopup;
     private RadioGroup profileChoices;
     private Switch includeLfe;
     private Button leaveProfile;
@@ -200,13 +200,24 @@ public final class Panel extends Activity {
         });
     }
 
-    private void buildSpatialProfile() {
-        LinearLayout card = profileCard = column(body);
-        card.setVisibility(View.GONE);
-        LinearLayout.LayoutParams cardLayout = (LinearLayout.LayoutParams) card.getLayoutParams();
-        cardLayout.setMargins(dp(12), 0, dp(12), dp(8));
-        card.setBackground(menuSurface());
+    private void buildSpatialProfile(LinearLayout bar) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setMotionEventSplittingEnabled(false);
         card.setPadding(dp(6), dp(3), dp(6), dp(3));
+        profilePopup = new PopupWindow(card, -2, -2, true);
+        profilePopup.setBackgroundDrawable(menuSurface());
+        profilePopup.setElevation(dp(12));
+        profilePopup.setOutsideTouchable(true);
+        profilePopup.setOnDismissListener(() -> {
+            if (resumed) showStatus();
+        });
+        profileToggle.setOnClickListener(v -> {
+            int width = Math.min(dp(360), bar.getWidth() - dp(24));
+            profilePopup.setWidth(width);
+            profilePopup.showAsDropDown(bar, (bar.getWidth() - width) / 2, dp(2));
+            showStatus();
+        });
 
         LinearLayout heading = row(card);
         heading.setPadding(dp(7), 0, 0, 0);
@@ -225,7 +236,7 @@ public final class Panel extends Activity {
                 {-android.R.attr.state_enabled}, {}
         }, new int[]{0xff928b85, COPPER}));
         leaveProfile.setContentDescription("Clear saved profile and keep the current Dolby setting");
-        leaveProfile.setTooltipText("Keep the current Dolby setting without sending a profile");
+        leaveProfile.setTooltipText("Forget the saved profile and keep the current sound");
         leaveProfile.setOnClickListener(v -> selectSpatialProfile(SpatialProfile.UNSET));
         heading.addView(leaveProfile, -2, -2);
 
@@ -298,7 +309,6 @@ public final class Panel extends Activity {
     private void selectSpatialProfile(int choice) {
         if (manual || direct != 0) return;
         Monitor.selectProfile(this, choice);
-        profileCard.setVisibility(View.GONE);
         refresh();
     }
 
@@ -315,26 +325,25 @@ public final class Panel extends Activity {
         includeLfe.setEnabled(editable);
         includeLfe.setChecked(Monitor.includeLfe(this));
 
-        String text;
-        if (!editable) text = "Unavailable in player panel";
-        else if (choice < 0) text = "System-wide · Unchanged";
-        else if (!on) text = "Saved · EQ off";
-        else if (monitorState == Monitor.DENIED) text = "Saved · KernelSU required";
-        else if (sent) text = "System-wide · Command sent";
-        else if (result == SpatialProfile.UNAVAILABLE) text = "Saved · Dolby output unavailable";
-        else if (result == SpatialProfile.FAILED) text = "Couldn’t send profile";
-        else text = "Saved · Waiting to send";
+        String text = "";
+        if (editable && (choice >= 0 || includeLfe.isChecked())) {
+            if (!on) text = "Turn on the equalizer to apply changes";
+            else if (monitorState == Monitor.DENIED) text = "Allow access in KernelSU to apply changes";
+            else if (result == SpatialProfile.UNAVAILABLE) text = "Dolby audio is unavailable";
+            else if (result == SpatialProfile.FAILED) text = "Couldn’t apply the profile";
+        }
         if (!text.contentEquals(profileStatus.getText())) profileStatus.setText(text);
-        profileStatus.setTextColor(sent ? COPPER : MUTED);
-        if (!editable) profileCard.setVisibility(View.GONE);
-        boolean expanded = profileCard.getVisibility() == View.VISIBLE;
+        profileStatus.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!editable) profilePopup.dismiss();
+        boolean expanded = profilePopup.isShowing();
         String title = choice < 0 ? "Dolby profile" : "Dolby · " + SpatialProfile.NAMES[choice];
         String caption = title + (expanded ? "  ▴" : "  ▾");
         if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
         profileToggle.setEnabled(editable);
         profileToggle.setSelected(expanded);
         profileToggle.setTextColor(sent || expanded ? COPPER : MUTED);
-        profileToggle.setContentDescription(title + ", " + text + (expanded ? ", collapse" : ", expand"));
+        profileToggle.setContentDescription(title + (text.isEmpty() ? "" : ", " + text)
+                + (expanded ? ", collapse" : ", expand"));
     }
 
     private void buildEditor() {
@@ -831,11 +840,7 @@ public final class Panel extends Activity {
         profileToggle.setPadding(dp(10), 0, dp(10), 0);
         profileToggle.setTextSize(12);
         profileToggle.setBackgroundResource(drawable("mode_item"));
-        profileToggle.setOnClickListener(v -> {
-            profileCard.setVisibility(profileCard.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            showStatus();
-        });
-        buildSpatialProfile();
+        buildSpatialProfile(bar);
         LinearLayout channel = row(bar);
         weight(channel);
         channel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1047,6 +1052,7 @@ public final class Panel extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        profilePopup.dismiss();
         stopRoomMotion();
         super.onPause();
     }
@@ -1109,18 +1115,18 @@ public final class Panel extends Activity {
         int id = Monitor.state();
         showSpatialProfile(on, id);
         String text;
-        if (manual) text = "Audio session " + direct + "  ·  Switch on to apply";
+        if (manual) text = "Turn on the equalizer for this player";
         else if (!on) text = "Off  ·  Your settings are saved";
         else if (id > 0) text = direct > 0 ? "Player" : "Apple Music";
         else switch (id) {
             case Monitor.DENIED: text = "KernelSU access required · Retry"; break;
-            case Monitor.FAILED: text = "EQ unavailable for this route"; break;
-            case Monitor.NO_ENGINE: text = "Offline  ·  Audio module unavailable"; break;
+            case Monitor.FAILED: text = "EQ unavailable for this output"; break;
+            case Monitor.NO_ENGINE: text = "Equalizer unavailable"; break;
             case Monitor.MISSING: text = "Apple Music isn’t installed"; break;
-            case Players.UNAVAILABLE: text = "Audio diagnostics unavailable"; break;
-            case Players.MULTIPLE: text = "Waiting for one Apple Music session"; break;
+            case Players.UNAVAILABLE: text = "Can’t check playback"; break;
+            case Players.MULTIPLE: text = "Pause other Apple Music playback to use EQ"; break;
             case 0: text = DedicatedEffect.available() ? "Ready  ·  Play a song in Apple Music" :
-                    "Offline  ·  Audio module unavailable"; break;
+                    "Equalizer unavailable"; break;
             default: text = "Checking Apple Music…";
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;

@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.UUID;
 
-/** System-wide, not a session effect. Only the matching Dolby implementation accepts this key. */
+/** Controls the shared Dolby spatializer for audio routed through its output. */
 final class SpatialProfile {
     static final int UNSET = -1, UNAVAILABLE = -2, FAILED = -3;
     static final String[] NAMES = {"Dynamic", "Movie", "Music", "Voice"};
