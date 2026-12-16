@@ -60,6 +60,7 @@ class Adapter final : public BnEffect {
     Effect local;
     std::shared_ptr<BpEffect> original;
     bool twelve = false;
+    bool stockOnly = false;
     std::mutex lock;
     std::unique_ptr<Relay> relay;
     static Result unsupported() { return Result::fromExceptionCode(EX_UNSUPPORTED_OPERATION); }
@@ -80,7 +81,7 @@ class Adapter final : public BnEffect {
                             c.session, (long long)c.input.frameCount, c.input.base.sampleRate);
         if (specific) return unsupported();
         std::lock_guard guard(lock);
-        if (relay) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        if (relay || stockOnly) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
         twelve = c.input.base.channelMask ==
                 AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f);
         auto inner = c;
@@ -92,13 +93,24 @@ class Adapter final : public BnEffect {
         expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
         if (result.isOk() && twelve && c.output == expected && (c.input.frameCount == 4096 || c.input.frameCount == 960) &&
             c.input.base.sampleRate == 48000 && c.input.base.format.type == AudioFormatType::PCM &&
-            c.input.base.format.pcm == PcmType::FLOAT_32_BIT && !out->statusMQ.grantors.empty()) {
-            auto next = std::make_unique<Relay>(*out);
-            OpenEffectReturn queues;
-            if (next->bind(c, queues)) {
-                *out = std::move(queues);
-                relay = std::move(next);
-                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "relay ready");
+            c.input.base.format.pcm == PcmType::FLOAT_32_BIT) {
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_STOCK_LEVEL) && !defined(ROOMLAB_PIPELINE)
+            // The direct relay's stock timeout exceeds this period. Leave the
+            // original queues untouched before any relay binds their pointers.
+            if (c.input.frameCount == 960) {
+                stockOnly = true;
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock queues frames=960");
+                return result;
+            }
+#endif
+            if (!out->statusMQ.grantors.empty()) {
+                auto next = std::make_unique<Relay>(*out);
+                OpenEffectReturn queues;
+                if (next->bind(c, queues)) {
+                    *out = std::move(queues);
+                    relay = std::move(next);
+                    __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "relay ready");
+                }
             }
         }
 #ifdef ROOMLAB_MODEL
@@ -114,6 +126,7 @@ class Adapter final : public BnEffect {
     }
     Result reopen(OpenEffectReturn* out) override {
         std::lock_guard guard(lock);
+        if (stockOnly) return original->reopen(out);
 #ifdef ROOMLAB_MODEL
         // This benchmark supports only fixed frame counts.
         // A route change must open a fresh instance.
@@ -126,7 +139,9 @@ class Adapter final : public BnEffect {
     Result close() override {
         std::lock_guard guard(lock);
         relay.reset();
-        return original->close();
+        auto result = original->close();
+        if (result.isOk()) stockOnly = false;
+        return result;
     }
     Result command(CommandId cmd) override {
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "command=%d", int(cmd));
@@ -165,7 +180,7 @@ class Adapter final : public BnEffect {
         }
 #endif
 #ifdef ROOMLAB_MODEL
-        if (relay && p.getTag() == Parameter::common) return unsupported();
+        if ((relay || stockOnly) && p.getTag() == Parameter::common) return unsupported();
 #endif
         if (p.getTag() == Parameter::specific) {
             const auto& s = p.get<Parameter::specific>();
