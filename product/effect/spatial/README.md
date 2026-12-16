@@ -30,7 +30,9 @@ See [Independent headphone profiles](profiles/README.md) for the optional measur
 
 ## Playback bridge
 
-[Bridge](bridge.h) takes 48 kHz float stereo or Android 7.1.4 from its caller. A pump thread handles the blocking FMQ transactions. The callback uses eight preallocated 480-frame slots and a matching local delay, adding 80 ms before endpoint latency. The initial 40 ms ring missed deadlines during emulator callback bursts. An 80 ms ring covered observed bursts up to 2,880 frames. Longer bursts or scheduler stalls can still trip fallback.
+[Bridge](bridge.h) takes 48 kHz float stereo or Android 7.1.4 from its caller. A pump thread handles the blocking FMQ transactions. Before starting AAudio, the client rounds the negotiated buffer up to 480-frame blocks and reserves one extra block for the worker. The private bridge preallocates 8–20 blocks (80–200 ms). It rejects larger requests before playback. Paced runs retain eight blocks. The concurrent stock path retains twelve and rejects sinks that require more.
+
+The reported `steady_burst` counts frames in consecutive callbacks separated by less than 2 ms, measured after the first second. The negotiated buffer is a sizing input, not a deadline guarantee. Worker stalls can still trigger fallback. `delay_frames` includes both the bridge and the profile delay, before the AAudio sink queue.
 
 Input is finite-checked and clamped to full scale. Stereo passes through. The local 12-channel mix sums to 0.96 per ear at full scale. A missed deadline retires the queue, preserves the delay and blends the last multichannel output into the local mix over 96 frames. The owner must reconnect off the audio thread. Stop callbacks before destroying the bridge. A stalled pump can take up to its FMQ timeout to join.
 

@@ -62,6 +62,27 @@ checkpoint.
 
 ## Milestones
 
+### 2026-12-16 · AAudio burst sizing
+
+The custom emulator repeated the 8,640-frame burst after the first
+second. The old 3,840-frame bridge fell back before processing a block.
+The reference client now sizes the queue from the negotiated output
+buffer before starting playback. Both muted Android 17 images passed
+eight normal and eight forced-disconnect runs each. Normal runs checked
+288,000 wet samples per trial. All 32 runs reported zero underruns.
+
+| Emulator | Sink buffer | Bridge delay | Worker release to local mix |
+| --- | ---: | ---: | ---: |
+| RoomLab | 8,196 frames | 190 ms | 42–122 ms |
+| SpatialLab | 4,360 frames | 110 ms | 92–112 ms |
+
+The reference profile adds another 30 ms before the sink queue. Host
+tests with address and undefined behavior sanitizers passed, including
+the 80 ms sizing result for the earlier Oppo buffer of 2,886 frames.
+The concurrent stock path retains a separate 120 ms queue. The phone
+was not tested here. The local mix does not establish system spatializer
+fallback or native Xiaomi processing of Apple Music.
+
 ### 2026-12-16 · Silent AAudio timing and worker loss
 
 The phone timing diagnostic checks idle audio and zero speaker volume
