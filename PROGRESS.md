@@ -38,15 +38,15 @@ with a 96-frame fade; the next play reattached with 1,527 hops. The earlier
 private lab identity-shim build also passes; the platform-identity control now
 uses the patched worker.
 
-A separate `native-fallback` RoomLab mode keeps the unmodified vendor check and
-platform identity. When the check fails, the worker replaces the vendor effect
-with the independent Music model and retries open; no vendor code or identity
-is patched. In the matched OS3 image, RoomLab AudioTrack recorded the FAIL
-diagnostic, `fallback model compatibility=-1`, 1,518–1,527 model hops and zero
-underruns. Killing the worker at 768 hops produced the 96-frame stock blend and
-the next play reattached with 1,518 hops. This provides a compatible AudioTrack
-route without a bypass, but the model remains approximate and the phone route
-is still not installed.
+The bypass-free `native-fallback` RoomLab mode is deprecated. It kept the
+unmodified vendor check and platform identity; on a failed check, the worker
+replaced the vendor effect with the independent Music model and retried open.
+In the matched OS3 image, RoomLab AudioTrack recorded the FAIL diagnostic,
+`fallback model compatibility=-1`, 1,518–1,527 model hops and zero underruns.
+Killing the worker at 768 hops produced the 96-frame stock blend and the next
+play reattached with 1,518 hops. This supplied the independent Music model,
+not native Xiaomi accuracy; the active lab route is now the
+compatibility-enabled system spatializer.
 
 The private vendor service also completed live synthetic AAudio playback on the
 physical Oppo: all eight vendor layout/profile runs matched their offline
@@ -96,6 +96,14 @@ install, persistent phone route or Apple Music latency measurement exists.
   config and effect-tree hashes. The trial used the current speaker route; it
   did not establish headphone acoustic output, Apple Music latency or a
   production route. The local compatibility patch is a lab-only workaround.
+- The committed trial script was rerun to revalidate both cases. Apple Music's
+  Atmos track (`Lucky`) reported `isSpatialized=true`, channel mask `0x2d63f`,
+  an active `SPATIALIZER` output track, and continuing
+  `DlbSpatializerProcess` calls. The stereo control (`Go Easy`) reported
+  `isSpatialized=false` and channel mask `0x3`, left the spatializer output
+  thread idle (`activeTracks:0`), and played through the normal mixer with
+  Atmos EQ Studio and OplusAudioX. The overlay was rolled back after both
+  runs.
 
 ### 2026-12-16 · AAudio burst sizing
 
@@ -194,7 +202,7 @@ track lifetime. Apple Music's release timing remains unverified.
   addresses the emulator platform-compatibility blocker; the physical phone
   route and Apple Music integration remain untested.
 
-### 2026-12-16 · Independent model fallback for a rejected vendor worker
+### 2026-12-16 · Independent model fallback for a rejected vendor worker (deprecated)
 
 - Added the `native-fallback` RoomLab mode. It loads the unmodified vendor
   effect with the platform identity; when the vendor check fails, the worker
@@ -206,7 +214,8 @@ track lifetime. Apple Music's release timing remains unverified.
   with zero reported underruns over 720,000 frames. Killing the worker at 768
   hops produced the 96-frame stock blend; init restarted it and the next play
   reattached with 1,518 model hops.
-- This is a compatible AudioTrack path without bypass. It supplies the
+- This bypass-free mode is deprecated; use `native-compatible` for the active
+  lab path. It supplied the
   independent Music model, not native Xiaomi accuracy; the physical phone
   route remains untested.
 
