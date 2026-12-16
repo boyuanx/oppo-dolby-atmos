@@ -350,6 +350,18 @@ description to revoke the worker. Require the same fallback checks
 as in the analog trial. There is no Bluetooth encoder or headset in
 this test.
 
+### Native compatibility control
+
+Use the same session settings with the `native-verified` adapter and
+matching ODM tuning file. This variant uses the emulator's unchanged
+platform identity and closes immediately on a missing or negative
+compatibility result. For the rejection test set `ROOMLAB_EXPECT_STOCK=1`
+on the A2DP factory. Compare against an image containing only the same
+adapter library and `with-session` marker in the plugin directory.
+Require matching digests with and without the insert, peak frame 1,256
+and no active worker. Confirm the DMS and compatibility diagnostics
+separately to distinguish a rejection from an absent service.
+
 ### Late reply check
 
 Set `ROOMLAB_LATE_REPLY=1` on both the paced factory and the buffered

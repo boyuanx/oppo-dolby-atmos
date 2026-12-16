@@ -16,10 +16,9 @@ a 98–99% fallback. Apple Music and Studio still do not use this route.
 
 ### Blocker · native Apple Music headphone route
 
-The [private worker build](product/effect/spatial/build.sh) and the
-[native framework worker](product/effect/spatial/framework/build_worker.sh)
-both link the process-local identity shim; the disposable image's device
-identity is unchanged. In the matched HyperOS 3 emulator image, the framework
+The [native-verified worker](product/effect/spatial/framework/build_worker.sh)
+uses the platform identity and failed the vendor check in the emulator.
+Earlier private lab builds linked a process-local identity shim. In the matched HyperOS 3 emulator image, the framework
 worker reaches DMS, loads the ODM tuning and passes the vendor check. Live
 AudioTrack playback processes native Xiaomi blocks with zero underruns, and a
 mid-play worker kill falls back to stock before init restarts the worker and
@@ -31,6 +30,30 @@ Deploying the disposable test factory, policy or vendor worker on the phone
 remains untested and is not part of this checkpoint.
 
 ## Milestones
+
+### 2026-12-15 · Stereo through the ColorOS spatializer
+
+On Beo Grace, ColorOS marked the two-channel Apple Music player as
+spatialized and gave Studio a 12-channel session insert. Studio 0.20.1
+now selects the stereo preset from the player mask and applies the
+shared curve to every verified insert channel. The updated Oppo app
+reported 31 bands and two source channels. AudioFlinger confirmed the
+same session with Studio enabled, unsuspended and processing 960-frame
+12-channel float buffers at 48 kHz. Dolby Mobile requires a two-channel
+insert and stays off on this route.
+
+### 2026-12-15 · Native A2DP compatibility control
+
+The emulator's native-verified worker reached DMS twice with the
+platform identity unchanged. The vendor returned a negative compatibility
+result both times. The worker exposed no processing queues. Both
+751-block runs matched the separate worker-absent image in output
+fingerprint and peak frame 1,256, including a 960-frame staging delay.
+The first worker-absent control missed two deadlines after a 38.133 ms
+client wake delay. The repeat met all deadlines. The reference worker
+also passed the five synthetic trials after forwarding the A2DP device
+description through to the renderer. Native Bluetooth rendering remains
+unverified.
 
 ### 2026-12-15 · Simulated A2DP channel responses
 
