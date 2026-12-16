@@ -109,6 +109,12 @@ service vendor.roomworker /vendor/bin/hw/roomworker
             element.set("path", name)
         if element.tag.endswith("}effect"):
             element.set("uuid", uuid)
+    if plugin and (plugin.parent / "with-session").is_file():
+        ns = "{http://schemas.android.com/audio/audio_effects_conf/v2_0}"
+        ET.SubElement(effects.getroot().find(ns + "effects"), ns + "effect",
+                      name="atmos_eq", library="spatializer",
+                      uuid="779c2e01-befa-4cd6-aa01-41efab51c931",
+                      type="779c2e00-befa-4cd6-aa01-41efab51c931")
     ET.register_namespace("", "http://schemas.android.com/audio/audio_effects_conf/v2_0")
     put("etc/audio_effects_config.xml", ET.tostring(effects.getroot()))
 

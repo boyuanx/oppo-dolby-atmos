@@ -11,8 +11,8 @@ export PATH="$JAVA_HOME/bin:$sdk/build-tools/36.0.0:$PATH"
 jar="$sdk/platforms/android-36/android.jar"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-javac --release 11 -classpath "$jar" -d "$tmp" Playback.java ../WiredLab.java
-d8 --lib "$jar" --min-api 35 --output "$out/wired.jar" "$tmp/WiredLab.class"
+javac --release 11 -classpath "$jar" -d "$tmp" Playback.java SessionLab.java ../WiredLab.java
+d8 --lib "$jar" --min-api 35 --output "$out/wired.jar" "$tmp/WiredLab.class" "$tmp/SessionLab.class"
 d8 --lib "$jar" --min-api 35 --output "$tmp" "$tmp"/local/audio/roomlab/*.class
 if [[ ! -f "$out/lab.jks" ]]; then
     keytool -genkeypair -keystore "$out/lab.jks" -storepass android -alias lab \

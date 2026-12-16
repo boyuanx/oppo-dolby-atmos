@@ -1,6 +1,9 @@
 #pragma once
 #include "../effect_port.h"
 #include <android/log.h>
+#ifdef ROOMLAB_SESSION
+#include "session_gate.h"
+#endif
 #ifdef ROOMLAB_MODEL
 #include "alternate.h"
 #ifdef ROOMLAB_WORKER
@@ -19,6 +22,10 @@ class Relay {
     std::mutex state;
     bool retired = false;
     Parameter::Common config;
+#ifdef ROOMLAB_SESSION
+    roomlab::SessionGate gate;
+    unsigned matched = 0;
+#endif
 #ifdef ROOMLAB_MODEL
 #ifdef ROOMLAB_WORKER
     WorkerControl alternate;
@@ -83,6 +90,13 @@ class Relay {
         std::copy(nextOutput.begin(), nextOutput.end(), out);
 #ifdef ROOMLAB_MEASURE
         observe(in, out, n);
+#endif
+#ifdef ROOMLAB_SESSION
+        // Sample before acknowledging this buffer. The next insert may run
+        // as soon as the framework receives the reply.
+        bool match = gate.accept(config.ioHandle);
+        matched += match;
+        if (alternate) alternate->session(match);
 #endif
         pending = true;
         return true;
@@ -244,6 +258,9 @@ class Relay {
             processing.input.frameCount = processing.output.frameCount = 960;
 #endif
 #ifdef ROOMLAB_WORKER
+#ifdef ROOMLAB_SESSION
+            gate.reset();
+#endif
             alternate.connect(processing);
 #else
             auto next = std::make_unique<Alternate>();
@@ -279,6 +296,9 @@ class Relay {
     }
     ~Relay() {
         port.reset();
+#ifdef ROOMLAB_SESSION
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "gate matched=%u blocks=%u", matched, blocks);
+#endif
 #if defined(ROOMLAB_PIPELINE) && defined(ROOMLAB_MEASURE)
         reportTail();
 #endif

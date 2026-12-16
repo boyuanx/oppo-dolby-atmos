@@ -5,6 +5,10 @@
 #include <mutex>
 #include <thread>
 #include "controls.h"
+#ifdef ROOMLAB_SESSION
+#include <android/log.h>
+#include "spatial/framework/session_gate.h"
+#endif
 #ifdef ATMOS_TX
 #include "tx_stereo.h"
 #endif
@@ -46,6 +50,9 @@ struct Stream {
 #endif
     bool active = false;
     uint32_t blocks = 0;
+#ifdef ROOMLAB_SESSION
+    int io = 0, session = 0;
+#endif
     std::atomic<bool> exit{false};
     std::thread worker;
 
@@ -84,7 +91,12 @@ struct Stream {
                     }
                     if (output.write(buffer.data(), n)) {
                         result = {0, int(n), int(n)};
-                        if (active) ++blocks;
+                        if (active) {
+                            ++blocks;
+#ifdef ROOMLAB_SESSION
+                            if (channels == 12) roomlab::publish(io, session);
+#endif
+                        }
                     }
                 }
                 // A malformed request can be retried once its input was consumed. A
@@ -124,6 +136,12 @@ public:
         if (mask != 3 && mask != 0x2d63f) return bad();
         int n = __builtin_popcount(mask);
         auto s = std::make_unique<Stream>(c.input.frameCount*n, n);
+#ifdef ROOMLAB_SESSION
+        s->io = c.ioHandle;
+        s->session = c.session;
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "insert session=%d io=%d channels=%d",
+                            c.session, c.ioHandle, n);
+#endif
         if (!s->start(b.sampleRate, *out)) return wrongState();
         config = c;
         stream = std::move(s);
@@ -232,6 +250,11 @@ public:
 };
 }
 
+#ifdef ROOMLAB_SESSION
+#define queryEffect querySessionEffect
+#define createEffect createSessionEffect
+#define destroyEffect destroySessionEffect
+#endif
 extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) {
     if (!id || !out || *id != impl) return EX_ILLEGAL_ARGUMENT;
     describe(*out);

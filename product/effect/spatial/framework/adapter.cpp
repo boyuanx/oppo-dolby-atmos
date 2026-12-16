@@ -11,6 +11,10 @@ using namespace aidl::android::media::audio::common;
 using Effect = std::shared_ptr<IEffect>;
 using Result = ndk::ScopedAStatus;
 #include "relay.h"
+#ifdef ROOMLAB_SESSION
+extern "C" binder_exception_t querySessionEffect(const AudioUuid*, Descriptor*);
+extern "C" binder_exception_t createSessionEffect(const AudioUuid*, Effect*);
+#endif
 
 namespace {
 const AudioUuid stock{int(0xde4d6aaf), 0x4e9d, 0x473d, 0x8168, {0x4c, 0xe9, 0x2d, 0x50, 0xa6, 0x37}};
@@ -196,9 +200,15 @@ class Adapter final : public BnEffect {
 }
 
 extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) {
+#ifdef ROOMLAB_SESSION
+    if (id && *id != route) return querySessionEffect(id, out);
+#endif
     return id && *id == route && out && describe(out) ? EX_NONE : EX_ILLEGAL_ARGUMENT;
 }
 extern "C" binder_exception_t createEffect(const AudioUuid* id, Effect* out) {
+#ifdef ROOMLAB_SESSION
+    if (id && *id != route) return createSessionEffect(id, out);
+#endif
     if (!id || !out || *id != route || !library().create || !library().destroy) return EX_ILLEGAL_ARGUMENT;
     Effect instance;
     if (library().create(&stock, &instance) != EX_NONE || !instance) return EX_ILLEGAL_STATE;

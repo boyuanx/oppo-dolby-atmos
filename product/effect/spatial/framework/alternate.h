@@ -45,6 +45,10 @@ class Alternate {
     float last[2]{};
     bool failed = false;
     bool revoked = false;
+#ifdef ROOMLAB_SESSION
+    bool admitted = false;
+    unsigned warmHops = 0;
+#endif
     unsigned good = 0, changed = 0, blended = 0;
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
     // Compare the completed relay buffer to a separately shifted stock block.
@@ -200,6 +204,16 @@ class Alternate {
         revoked = true;
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "route revoked hops=%u", good);
     }
+#ifdef ROOMLAB_SESSION
+    void session(bool match) {
+        if (admitted && !match) revoke();
+        if (!admitted && !revoked && match) {
+            // Do not count leading padding in the first hop as source audio.
+            warmHops = (pos + hop + delay + hop - 1) / hop;
+            admitted = true;
+        }
+    }
+#endif
     void mix(const float* in, float* out, int n, Clock::time_point deadline) {
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         std::copy_n(out, n*2, check.data()+shift*2);
@@ -210,6 +224,9 @@ class Alternate {
                 float stock = history[at*2+ear];
                 history[at*2+ear] = out[i*2+ear]*stockGain;
                 float v = failed ? stock : wet[k];
+#ifdef ROOMLAB_SESSION
+                if (!admitted || good < warmHops) v = stock;
+#endif
                 if (fade) v = wet[(96-fade)*2+ear];
                 if (!failed) {
                     last[ear] = v;
@@ -223,16 +240,35 @@ class Alternate {
             if (fade) { --fade; ++blended; }
             at = (at+1)%shift;
             if (failed) continue;
+#ifdef ROOMLAB_SESSION
+            // Preserve the delayed stock clock. The first partial hop has
+            // silent padding and never contains pre-admission input.
+            if (!admitted) {
+                pos = (pos+1)%hop;
+                continue;
+            }
+#endif
             if (!revoked) std::copy_n(in + i*12, 12, pending.data()+pos*12);
             if (++pos == hop) {
                 pos = 0;
                 // The next full stock block already exists in delayed history.
                 for (int j = 0; j < hop*2; ++j) dry[j] = history[(at*2+j)%(shift*2)];
-                if (!revoked && exchange(deadline)) ++good;
-                else {
+                if (!revoked && exchange(deadline)) {
+                    ++good;
+#ifdef ROOMLAB_SESSION
+                    if (good == warmHops) {
+                        for (int k = 0; k < 96*2; ++k)
+                            wet[k] = dry[k] + (wet[k]-dry[k])*(float(k/2)/96);
+                        if (!limitToStock(wet.data(), dry.data(), hop*2)) wet = dry;
+                    }
+#endif
+                } else {
                     failed = true;
                     fade = 96;
-                    fadeToStock(wet.data(), dry.data(), last, fade);
+#ifdef ROOMLAB_SESSION
+                    if (good < warmHops) fade = 0;
+#endif
+                    if (fade) fadeToStock(wet.data(), dry.data(), last, fade);
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
                     compareFrom = frames+i+1+fade;
 #endif
@@ -244,7 +280,11 @@ class Alternate {
 #ifdef ROOMLAB_MEASURE
             audit(out[j], check[j]*stockGain, frames*2+j);
 #endif
+#ifdef ROOMLAB_SESSION
+            if (admitted && frames+j/2 < compareFrom) continue;
+#else
             if (frames+j/2 < compareFrom) continue;
+#endif
             ++compared;
             mismatches += out[j] != check[j]*stockGain;
         }
