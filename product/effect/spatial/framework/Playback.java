@@ -31,9 +31,11 @@ public final class Playback extends Activity {
                 + " canSpatialize=" + spatial.canBeSpatialized(attrs, format));
         AudioTrack track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(16384*12*4).build();
+        int impulse = getIntent().getBooleanExtra("impulse", false)
+                ? 48000 + Math.floorMod(getIntent().getIntExtra("offset", 0), 4096) : -1;
         feeder = new Thread(() -> {
             try {
-                feed(track);
+                feed(track, impulse);
             } finally {
                 track.release();
                 runOnUiThread(this::finish);
@@ -42,7 +44,7 @@ public final class Playback extends Activity {
         feeder.start();
     }
 
-    private static void feed(AudioTrack track) {
+    private static void feed(AudioTrack track, int impulse) {
         float[] pcm = new float[480*12];
         AudioTimestamp stamp = new AudioTimestamp();
         track.play();
@@ -53,8 +55,14 @@ public final class Playback extends Activity {
                 if (Thread.currentThread().isInterrupted()) return;
                 LockSupport.parkNanos(remaining);
             }
-            for (int i = 0; i < pcm.length; i++)
-                pcm[i] = .0001f * (float)Math.sin(2*Math.PI*(block*480+i/12)*(220+20*(i%12))/48000);
+            if (impulse >= 0 && block < 200) {
+                // Isolated front-left impulse at a selectable block offset.
+                java.util.Arrays.fill(pcm, 0.f);
+                if (block == impulse/480) pcm[(impulse%480)*12] = .001f;
+            } else {
+                for (int i = 0; i < pcm.length; i++)
+                    pcm[i] = .0001f * (float)Math.sin(2*Math.PI*(block*480+i/12)*(220+20*(i%12))/48000);
+            }
             int offset = 0;
             while (offset < pcm.length) {
                 if (Thread.currentThread().isInterrupted()) return;

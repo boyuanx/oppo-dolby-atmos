@@ -20,7 +20,8 @@ class Alternate {
 #else
     static constexpr int delay = ProfileRenderer::delay;
 #endif
-    static constexpr int hop = 480, shift = hop + delay - 296;
+    static constexpr int hop = 480, maxShift = hop + delay - 296;
+    int shift = maxShift;
     using Clock = std::chrono::steady_clock;
 #ifdef ROOMLAB_WORKER
     std::shared_ptr<ISpatializer> worker;
@@ -33,15 +34,50 @@ class Alternate {
     EventFlag* event = nullptr;
     std::array<float, hop*12> pending{};
     std::array<float, hop*2> wet{}, dry{};
-    std::array<float, shift*2> history{};
+    std::array<float, maxShift*2> history{};
     int pos = 0, at = 0, fade = 0;
     float last[2]{};
     bool failed = false;
     unsigned good = 0, changed = 0, blended = 0;
-#ifdef ROOMLAB_LOSS
+#if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
     // Compare the completed relay buffer to a separately shifted stock block.
-    std::array<float, (4096+shift)*2> check{};
-    unsigned frames = 0, compared = 0, mismatches = 0;
+    std::array<float, (4096+maxShift)*2> check{};
+    uint64_t frames = 0, compared = 0, mismatches = 0;
+    uint64_t compareFrom = UINT64_MAX;
+#endif
+
+#ifdef ROOMLAB_MEASURE
+    // Synthetic AVD only. Check the first 4096 frames from the first nonzero
+    // input, across FMQ boundaries. Reject a non-isolated or silent pulse.
+    int pulseAge = -1, stockPeak = -1, relayPeak = -1;
+    float stockMax = 0, relayMax = 0, rawMax = 0;
+    int rawPeak = -1;
+    std::array<float, hop*2> raw{};
+    unsigned nonzero = 0;
+    void measure(const float* src, const float* stock, const float* result) {
+        if (pulseAge >= 4096) return;
+        for (int ch = 0; ch < 12; ++ch) {
+            if (src[ch] == 0) continue;
+            ++nonzero;
+            if (pulseAge < 0 && ch == 0) pulseAge = 0;
+        }
+        if (pulseAge < 0) return;
+        for (int ear = 0; ear < 2; ++ear) {
+            if (!failed && std::abs(raw[pos*2+ear]) > rawMax) {
+                rawMax = std::abs(raw[pos*2+ear]);
+                rawPeak = pulseAge;
+            }
+            if (std::abs(stock[ear]) > stockMax) {
+                stockMax = std::abs(stock[ear]);
+                stockPeak = pulseAge;
+            }
+            if (std::abs(result[ear]) > relayMax) {
+                relayMax = std::abs(result[ear]);
+                relayPeak = pulseAge;
+            }
+        }
+        ++pulseAge;
+    }
 #endif
 
     bool exchange(Clock::time_point deadline) {
@@ -52,6 +88,9 @@ class Alternate {
         if (ns <= 0 || !status->readBlocking(&reply, 1, ns) || reply.status ||
             reply.fmqConsumed != hop*12 || reply.fmqProduced != hop*2 ||
             !output->read(wet.data(), wet.size())) return false;
+#ifdef ROOMLAB_MEASURE
+        raw = wet;
+#endif
         float peak = 0, limit = 0;
         double energy = 0, ceiling = 0;
         for (int i = 0; i < hop*2; ++i) {
@@ -68,6 +107,10 @@ class Alternate {
     }
   public:
     bool start(Parameter::Common c) {
+        // RoomLab front-left impulse peaks. The larger stock transaction
+        // incurs an additional 480 frames before the direct response.
+        if (c.input.frameCount != 960 && c.input.frameCount != 4096) return false;
+        shift = hop + delay - (c.input.frameCount == 960 ? 296 : 776);
         c.session = 1;
         c.input.frameCount = c.output.frameCount = hop;
         IEffect::OpenEffectReturn mq;
@@ -96,7 +139,7 @@ class Alternate {
             exchange(Clock::now() + std::chrono::milliseconds(100));
     }
     void mix(const float* in, float* out, int n, Clock::time_point deadline) {
-#ifdef ROOMLAB_LOSS
+#if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         std::copy_n(out, n*2, check.data()+shift*2);
 #endif
         for (int i = 0; i < n; ++i) {
@@ -112,6 +155,9 @@ class Alternate {
                 }
                 out[i*2+ear] = v;
             }
+#ifdef ROOMLAB_MEASURE
+            measure(in+i*12, check.data()+2*(shift+i), out+i*2);
+#endif
             if (fade) { --fade; ++blended; }
             at = (at+1)%shift;
             if (failed) continue;
@@ -121,12 +167,18 @@ class Alternate {
                 // The next full stock block already exists in delayed history.
                 for (int j = 0; j < hop*2; ++j) dry[j] = history[(at*2+j)%(shift*2)];
                 if (exchange(deadline)) ++good;
-                else { failed = true; fade = 96; }
+                else {
+                    failed = true;
+                    fade = 96;
+#if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
+                    compareFrom = frames+i+1+fade;
+#endif
+                }
             }
         }
-#ifdef ROOMLAB_LOSS
+#if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         for (int j = 0; j < n*2; ++j) {
-            if (frames+j/2 < 601*hop+96) continue;
+            if (frames+j/2 < compareFrom) continue;
             ++compared;
             mismatches += out[j] != check[j]*ProfileRenderer::trim;
         }
@@ -135,6 +187,13 @@ class Alternate {
 #endif
     }
     ~Alternate() {
+#ifdef ROOMLAB_MEASURE
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+            "pulse valid=%d stockPeak=%d relayPeak=%d rawPeak=%d",
+            nonzero == 1 && pulseAge == 4096 && rawPeak >= 0 &&
+                stockPeak >= 0 && relayPeak >= 0,
+            stockPeak, relayPeak, rawPeak);
+#endif
 #ifdef ROOMLAB_WORKER
         if (owned) {
             worker->stop();
@@ -150,9 +209,9 @@ class Alternate {
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
             "model hops=%u changed=%u failed=%d fadeFrames=%u",
             good, changed, failed, blended);
-#ifdef ROOMLAB_LOSS
-        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "compared=%u mismatches=%u",
-                            compared, mismatches);
+#if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "compared=%llu mismatches=%llu",
+                            (unsigned long long)compared, (unsigned long long)mismatches);
 #endif
     }
 };

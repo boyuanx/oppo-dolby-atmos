@@ -76,10 +76,14 @@ class Adapter final : public BnEffect {
         if (relay) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
         twelve = c.input.base.channelMask ==
                 AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f);
-        auto result = original->open(c, std::nullopt, out);
+        auto inner = c;
+#ifdef ROOMLAB_SMALL_BLOCKS
+        inner.input.frameCount = inner.output.frameCount = 960;
+#endif
+        auto result = original->open(inner, std::nullopt, out);
         auto expected = c.input;
         expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
-        if (result.isOk() && twelve && c.output == expected && c.input.frameCount == 4096 &&
+        if (result.isOk() && twelve && c.output == expected && (c.input.frameCount == 4096 || c.input.frameCount == 960) &&
             c.input.base.sampleRate == 48000 && c.input.base.format.type == AudioFormatType::PCM &&
             c.input.base.format.pcm == PcmType::FLOAT_32_BIT && !out->statusMQ.grantors.empty()) {
             auto next = std::make_unique<Relay>(*out);
@@ -104,7 +108,7 @@ class Adapter final : public BnEffect {
     Result reopen(OpenEffectReturn* out) override {
         std::lock_guard guard(lock);
 #ifdef ROOMLAB_MODEL
-        // This benchmark supports only the fixed 4096-frame configuration.
+        // This benchmark supports only fixed frame counts.
         // A route change must open a fresh instance.
         return unsupported();
 #else

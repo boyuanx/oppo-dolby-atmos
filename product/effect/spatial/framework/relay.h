@@ -43,10 +43,38 @@ class Relay {
         return true;
     }
 
+#ifdef ROOMLAB_SMALL_BLOCKS
+    // The AVD sink still consumes 4096 frames. Stage one 960-frame block
+    // for this benchmark only. Delay measurements exclude this staging.
+    float smallIn[960*12]{}, smallOut[960*2]{};
+    int filled = 0;
+#endif
     bool process(const float* in, float* out, int n) {
-        using Clock = std::chrono::steady_clock;
-        auto start = Clock::now();
+        auto start = std::chrono::steady_clock::now();
         std::lock_guard guard(state);
+#ifdef ROOMLAB_SMALL_BLOCKS
+        if (config.input.frameCount != 960) {
+            while (n) {
+                int batch = std::min(n, 960-filled);
+                std::copy_n(in, batch*12, smallIn+filled*12);
+                std::copy_n(smallOut+filled*2, batch*2, out);
+                in += batch*12;
+                out += batch*2;
+                n -= batch;
+                filled += batch;
+                if (filled == 960) {
+                    if (!processBlock(smallIn, smallOut, 960, start)) return false;
+                    filled = 0;
+                    start = std::chrono::steady_clock::now();
+                }
+            }
+            return true;
+        }
+#endif
+        return processBlock(in, out, n, start);
+    }
+    bool processBlock(const float* in, float* out, int n, std::chrono::steady_clock::time_point start) {
+        using Clock = std::chrono::steady_clock;
         auto locked = Clock::now();
         if (retired) return false;
         if (!stock(in, out, n)) return false;
@@ -57,10 +85,10 @@ class Relay {
         if (std::any_of(out, out+n*2, [](float x) { return x != 0; })) ++active;
 #ifdef ROOMLAB_MODEL
         if (alternate) {
-            // Reserve at most half the 4096-frame period for the complete
+            // Reserve at most half the block period for the complete
             // exchange. A slow stock block must not consume the model's
             // entire budget, or a healthy worker can be retired at startup.
-            auto deadline = std::min(start + std::chrono::microseconds(42666),
+            auto deadline = std::min(start + std::chrono::microseconds(n*1000000LL/96000),
                                      rendered + std::chrono::milliseconds(25));
             alternate->mix(in, out, n, deadline);
         } else {
@@ -89,15 +117,25 @@ class Relay {
         std::lock_guard guard(state);
         if ((retired || port->stop) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+#ifdef ROOMLAB_SMALL_BLOCKS
+        if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
+            filled = 0;
+            std::fill_n(smallOut, 960*2, 0.f);
+        }
+#endif
         auto result = effect.command(cmd);
 #ifdef ROOMLAB_MODEL
         if (result.isOk() && cmd == CommandId::START && !alternate) {
             // Cold initialization of the OEM room model can exceed the
             // live transaction deadline. Prime it on the control thread.
             if (!primed) {
-                std::vector<float> silence(4096*12);
+                int frames = int(config.input.frameCount);
+#ifdef ROOMLAB_SMALL_BLOCKS
+                frames = 960;
+#endif
+                std::vector<float> silence(frames*12);
                 auto begin = std::chrono::steady_clock::now();
-                primed = stock(silence.data(), silence.data(), 4096);
+                primed = stock(silence.data(), silence.data(), frames);
                 auto elapsed = std::chrono::steady_clock::now() - begin;
                 __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock prime=%d us=%lld",
                     primed, (long long)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
@@ -109,11 +147,15 @@ class Relay {
                     return Result::fromExceptionCode(EX_ILLEGAL_STATE);
                 }
             }
+            auto processing = config;
+#ifdef ROOMLAB_SMALL_BLOCKS
+            processing.input.frameCount = processing.output.frameCount = 960;
+#endif
 #ifdef ROOMLAB_WORKER
-            alternate.connect(config);
+            alternate.connect(processing);
 #else
             auto next = std::make_unique<Alternate>();
-            if (next->start(config)) alternate = std::move(next);
+            if (next->start(processing)) alternate = std::move(next);
 #endif
             __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "alternate active=%d", bool(alternate));
         } else if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
