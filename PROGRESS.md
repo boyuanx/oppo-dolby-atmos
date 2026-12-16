@@ -32,6 +32,15 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Headphone period diagnostic
+
+`python3 runtime/bluetooth_route.py "$OPPO" --timing` now checks the
+effect configurations on the current Apple Music route without storing
+dumps. The frame parser read 4,096 frames (85.33 ms) across all four
+ports of Studio and the RoomLab endpoint on a muted virtual wired route.
+The full Apple Music and Oplus checks have only fixture coverage for this
+option. No matching physical headphone observation was available.
+
 ### 2026-12-15 · Session fallback at a 20 ms cadence
 
 The muted emulator's [paced session test](product/effect/spatial/README.md#paced-session-comparison)

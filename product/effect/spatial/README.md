@@ -60,6 +60,12 @@ The Oppo spatializer output profile lists A2DP, A2DP headphones and BLE headset 
 
 With a known Atmos track playing in Apple Music and Studio enabled, run `python3 runtime/bluetooth_route.py "$OPPO"`. The check matches one playing session to its live JOC decoder, active 12-channel track, Studio effect, Oplus spatializer and Bluetooth output. It reads diagnostics without saving dumps or changing settings. A pass cannot establish acoustic quality or head tracking. During the test the phone had only the speaker selected and Apple Music was paused.
 
+Add `--timing` to check the processing period on Bluetooth, wired or USB
+headphones. The diagnostic requires matching input and output frame counts
+on Studio and the Oplus spatializer at 48 kHz. It checks float PCM,
+7.1.4 through Studio and stereo at the spatializer output. A block period
+alone cannot establish latency or confirm a safe worker deadline.
+
 ## KernelSU and Magic Mount RS
 
 [inspect-oppo.sh](inspect-oppo.sh) reads the tested firmware's live mount, effect and linker state. With temporary root already active, run from the repository using the selected Oppo transport.
