@@ -158,10 +158,10 @@ activate() {
     done
     cp -R "$dolby"/. "$pro/dolby/"
     cp "$src/dax-default-spatializer.xml" "$pro/dolby/"
-    sed -e 's#<library name="spatializersw" path="libOplusSpatializerAidl.so"/>#<library name="spatializersw" path="libswspatializeraidl.so"/>#' \
+    sed -e 's#<library name="spatializersw" path="libOplusSpatializerAidl.so"/>#<library name="spatializersw" path="'"$lib"'"/>#' \
         -e 's#<effect name="spatializer" library="spatializersw" uuid="de4d6aaf-4e9d-473d-8168-4ce92d50a637"/>#<effect name="spatializer" library="spatializersw" uuid="ccd4cf09-a79d-46c2-9aae-06a1698d6c8f"/>#' \
         "$config" > "$pro/config.xml"
-    grep -q 'libswspatializeraidl.so' "$pro/config.xml"
+    grep -Fq "path=\"$lib\"" "$pro/config.xml"
     grep -q 'ccd4cf09-a79d-46c2-9aae-06a1698d6c8f' "$pro/config.xml"
     if grep -q 'de4d6aaf-4e9d-473d-8168-4ce92d50a637' "$pro/config.xml"; then
         echo stock-spatializer-present

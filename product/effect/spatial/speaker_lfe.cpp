@@ -1,0 +1,199 @@
+// AIDL V3 spatializer input adapter for the pinned Xiaomi speaker endpoints.
+#include "effect_port.h"
+#include "speaker_lfe.h"
+#include <aidl/android/hardware/audio/effect/DefaultExtension.h>
+#include <android/log.h>
+#include <dlfcn.h>
+
+using namespace aidl::android::hardware::audio::effect;
+using namespace aidl::android::media::audio::common;
+using Effect = std::shared_ptr<IEffect>;
+using Result = ndk::ScopedAStatus;
+
+extern "C" binder_exception_t queryEffect(const AudioUuid*, Descriptor*);
+extern "C" binder_exception_t createEffect(const AudioUuid*, Effect*);
+extern "C" binder_exception_t destroyEffect(const Effect&);
+
+namespace {
+struct Backend {
+    void* handle = dlopen("libswspatializeraidl.so", RTLD_NOW | RTLD_LOCAL);
+    decltype(&queryEffect) query = handle ? reinterpret_cast<decltype(query)>(dlsym(handle, "queryEffect")) : nullptr;
+    decltype(&createEffect) create = handle ? reinterpret_cast<decltype(create)>(dlsym(handle, "createEffect")) : nullptr;
+    decltype(&destroyEffect) destroy = handle ? reinterpret_cast<decltype(destroy)>(dlsym(handle, "destroyEffect")) : nullptr;
+};
+const Backend& backend() {
+    static Backend library;
+    return library;
+}
+
+struct Bridge {
+    Fmq<IEffect::Status> status;
+    Fmq<float> input, output;
+    EventFlag* event = nullptr;
+    Port port;
+    std::vector<float> scratch;
+    std::mutex audio;
+    studio::SpeakerMix mix;
+    unsigned blocks = 0, folded = 0;
+    bool retired = false;
+
+    Bridge(const IEffect::OpenEffectReturn& mq, int n)
+        : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false),
+          port(n), scratch(n*12) {}
+    bool bind(IEffect::OpenEffectReturn& mq) {
+        if (!status.isValid() || !input.isValid() || !output.isValid() ||
+            !status.getEventFlagWord() ||
+            EventFlag::createEventFlag(status.getEventFlagWord(), &event) || !port.bind(mq))
+            return false;
+        port.start({this, [](void* ctx, const float* src, float* dst, int n) {
+            return static_cast<Bridge*>(ctx)->process(src, dst, n);
+        }});
+        return true;
+    }
+    bool process(const float* src, float* dst, int n) {
+        std::lock_guard guard(audio);
+        if (retired) return false;
+        if (mix.enabled()) {
+            std::copy_n(src, n*12, scratch.data());
+            studio::SpeakerMix::fold(scratch.data(), n);
+            src = scratch.data();
+            ++folded;
+        }
+        ++blocks;
+        IEffect::Status reply{};
+        return input.write(src, n*12) && !event->wake(Port::ready) &&
+            status.readBlocking(&reply, 1, 80000000) && !reply.status &&
+            reply.fmqConsumed == n*12 && reply.fmqProduced == n*2 && output.read(dst, n*2);
+    }
+    ~Bridge() {
+        port.stop = true;
+        if (port.event) port.event->wake(Port::ready);
+        if (port.worker.joinable()) port.worker.join();
+        if (event) EventFlag::deleteEventFlag(&event);
+    }
+};
+
+void update(studio::SpeakerMix& mix, const Parameter& p) {
+    if (p.getTag() == Parameter::deviceDescription) {
+        const auto& devices = p.get<Parameter::deviceDescription>();
+        mix.speaker = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_SPEAKER;
+    } else if (p.getTag() == Parameter::specific) {
+        const auto& s = p.get<Parameter::specific>();
+        if (s.getTag() != Parameter::Specific::spatializer) return;
+        const auto& spatial = s.get<Parameter::Specific::spatializer>();
+        if (spatial.getTag() != Spatializer::vendor) return;
+        std::optional<DefaultExtension> ext;
+        if (!spatial.get<Spatializer::vendor>().extension.getParcelable(&ext) && ext)
+            mix.parameter(ext->bytes.data(), ext->bytes.size());
+    } else return;
+    __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "speaker=%d profile=%d fold=%d",
+                        mix.speaker, mix.profile, mix.enabled());
+}
+
+class Adapter final : public IEffectDelegator {
+    Effect original;
+    std::mutex control;
+    std::unique_ptr<Bridge> bridge;
+    Parameter::Common config;
+    studio::SpeakerMix route;
+
+    void negotiate(OpenEffectReturn* out) {
+        const auto& b = config.input.base;
+        auto expected = config.input;
+        expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+        if (config.input.frameCount > 0 && config.input.frameCount <= 4096 &&
+            config.output == expected && b.sampleRate == 48000 && b.format.type == AudioFormatType::PCM &&
+            b.format.pcm == PcmType::FLOAT_32_BIT &&
+            b.channelMask == AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f)) {
+            auto candidate = std::make_unique<Bridge>(*out, config.input.frameCount);
+            candidate->mix = route;
+            OpenEffectReturn mq;
+            if (candidate->bind(mq)) {
+                bridge = std::move(candidate);
+                *out = std::move(mq);
+            }
+        }
+    }
+
+    // Keep servicing the original queues if the backend rejects the transition.
+    Result transition(OpenEffectReturn* out) {
+        std::lock_guard guard(control);
+        std::unique_lock<std::mutex> block;
+        if (bridge) block = std::unique_lock(bridge->audio);
+        auto result = out ? original->reopen(out) : original->close();
+        if (!result.isOk()) return result;
+        if (bridge) {
+            bridge->retired = true;
+            block.unlock();
+            bridge.reset();
+        }
+        if (out) negotiate(out);
+        else route = {};
+        return result;
+    }
+public:
+    explicit Adapter(const Effect& e) : IEffectDelegator(e), original(e) {}
+    ~Adapter() override {
+        bridge.reset();
+        backend().destroy(original);
+    }
+    Result open(const Parameter::Common& c, const std::optional<Parameter::Specific>& specific,
+                OpenEffectReturn* out) override {
+        std::lock_guard guard(control);
+        if (bridge) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        auto result = original->open(c, specific, out);
+        if (result.isOk()) {
+            config = c;
+            negotiate(out);
+        }
+        return result;
+    }
+    Result close() override { return transition(nullptr); }
+    Result reopen(OpenEffectReturn* out) override { return transition(out); }
+    Result setParameter(const Parameter& p) override {
+        std::lock_guard guard(control);
+        std::unique_lock<std::mutex> block;
+        if (bridge) block = std::unique_lock(bridge->audio);
+        auto result = original->setParameter(p);
+        if (result.isOk()) {
+            if (p.getTag() == Parameter::common) config = p.get<Parameter::common>();
+            update(route, p);
+            if (bridge) bridge->mix = route;
+        }
+        return result;
+    }
+    Result command(CommandId id) override {
+        std::lock_guard guard(control);
+        if (!bridge) return original->command(id);
+        std::lock_guard block(bridge->audio);
+        if (id == CommandId::START && bridge->port.stop)
+            return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        if (id == CommandId::STOP) {
+            __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "blocks=%u folded=%u",
+                                bridge->blocks, bridge->folded);
+            bridge->blocks = bridge->folded = 0;
+        }
+        return original->command(id);
+    }
+};
+}
+
+extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) {
+    return backend().query ? backend().query(id, out) : EX_ILLEGAL_STATE;
+}
+extern "C" binder_exception_t createEffect(const AudioUuid* id, Effect* out) {
+    if (!id || !out || !backend().create || !backend().destroy) return EX_ILLEGAL_ARGUMENT;
+    Effect e;
+    int version = 0;
+    if (backend().create(id, &e) != EX_NONE || !e) return EX_ILLEGAL_STATE;
+    if (!e->getInterfaceVersion(&version).isOk() || version != IEffect::version) {
+        backend().destroy(e);
+        return EX_ILLEGAL_STATE;
+    }
+    *out = ndk::SharedRefBase::make<Adapter>(e);
+    return EX_NONE;
+}
+extern "C" binder_exception_t destroyEffect(const Effect& e) {
+    // The adapter releases the original when its last client goes away.
+    return e ? EX_NONE : EX_ILLEGAL_ARGUMENT;
+}

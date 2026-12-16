@@ -18,6 +18,8 @@ FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
+LFE_PIN = "a61b74fdca8ae4203abb266305af66e6ef1c735caee4619476e32c9ed385a316"
+LFE_LIB = "libstudiolfe.so"
 
 
 def repin(script, old, new):
@@ -26,7 +28,9 @@ def repin(script, old, new):
     return script.replace(old.encode(), new.encode())
 
 
-def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=False):
+def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=False, lfe=None):
+    if lfe is not None and (speaker_dap is None or keep_virtualizer):
+        raise ValueError("--lfe requires --speaker-dap without --keep-virtualizer")
     if speaker_dap is not None and spatial is None:
         raise ValueError("--speaker-dap requires --spatial")
     if keep_virtualizer and speaker_dap is None:
@@ -49,6 +53,13 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
             name = "dax-default-spatializer.xml"
             files[name] = speaker.transfer(files[name], speaker_dap.read_bytes(), keep_virtualizer)
             script = repin(script, speaker.BASE, sha(files[name]))
+            if lfe is not None:
+                files[LFE_LIB] = lfe.read_bytes()
+                if sha(files[LFE_LIB]) != LFE_PIN:
+                    raise ValueError("Unexpected speaker LFE library")
+                script = repin(script, "lib=libswspatializeraidl.so", "lib=" + LFE_LIB)
+                script = repin(script, 'needed="libswspatializeraidl.so',
+                               f'needed="{LFE_LIB} libswspatializeraidl.so')
             entries["common.sh"] = repin(entries["common.sh"], SPATIAL_PIN, sha(manifest()))
         entries.update({"spatial/" + name: data for name, data in files.items()})
         entries["spatial/SHA256SUMS"] = manifest()
@@ -66,10 +77,11 @@ if __name__ == "__main__":
     cli.add_argument("output", type=Path)
     cli.add_argument("--spatial", type=Path, help="Optional verified local spatializer kit")
     cli.add_argument("--speaker-dap", type=Path, help="Matching Xiaomi ODM dax-default.xml")
+    cli.add_argument("--lfe", type=Path, help="Pinned speaker LFE adapter for the DAP build")
     cli.add_argument("--keep-virtualizer", action="store_true",
                      help="Retain spatialization and LFE in all transferred speaker profiles")
     args = cli.parse_args()
     try:
-        build(args.library, args.output, args.spatial, args.speaker_dap, args.keep_virtualizer)
+        build(args.library, args.output, args.spatial, args.speaker_dap, args.keep_virtualizer, args.lfe)
     except (OSError, ValueError) as error:
         cli.error(str(error))
