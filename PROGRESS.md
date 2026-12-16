@@ -17,7 +17,10 @@ a 98–99% fallback. Apple Music and Studio still do not use this route.
 ### Blocker · native Apple Music headphone route
 
 The [native-verified worker](product/effect/spatial/framework/build_worker.sh)
-uses the platform identity and failed the vendor check in the emulator.
+uses the platform identity and failed the vendor check in the emulator
+with both HyperOS 3 and HyperOS 4. Neither build qualifies for a live
+Oppo trial. A compatible renderer that accepts the target platform is
+still needed.
 Earlier private lab builds linked a process-local identity shim. In the matched HyperOS 3 emulator image, the framework
 worker reaches DMS, loads the ODM tuning and passes the vendor check. Live
 AudioTrack playback processes native Xiaomi blocks with zero underruns, and a
@@ -30,6 +33,23 @@ Deploying the disposable test factory, policy or vendor worker on the phone
 remains untested and is not part of this checkpoint.
 
 ## Milestones
+
+### 2026-12-16 · HyperOS 4 headphone route
+
+The OS4.0.6.0.XPAMIXM OTA payload and ODM partition matched the
+[recorded checksums](evidence/ota-verification.txt). The packaged AVD
+image contained the matching software spatializer, DMS and ODM tuning.
+The two HyperOS versions have different service and renderer binaries
+but identical spatializer tuning. Both tests used the same verified
+worker and adapter.
+
+On the muted enforcing emulator with simulated A2DP, DMS was reachable
+and the effect opened but rejected the platform. No Xiaomi blocks ran.
+Stock output matched the HyperOS 3 control across 750 payload blocks
+per trial. The next session with Studio went directly to stock and the
+impulse peak moved from frame 1,256 to 296. Open to start took 38.508
+and 6.251 ms. All deadlines were met, with a worst completion time of
+15.988 ms. These are synthetic queue measurements before encoding.
 
 ### 2026-12-16 · Direct stock queues after native rejection
 
