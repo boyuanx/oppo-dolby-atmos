@@ -673,6 +673,28 @@ skips the first close. Require `simulated close failure`, then
 This exercises cleanup without terminating the audio HAL. It does not
 verify delivery of a Binder death notification.
 
+### Binder owner lifetime
+
+Run the zero-permission OwnerLab fixture on a disposable arm64 emulator
+separately from timing trials. Each build uses a fresh signing key.
+
+```sh
+bash product/effect/spatial/framework/owner_test/build.sh "$COMMON" "$OUT"
+adb -s "$EMULATOR_SERIAL" install "$OUT/OwnerLab.apk"
+adb -s "$EMULATOR_SERIAL" shell am start -W -n local.audio.ownerlab/.Trial
+adb -s "$EMULATOR_SERIAL" logcat -d -s OwnerLab:I
+adb -s "$EMULATOR_SERIAL" uninstall local.audio.ownerlab
+```
+
+Wait for `passed` before uninstalling. The fixture unbinds three isolated
+services. It defers the second death callback until a replacement owns
+the slot. Require `stale=1 active=true` before the final
+`callbacks=2 stale=1 active=false`. This exercises the same StreamOwner
+as the worker. The test app has no audio queues and cannot establish
+that the effect closes successfully after audio HAL death.
+
+### Worker control timing
+
 One background control thread owns remote setup and teardown. START waits
 up to 75 ms for that thread, in addition to stock initialization. A late
 result is discarded. The next track stays on the trimmed stock path while

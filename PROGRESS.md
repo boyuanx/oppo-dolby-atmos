@@ -32,6 +32,19 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Binder death and replacement
+
+Four OwnerLab runs in one emulator app process each accepted two real
+Binder deaths and ignored a third notification held until a replacement
+was active. The fixture shares the worker's ownership code. It does
+not run the audio effect or restart the HAL.
+
+The concurrent stock trial missed two deadlines with a 37.869 ms client
+wake delay. After uninstalling the fixture and restarting the muted
+emulator, the reference worker passed all five trials. All 3,755 replies
+met the 20 ms target and all three fallback fades matched stock controls.
+These runs do not establish what caused the scheduling delay.
+
 ### 2026-12-15 · Late worker replies
 
 The adapter now checks the deadline again after reading the worker
