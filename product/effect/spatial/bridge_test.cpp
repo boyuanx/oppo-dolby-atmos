@@ -48,4 +48,13 @@ int main() {
     Stream mismatch{960};
     Bridge wrong(mismatch, 12);
     assert(wrong.needsReconnect());
+    Stream validProfile{960};
+    Bridge profiled(validProfile, 2, true, 1216, 1.f);
+    assert(!profiled.needsReconnect());
+    Stream zeroDelay{960};
+    Bridge invalidZero(zeroDelay, 2, true, 0, 1.f);
+    assert(invalidZero.needsReconnect());
+    Stream longDelay{960};
+    Bridge invalidLong(longDelay, 2, true, ProfileRenderer::delay + 1, 1.f);
+    assert(invalidLong.needsReconnect());
 }

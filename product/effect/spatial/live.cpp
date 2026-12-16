@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <linux/futex.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -14,15 +15,54 @@
 using aidl::android::hardware::audio::effect::IEffect;
 using aidl::local::audio::ISpatializer;
 constexpr int samples = 480 * 12;
+// The Xiaomi software effect's direct path arrives at frame 1,216 in calibration captures.
+constexpr int vendorDelay = 1216;
+constexpr float vendorProfileTrim = 1.f;
 #include "../offline_fmq.h"
 #include "session.h"
 #include "bridge.h"
 #include "playback.h"
 
+static float syntheticSample(int pos, int channel) {
+    if (pos < 0 || pos >= 144000) return 0;
+    return .002f * ((pos * (channel + 1) % 257) - 128) / 128;
+}
+
+static int expectedFrames(int delay) {
+    return ((144000 + delay + 479) / 480) * 480;
+}
+
+// Record the vendor effect's own offline output before opening a live endpoint.
+static bool vendorExpected(int nc, int profile, std::vector<float>& expected) {
+    Session session;
+    auto e = session.connect("vendor");
+    if (!e || !e->isRemote()) return false;
+    IEffect::OpenEffectReturn mq;
+    Stream stream;
+    if (!ok(e->open(48000, nc, &mq), "expected open") || !ok(e->setEnabled(true), "expected level") ||
+        !ok(e->setProfile(profile), "expected profile") ||
+        !stream.bind(mq, 480*nc, 960) || !ok(e->start(), "expected start")) return false;
+    expected.resize(expectedFrames(vendorDelay)*2);
+    std::array<float, 480 * 12> input{};
+    for (int t = 0; t < expectedFrames(vendorDelay); t += 480) {
+        for (int i = 0; i < 480; ++i)
+            for (int ch = 0; ch < nc; ++ch)
+                input[i*nc+ch] = syntheticSample(t+i, ch);
+        if (!stream.process(input.data(), t/480)) return false;
+        std::copy_n(input.data(), 960, expected.data()+t*2);
+    }
+    if (!ok(e->stop(), "expected stop") || !ok(e->close(), "expected close")) return false;
+    e.reset();
+    return session.finish();
+}
+
 struct Source {
     Bridge& bridge;
     const int nc;
     const bool profiled;
+    const bool vendor;
+    const int profileDelay;
+    const float profileTrim;
     std::vector<float> expected{};
     int verifiedWet = 0;
     int position = 0;
@@ -35,17 +75,13 @@ struct Source {
     std::atomic<bool> primed{false};
     int burst = 0, previous = 0;
     Clock::time_point last{};
-    static float sample(int pos, int channel) {
-        if (pos < 0 || pos >= 144000) return 0;
-        return .002f * ((pos * (channel + 1) % 257) - 128) / 128;
-    }
     // Compute the expected profile offline before opening the playback endpoint.
     void prepare(int profile) {
         auto model = std::make_unique<ProfileRenderer>();
-        expected.resize((144000+ProfileRenderer::delay)*2);
-        for (int t = 0; t < 144000+ProfileRenderer::delay; t += 480) {
+        expected.resize(expectedFrames(profileDelay)*2);
+        for (int t = 0; t < expectedFrames(profileDelay); t += 480) {
             for (int i = 0; i < 480; ++i)
-                for (int ch = 0; ch < nc; ++ch) input[i*nc+ch] = sample(t+i, ch);
+                for (int ch = 0; ch < nc; ++ch) input[i*nc+ch] = syntheticSample(t+i, ch);
             model->render(input.data(), expected.data()+t*2, nc, profile);
         }
     }
@@ -54,27 +90,27 @@ struct Source {
             int n = std::min(count, 480);
             for (int i = 0; i < n; ++i)
                 for (int ch = 0; ch < nc; ++ch)
-                    input[i*nc+ch] = sample(position+i, ch);
+                    input[i*nc+ch] = syntheticSample(position+i, ch);
             bridge.process(input.data(), output, n);
             if (bridge.fallback && firstDry < 0) firstDry = (bridge.processed * 480) + Bridge::delayFrames;
             for (int i = 0; i < 2*n; ++i) {
                 peak = std::max(peak, std::abs(output[i]));
                 int t = position + i/2, ear = i%2;
-                auto in = [&](int ch) { return sample(t-Bridge::delayFrames-(profiled ? ProfileRenderer::delay : 0), ch); };
-                if (!std::isfinite(output[i]) || std::abs(output[i]) > .01f) {
+                auto in = [&](int ch) { return syntheticSample(t-Bridge::delayFrames-(profiled ? profileDelay : 0), ch); };
+                if (!std::isfinite(output[i]) || std::abs(output[i]) > (vendor ? 1.f : .01f)) {
                     exact = false;
                     output[i] = 0;
                 }
                 int remote = t-Bridge::delayFrames;
-                if (profiled && remote >= ProfileRenderer::delay && remote < 144000+ProfileRenderer::delay && (firstDry < 0 || t < firstDry)) {
+                if (profiled && remote >= profileDelay && remote < 144000+profileDelay && (firstDry < 0 || t < firstDry)) {
                     if (std::abs(expected[remote*2+ear]-output[i]) > .0000001f) exact = false;
                     ++verifiedWet;
                 }
                 if (!profiled && nc == 2 && output[i] != in(ear)) exact = false;
-                if (firstDry >= 0 && t >= firstDry + 96 && t < 144000 + Bridge::delayFrames + (profiled ? ProfileRenderer::delay : 0)) {
+                if (firstDry >= 0 && t >= firstDry + 96 && t < 144000 + Bridge::delayFrames + (profiled ? profileDelay : 0)) {
                     float dry = nc == 2 ? in(ear) : .30f*in(ear) + .09f*in(2) + .03f*in(3)
                         + .16f*(in(4+ear)+in(6+ear)) + .12f*in(8+ear) + .10f*in(10+ear);
-                    if (profiled) dry *= ProfileRenderer::trim;
+                    if (profiled) dry *= profileTrim;
                     if (std::abs(output[i] - dry) > .0000001f) exact = false;
                     ++verifiedDry;
                 }
@@ -108,9 +144,17 @@ int main(int argc, char** argv) {
     bool playback = liveFault || !strcmp(argv[2], "aaudio");
     bool fault = liveFault || !strcmp(argv[2], "disconnect");
     if (!nc || (!playback && !fault && strcmp(argv[2], "paced"))) return 2;
-    const int end = 144000 + Bridge::delayFrames + (profiled ? ProfileRenderer::delay : 0);
+    const char* backend = getenv("SPATIAL_BACKEND");
+    if (backend && strcmp(backend, "reference") && strcmp(backend, "vendor")) return 2;
+    const bool vendor = backend && !strcmp(backend, "vendor");
+    if (vendor && !profiled) return 2;
+    const int profileDelay = vendor ? vendorDelay : ProfileRenderer::delay;
+    const float profileTrim = vendor ? vendorProfileTrim : ProfileRenderer::trim;
+    const int end = 144000 + Bridge::delayFrames + (profiled ? profileDelay : 0);
+    std::vector<float> expected;
+    if (vendor && !vendorExpected(nc, *argv[3]-'0', expected)) return 9;
     Session session;
-    auto e = session.connect("reference");
+    auto e = session.connect(vendor ? "vendor" : "reference");
     IEffect::OpenEffectReturn mq;
     Stream stream;
     if (!e || !e->isRemote() || !ok(e->open(48000, nc, &mq), "open") ||
@@ -118,9 +162,10 @@ int main(int argc, char** argv) {
         !stream.bind(mq, 480*nc, 960) ||
         !ok(e->start(), "start")) return 3;
     {
-        Bridge bridge(stream, nc, profiled);
-        Source source{bridge, nc, profiled};
-        if (profiled) source.prepare(*argv[3]-'0');
+        Bridge bridge(stream, nc, profiled, profileDelay, profileTrim);
+        Source source{bridge, nc, profiled, vendor, profileDelay, profileTrim};
+        if (profiled && vendor) source.expected = std::move(expected);
+        else if (profiled) source.prepare(*argv[3]-'0');
         int xruns = -1, injected = -1;
         if (playback) {
             Playback sink;
@@ -156,7 +201,8 @@ int main(int argc, char** argv) {
         }
         printf("channels=%d frames=%d remote=%u fallback=%u peak=%.7f exact=%d xruns=%d burst=%d dry_samples=%d wet_samples=%d\n",
                nc, source.position, bridge.processed, bridge.fallback, source.peak, source.exact, xruns, source.burst, source.verifiedDry, source.verifiedWet);
-        if (!source.exact || source.peak <= 0 || source.peak > (profiled ? .01f : .00201f) ||
+        if (!source.exact || source.peak <= 0 ||
+            source.peak > (vendor ? 1.f : profiled ? .01f : .00201f) ||
             (profiled && source.verifiedWet < (fault ? 48000 : 288000)) ||
             (playback && xruns != 0) || !bridge.processed || (bridge.fallback > 0) != fault ||
             (fault && (injected < 0 || source.firstDry < injected || source.verifiedDry < 96000))) return 6;

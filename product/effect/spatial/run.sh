@@ -7,6 +7,7 @@ mode=${3:---offline}
 case "$mode" in
     --offline|--paced) ;;
     --aaudio|--profiles) [[ "$target" != --oppo ]] || exit 2 ;;
+    --vendor-profiles) ;;
     *) exit 2 ;;
 esac
 if [[ "$target" == --oppo ]]; then
@@ -35,16 +36,45 @@ cleanup() {
 trap cleanup EXIT
 files=("$stage/spatial-client" "$stage/spatial-service" "$stage"/*.so)
 if [[ "$mode" != --offline ]]; then
-    files=("$stage/spatial-live" "$stage/spatial-client" "$stage/spatial-service" "$stage"/android.*-ndk.so)
+    files=("$stage/spatial-live" "$stage/spatial-client" "$stage/spatial-service")
+    if [[ "$mode" == --vendor-profiles ]]; then
+        [[ -f "$stage/libswspatializeraidl.so" ]] || exit 2
+        # The vendor libaudioutils predates the platform AAudio client's symbol.
+        for f in "$stage"/*.so; do
+            [[ "${f##*/}" == libaudioutils.so ]] || files+=("$f")
+        done
+        files+=("$stage/dax-default-spatializer.xml")
+    else
+        files+=("$stage"/android.*-ndk.so)
+    fi
 elif [[ -f "$stage/libswspatializeraidl.so" ]]; then
     files+=("$stage/dax-default-spatializer.xml")
 fi
 "${adb_cmd[@]}" push "${files[@]}" "$remote/" >/dev/null
-"${adb_cmd[@]}" shell "cd $remote && sh -s -- $mode" <<'ANDROID'
+"${adb_cmd[@]}" shell "cd $remote && sh -s -- $mode $target" <<'ANDROID'
 set -eu
 export LD_LIBRARY_PATH=$PWD
 if test "$1" != --offline; then
     chmod 755 spatial-live spatial-service
+    if test "$1" = --vendor-profiles; then
+        cat > catalog.xml <<XML
+<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+<system systemId="/vendor/etc/dolby/dax-default-spatializer.xml" uri="file://$PWD/dax-default-spatializer.xml"/>
+</catalog>
+XML
+        export XML_CATALOG_FILES=$PWD/catalog.xml
+        modes='aaudio aaudio-disconnect'
+        if test "$2" = --oppo; then modes='paced disconnect'; fi
+        for layout in stereo multichannel; do
+            for id in 0 1 2 3; do
+                for testmode in $modes; do
+                    echo "layout=$layout profile=$id mode=$testmode backend=vendor"
+                    env SPATIAL_BACKEND=vendor timeout 15 ./spatial-live "$layout" "$testmode" "$id"
+                done
+            done
+        done
+        exit 0
+    fi
     if test "$1" = --profiles; then
         chmod 755 spatial-client
         timeout 45 ./spatial-client profiles
@@ -102,12 +132,24 @@ for layout in stereo multichannel; do
         test -n "$server" && test -n "$client" && test "$server" != "$client" || exit 7
         test "$(stat -c %s mix.raw)" = 2304000
         sha256sum mix.raw
+        hash=$(sha256sum mix.raw | awk '{print $1}')
         if test "$backend" = reference; then
             if test -f "$layout.reference"; then
                 cmp mix.raw "$layout.reference"
             else
                 cp mix.raw "$layout.reference"
             fi
+        else
+            case "$layout:$backend" in
+                stereo:0|stereo:1) want=85db23bae59e47eda8cdcdc850cfc4786be7e4b909b6bdf191ac622fcbbf24bf ;;
+                stereo:2) want=e52c9c5477426ce1591d7560ef8383fa650f2e7c3bdc021df3670da4ca570a99 ;;
+                stereo:3) want=60d009e1f5f9bc5ec26d9ccf8ab1b3b6db64791eeb521a9a61506bc8d6a9e226 ;;
+                multichannel:0|multichannel:1) want=314f58329af3383b0068ff26de4d1249ef79cbfd5153ac9c4851305fbf30714e ;;
+                multichannel:2) want=acd8181f72d581d8136b5989c475b5a43c72423ec87feedfd704d98c09596112 ;;
+                multichannel:3) want=b5d26f8f650c834c94c8b035a09aff27327243a41e8972f0c7ce9d05a5afc038 ;;
+                *) exit 8 ;;
+            esac
+            test "$hash" = "$want"
         fi
     done
 done

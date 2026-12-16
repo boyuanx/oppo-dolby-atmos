@@ -133,7 +133,8 @@ static void diagnostic(const __android_log_message* log) {
 }
 
 static Effect loadVendor(Destroy& destroy) {
-    // Local lab copy only. The library owns its own compatibility checks.
+    // Local lab copy only. The build links the process-local identity shim and
+    // the library still runs its own compatibility checks.
     __android_log_set_logger(diagnostic);
     void* lib = dlopen("./libswspatializeraidl.so", RTLD_NOW | RTLD_LOCAL);
     if (!lib) {

@@ -24,6 +24,8 @@ class Bridge {
     Stream& stream;
     const int channels;
     const bool profiled;
+    const int profileDelay;
+    const float profileTrim;
     float alignment[ProfileRenderer::delay][2]{};
     std::atomic<bool> stopping{false}, failed{false};
     uint64_t sent = 0;
@@ -80,8 +82,11 @@ class Bridge {
   public:
     static constexpr int delayFrames = size * depth;
     unsigned processed = 0, fallback = 0; // read only after callback shutdown
-    Bridge(Stream& s, int nc, bool useProfile = false) : stream(s), channels(nc), profiled(useProfile) {
-        if ((nc != 2 && nc != 12) || s.count != size * nc || s.produced != size * 2) {
+    Bridge(Stream& s, int nc, bool useProfile = false,
+           int delay = ProfileRenderer::delay, float trim = ProfileRenderer::trim)
+        : stream(s), channels(nc), profiled(useProfile), profileDelay(delay), profileTrim(trim) {
+        if ((nc != 2 && nc != 12) || s.count != size * nc || s.produced != size * 2 ||
+            (profiled && (profileDelay <= 0 || profileDelay > ProfileRenderer::delay))) {
             failed = true;
             return;
         }
@@ -117,8 +122,8 @@ class Bridge {
             if (profiled) {
                 for (int ear = 0; ear < 2; ++ear) {
                     auto& v = delayed[offset*2+ear];
-                    v *= ProfileRenderer::trim;
-                    std::swap(v, alignment[(sent*size+offset)%ProfileRenderer::delay][ear]);
+                    v *= profileTrim;
+                    std::swap(v, alignment[(sent*size+offset)%profileDelay][ear]);
                 }
             }
             if (fade) --fade;
