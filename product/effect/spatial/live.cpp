@@ -60,7 +60,7 @@ struct Source {
     std::array<float, 960> stereo{};
     std::atomic<int> progress{0};
     std::atomic<bool> primed{false};
-    int burst = 0, previous = 0;
+    int burst = 0, previous = 0, steadyBurst = 0;
     Clock::time_point last{};
     // Compute the expected profile offline before opening the playback endpoint.
     void prepare(int profile) {
@@ -171,6 +171,7 @@ struct Source {
         src.previous = now - src.last < std::chrono::milliseconds(2) ? src.previous + count : count;
         src.last = now;
         src.burst = std::max(src.burst, src.previous);
+        if (src.position >= 48000) src.steadyBurst = std::max(src.steadyBurst, src.previous);
         src.render(output, count);
     }
 };
@@ -242,7 +243,6 @@ int main(int argc, char** argv) {
     if (vendor && !profiled) return 2;
     const int profileDelay = vendor ? vendorDelay : ProfileRenderer::delay;
     const float profileTrim = vendor ? vendorProfileTrim : ProfileRenderer::trim;
-    const int end = 144000 + (dual ? Bridge::concurrentFrames : Bridge::delayFrames) + (profiled ? profileDelay : 0);
     std::vector<float> expected;
     if (vendor && !vendorExpected(nc, *argv[3]-'0', expected)) return 9;
     Session session;
@@ -254,7 +254,20 @@ int main(int argc, char** argv) {
         !stream.bind(mq, 480*nc, 960) ||
         !ok(e->start(), "start")) return 3;
     {
-        Bridge bridge(stream, nc, profiled, profileDelay, profileTrim, returnFrames, limited, dual);
+        Playback sink;
+        const char* compact = getenv("SPATIAL_TWO_BURSTS");
+        const bool twoBursts = compact && !strcmp(compact, "1");
+        if (playback && !sink.open(twoBursts)) return 4;
+        const int delayFrames = playback ? Bridge::playbackDelay(sink.burstFrames(), sink.bufferFrames())
+                                   : Bridge::delayFrames;
+        if (!delayFrames || (dual && delayFrames > Bridge::concurrentFrames)) {
+            fprintf(stderr, "Unsupported AAudio burst=%d buffer=%d dual=%d\n",
+                    sink.burstFrames(), sink.bufferFrames(), dual);
+            return 4;
+        }
+        Bridge bridge(stream, nc, profiled, profileDelay, profileTrim, returnFrames, limited, dual,
+                      dual ? Bridge::delayFrames : delayFrames);
+        const int end = 144000 + bridge.latency() + (profiled ? profileDelay : 0);
         Source source{bridge, nc, profiled, vendor, profileDelay, profileTrim, parallel, limited};
         if (parallel) printf("parallel_return_delay=%d\n", returnFrames);
         if (replay) {
@@ -284,12 +297,9 @@ int main(int argc, char** argv) {
         if (dual && !pump.start()) return 13;
         int xruns = -1, injected = -1;
         if (playback) {
-            Playback sink;
             std::vector<double> queue;
             queue.reserve(800);
-            const char* compact = getenv("SPATIAL_TWO_BURSTS");
-            const bool twoBursts = compact && !strcmp(compact, "1");
-            if (!sink.start(&source, silent ? Source::silentCallback : Source::callback, twoBursts)) return 4;
+            if (!sink.start(&source, silent ? Source::silentCallback : Source::callback)) return 4;
             const int buffer = sink.bufferFrames(), burst = sink.burstFrames();
             printf("buffer_frames=%d burst_frames=%d silent=%d\n", buffer, burst, silent);
             // The sink can request its entire hardware buffer before the first clock tick.
@@ -314,7 +324,7 @@ int main(int argc, char** argv) {
             xruns = sink.xruns();
             if (!sink.stop() || source.position < end) return 5;
             std::sort(queue.begin(), queue.end());
-            printf("delay_frames=%d queue_samples=%zu", end - 144000, queue.size());
+            printf("delay_frames=%d steady_burst=%d queue_samples=%zu", end - 144000, source.steadyBurst, queue.size());
             if (!queue.empty())
                 printf(" queue_p50_ms=%.2f queue_p95_ms=%.2f", queue[queue.size()/2],
                        queue[queue.size()*95/100]);

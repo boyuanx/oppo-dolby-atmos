@@ -4,13 +4,14 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <memory>
 #include <thread>
 #include <unistd.h>
 
 // Fixed 48 kHz. One producer/audio callback, one consumer/FMQ pump.
 // Construct and destroy off the audio thread. Stop callbacks before destruction.
 class Bridge {
-    static constexpr int size = 480, capacity = 12;
+    static constexpr int size = 480, maxDepth = 20;
     const int depth;
     static_assert(std::atomic<unsigned>::is_always_lock_free);
     using Stereo = std::array<float, size * 2>;
@@ -18,8 +19,8 @@ class Bridge {
         std::array<float, size * 12> data{};
         std::atomic<unsigned> state{0}; // 0 available, 1 submitted, 2 rendered
     };
-    std::array<Slot, capacity> queue;
-    std::array<Stereo, capacity> dry{};
+    std::unique_ptr<Slot[]> queue;
+    std::unique_ptr<Stereo[]> dry;
     Stereo output{};
     std::array<float, size * 12> input{};
     Stream& stream;
@@ -108,23 +109,34 @@ class Bridge {
     }
   public:
     static constexpr int delayFrames = size * 8;
-    static constexpr int concurrentFrames = size * capacity;
+    static constexpr int concurrentFrames = size * 12;
+    // A large AAudio burst can drain the full sink buffer in back-to-back
+    // callbacks. Round up to callback size and reserve one pump block.
+    static int playbackDelay(int burst, int buffer) {
+        if (burst <= 0 || buffer < burst || buffer > (maxDepth - 1) * size) return 0;
+        return std::max(delayFrames, ((buffer + size - 1) / size + 1) * size);
+    }
     int latency() const { return size * depth; }
     unsigned processed = 0, fallback = 0; // read only after callback shutdown
     Bridge(Stream& s, int nc, bool useProfile = false,
            int delay = ProfileRenderer::delay, float trim = ProfileRenderer::trim,
-           int stereoReturnDelay = 0, bool limit = false, bool concurrent = false)
-        : depth(concurrent ? capacity : 8), stream(s), channels(nc), profiled(useProfile),
+           int stereoReturnDelay = 0, bool limit = false, bool concurrent = false,
+           int requestedFrames = delayFrames)
+        : depth((concurrent ? concurrentFrames : requestedFrames) / size), stream(s), channels(nc), profiled(useProfile),
           alignmentFrames(useProfile && delay > 0 && delay <= ProfileRenderer::delay &&
                           stereoReturnDelay >= 0 && stereoReturnDelay <= delay
                           ? delay - stereoReturnDelay : 0), profileTrim(trim), limitToReturn(limit) {
-        if ((nc != 2 && nc != 12) || s.count != size * nc || s.produced != size * 2 ||
+        if (requestedFrames < delayFrames || requestedFrames > maxDepth * size ||
+            requestedFrames % size || (concurrent && requestedFrames != delayFrames) ||
+            (nc != 2 && nc != 12) || s.count != size * nc || s.produced != size * 2 ||
             (profiled && (delay <= 0 || delay > ProfileRenderer::delay)) ||
             stereoReturnDelay < 0 || stereoReturnDelay > (profiled ? delay : 0) ||
             !std::isfinite(trim) || trim <= 0 || trim > 1) {
             failed = true;
             return;
         }
+        queue = std::make_unique<Slot[]>(depth);
+        dry = std::make_unique<Stereo[]>(depth);
         configured = true;
         pump = std::thread([this] { run(); });
     }

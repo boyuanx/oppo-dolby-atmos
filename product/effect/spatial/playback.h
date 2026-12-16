@@ -30,12 +30,10 @@ class Playback {
     Playback& operator=(const Playback&) = delete;
     ~Playback() { stop(); }
 
-    bool start(void* cookie, void (*render)(void*, float*, int), bool compact = false) {
-        if (stream || !render) return false;
+    bool open(bool compact) {
+        if (stream) return false;
         AAudioStreamBuilder* builder = nullptr;
         if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return false;
-        context = cookie;
-        fill = render;
         failed = false;
         AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
         AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_MEDIA);
@@ -57,13 +55,21 @@ class Playback {
             AAudioStream_getFormat(stream) != AAUDIO_FORMAT_PCM_FLOAT ||
             AAudioStream_getSharingMode(stream) != AAUDIO_SHARING_MODE_SHARED ||
             (compact && (burst <= 0 || burst > 48000 ||
-                         AAudioStream_setBufferSizeInFrames(stream, 2 * burst) <= 0)) ||
-            AAudioStream_requestStart(stream) != AAUDIO_OK) {
+                         AAudioStream_setBufferSizeInFrames(stream, 2 * burst) <= 0))) {
             AAudioStream_close(stream);
             stream = nullptr;
             return false;
         }
         return true;
+    }
+
+    bool start(void* cookie, void (*render)(void*, float*, int)) {
+        if (!stream || !render || fill || failed.load()) return false;
+        context = cookie;
+        fill = render;
+        if (AAudioStream_requestStart(stream) == AAUDIO_OK) return true;
+        stop();
+        return false;
     }
 
     bool healthy() const {
@@ -95,6 +101,11 @@ class Playback {
 
     bool stop() {
         if (!stream) return true;
+        if (!fill) {
+            auto result = AAudioStream_close(stream);
+            stream = nullptr;
+            return result == AAUDIO_OK;
+        }
         bool ok = AAudioStream_requestStop(stream) == AAUDIO_OK;
         auto state = AAudioStream_getState(stream);
         if (ok && state == AAUDIO_STREAM_STATE_STOPPING)
@@ -103,6 +114,7 @@ class Playback {
         // Always close, even on disconnect or timeout.
         auto result = AAudioStream_close(stream);
         stream = nullptr;
+        fill = nullptr;
         return ok && state == AAUDIO_STREAM_STATE_STOPPED && result == AAUDIO_OK && !failed.load();
     }
 };

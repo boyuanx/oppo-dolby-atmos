@@ -41,7 +41,42 @@ static void parallelReturn(int nc, int delay) {
     assert(bridge.fallback && !bridge.processed);
 }
 
+static void burstDelay() {
+    assert(Bridge::playbackDelay(962, 2886) == 3840); // Oppo
+    assert(Bridge::playbackDelay(2180, 4360) == 5280); // Stock AVD
+    assert(Bridge::playbackDelay(3000, 6000) == 6720);
+    assert(Bridge::playbackDelay(4096, 4096) == 4800);
+    assert(Bridge::playbackDelay(960, 3360) == 3840);
+    assert(Bridge::playbackDelay(960, 3361) == 4320);
+    assert(!Bridge::playbackDelay(0, 480));
+    assert(!Bridge::playbackDelay(960, 480));
+    assert(!Bridge::playbackDelay(9600, 9600));
+    const int delay = Bridge::playbackDelay(4098, 8196);
+    assert(delay == 9120);
+    Stream stream{960};
+    Bridge bridge(stream, 2, false, 0, 1.f, 0, false, false, delay);
+    assert(bridge.latency() == delay);
+    float input[960], output[960];
+    std::fill_n(input, 960, .25f);
+    for (int i = 0; i < delay / 480; ++i) {
+        bridge.process(input, output, 480);
+        for (float v : output) assert(v == 0);
+    }
+    assert(!bridge.needsReconnect());
+    bridge.process(input, output, 480);
+    stream.release = true;
+    assert(bridge.fallback == 1 && bridge.processed == 0);
+    for (float v : output) assert(v == .25f);
+    for (int bad : {0, 3839, 3841, 10080}) {
+        Bridge invalid(stream, 2, false, 0, 1.f, 0, false, false, bad);
+        assert(invalid.needsReconnect());
+    }
+    Bridge concurrent(stream, 2, false, 0, 1.f, 0, false, true);
+    assert(concurrent.latency() == 5760);
+}
+
 int main() {
+    burstDelay();
     for (int nc : {2, 12}) {
         for (int delay : {0, 317, 1216}) parallelReturn(nc, delay);
         Stream stream{480 * nc};
