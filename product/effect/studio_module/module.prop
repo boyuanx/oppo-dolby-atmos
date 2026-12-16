@@ -1,0 +1,6 @@
+id=atmos_studio_eq
+name=Atmos EQ Studio session effect
+version=0.21
+versionCode=21
+author=boyuanx
+description=OPPO CPH2841 17.0.1.200 only. Registers Studio when audio is idle. Use Action to retry after boot.

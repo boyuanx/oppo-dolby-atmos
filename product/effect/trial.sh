@@ -10,7 +10,8 @@ digest() { sha256sum "$1" | cut -d' ' -f1; }
 tree_digest() { (cd "$1"; sha256sum *.so | sha256sum | cut -d' ' -f1); }
 mounted() { grep -q " $1 " /proc/self/mountinfo; }
 idle() {
-    calls=$(timeout 5 dumpsys telephony.registry | grep 'mCallState=') || return 1
+    registry=$(timeout 5 dumpsys telephony.registry) || return 1
+    calls=$(echo "$registry" | grep 'mCallState=') || return 1
     echo "$calls" | awk 'NF && $1!="mCallState=0"{bad=1} END {exit(!NR || bad)}' || return 1
     audio=$(timeout 6 dumpsys audio) || return 1
     echo "$audio" | grep -q 'mAudioModeOwner: AudioModeInfo\[mMode=0, mPid=0,' || return 1
@@ -32,7 +33,8 @@ verify() {
     [ "$(pidof audioserver)" != "$old" ] &&
     [ "$(pidof audiohalservice.qti)" != "$hal" ] &&
     grep -Fq "$fx/$1" "/proc/$(pidof audiohalservice.qti)/maps" &&
-    timeout 5 dumpsys media.audio_flinger | grep '^Output thread ' >/dev/null
+    flinger=$(timeout 5 dumpsys media.audio_flinger) &&
+    echo "$flinger" | grep '^Output thread ' >/dev/null
 }
 restart() {
     old=$(pidof audioserver || true)
@@ -49,7 +51,8 @@ restart() {
     return 1
 }
 [ "$(getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)' ]
-[ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ]
+namespace=$(readlink /proc/self/ns/mnt)
+[ -n "$namespace" ] && [ "$namespace" = "$(readlink /proc/1/ns/mnt)" ] || exit 1
 [ "$(getenforce)" = Enforcing ]
 pro=/data/adb/atmos-studio-trial
 lab=libatmoseqlab.so
@@ -75,16 +78,44 @@ pro_rollback() {
     if [ "$changed" = 1 ]; then restart "$stock" || return 1; fi
     echo stock-restored
 }
-pro_trial() {
-    src=/data/local/tmp/atmos-studio-021
-    [ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/$(pidof audiohalservice.qti)/ns/mnt)" ]
+pro_verify() {
+    mounted "$pro" && mounted "$fx" && mounted "$config" &&
+    [ "$config" -ef "$pro/config.xml" ] &&
+    [ "$fx/$lab" -ef "$pro/fx/$lab" ] &&
+    [ "$(digest "$fx/$lab")" = "$labsha" ] &&
+    [ "$(digest "$fx/$stock")" = "$original" ] &&
+    [ "$(tree_digest "$fx")" = "$protree" ] &&
+    [ "$(digest "$config")" = "$procfg" ] &&
+    verify "$lab" && verify "$stock"
+}
+module_ready() {
+    [ -z "$module" ] || {
+        [ "$(getprop sys.boot_completed)" = 1 ] &&
+        [ -f "$module/skip_mount" ] &&
+        [ ! -e "$module/disable" ] && [ ! -e "$module/remove" ] && [ ! -e "$module/update" ]
+    }
+}
+hal_ready() {
+    audiohal=$(pidof audiohalservice.qti) &&
+    [ "$namespace" = "$(readlink /proc/"$audiohal"/ns/mnt)" ] &&
     [ "$(digest /vendor/lib64/android.hardware.audio.effect-V3-ndk.so)" = f1544cb682f98cb1944379004038f891a7a27000e23bd23838d69016c9dffa8a ]
+}
+workspace_ready() {
+    # A full reboot clears the tmpfs but can leave its empty mount directory.
+    if [ -n "$module" ] && [ -d "$pro" ] && [ ! -L "$pro" ]; then
+        ! mounted "$pro" && rmdir "$pro" || return 1
+    fi
+    [ ! -e "$pro" ] && [ ! -L "$pro" ]
+}
+pro_trial() {
+    src=${module:-/data/local/tmp/atmos-studio-021}
+    hal_ready
     [ "$(tree_digest "$fx")" = "$tree" ]
     [ "$(digest "$config")" = "$cfgsha" ]
     [ "$(digest "$src/$lab")" = "$labsha" ]
     ! mounted "$fx" || exit 1
     ! mounted "$config" || exit 1
-    [ ! -e "$pro" ] && [ ! -L "$pro" ] || exit 1
+    workspace_ready
     idle || { echo audio-busy; exit 1; }
     echo checks-passed
     [ "$1" = activate ] || return 0
@@ -110,6 +141,7 @@ pro_trial() {
     chcon u:object_r:vendor_file:s0 "$pro/fx" "$pro/fx"/*.so
     mount -o remount,ro,nosuid,nodev "$pro"
     idle || { echo audio-busy; exit 1; }
+    module_ready || { echo module-gate-closed; exit 1; }
     mount --bind "$pro/fx" "$fx"
     mount --bind "$pro/config.xml" "$config"
     [ "$config" -ef "$pro/config.xml" ]
@@ -120,19 +152,20 @@ pro_trial() {
     trap - EXIT HUP INT TERM
     echo running
 }
+module=
+old= hal=
 case "${1:-check}" in
     verify)
-        mounted "$pro"
-        [ "$config" -ef "$pro/config.xml" ]
-        [ "$fx/$lab" -ef "$pro/fx/$lab" ]
-        [ "$(digest "$fx/$lab")" = "$labsha" ]
-        [ "$(digest "$fx/$stock")" = "$original" ]
-        [ "$(tree_digest "$fx")" = "$protree" ]
-        [ "$(digest "$config")" = "$procfg" ]
-        old= hal=
-        verify "$lab"
-        verify "$stock"
+        pro_verify
         echo verified
+        exit 0 ;;
+    module-activate)
+        module=${0%/*}
+        module_ready || { echo module-gate-closed; exit 1; }
+        [ "$(digest "$module/$lab")" = "$labsha" ]
+        hal_ready
+        if pro_verify; then echo already-active; exit 0; fi
+        pro_trial activate
         exit 0 ;;
     check|activate) pro_trial "${1:-check}"; exit 0 ;;
     rollback)
