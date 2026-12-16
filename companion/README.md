@@ -46,6 +46,14 @@ the selection. The choice applies system-wide to
 spatialized audio on the matching Dolby effect. EQ presets and band modes
 have their own settings. The profile control is available in the main app.
 
+**Include LFE** starts off. With the matching Studio 0.25 adapter, leaving
+it off keeps Xiaomi’s speaker behavior. Movie renders the low-frequency
+effects channel itself. Dynamic, Music and Voice omit that channel from
+the stereo downmix. Switch it on to mix LFE into the front channels for
+those three profiles on the built-in speakers. Movie and headphones are
+unchanged. The switch is saved separately from the selected profile and
+applies while the EQ is running. Update both the module and the app.
+
 Tap **Clear** to remove the saved selection and keep the current
 setting on the effect. You can save a profile with the EQ off. Atmos EQ
 sends the command only while the EQ is on and a matching Dolby output is

@@ -4,7 +4,7 @@ This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
 The base package installs the Studio 0.21 EQ effect. The combined package
 adds the tested system spatializer and its recovery monitor. Both use the
 same module ID and work alongside the separate Atmos decoder module. Use
-the [Studio 0.22 companion](../../../companion/README.md) for profile controls.
+the [Studio 0.25 companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
@@ -35,15 +35,16 @@ Omit the flag to rebuild the previous package.
 The transfer preserves the spatializer’s shared settings, headphone
 profiles and speaker calibration. Only Movie keeps virtualization on.
 On this OPPO the other three profiles omit isolated LFE in a 7.1.4 test.
-Use `--lfe /path/to/libstudiolfe.so` to retain all twelve channels while
-keeping Xiaomi’s speaker settings. Build this optional AIDL adapter with
+Use `--lfe /path/to/libstudiolfe.so` to support **Include LFE** while
+keeping Xiaomi’s speaker settings by default. Build this optional AIDL adapter with
 the same effect headers, FMQ dependencies and cross lab as the Studio kit.
 
 ```sh
 bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" build/libstudiolfe.so
 ```
 
-The adapter is pinned to the tested build. For a single built-in speaker
+The adapter is pinned to the tested build. Its extra mix starts off.
+With **Include LFE** enabled, for a single built-in speaker
 route at 48 kHz and 7.1.4 float, it adds half the LFE signal to each front
 input in Dynamic, Music and Voice, limited by available headroom. Movie
 already includes LFE. The alternative `--keep-virtualizer` changes the XML

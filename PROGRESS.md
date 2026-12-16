@@ -15,8 +15,10 @@ The tuning directory permissions are fixed on the phone and in
 the installer. Xiaomi DAP speaker settings and the LFE adapter are installed. All four profiles
 produce distinct digital outputs on the Dolby reference clip. The boot-started
 helper also attached to “Lucky” in Apple Music with all four profiles.
-The isolated 80 Hz test confirms LFE routing. The live song excerpts
-yielded no measurable LFE-only signal.
+“Lucky” yielded no measurable LFE-only signal in the tested excerpts.
+The 2L Atmos navigation track confirmed Apple Music delivers LFE to Studio.
+Studio 0.25.0 and the matching module are installed. **Include LFE** is
+off by default and was left off after testing.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -73,6 +75,16 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Optional speaker LFE mix
+
+Updated the live module after idle checks and verified its recovery guard.
+The Studio picker now saves Include LFE separately from the Dolby profile.
+The [eight 2L passes](evidence/oppo-live/speaker/README.md) confirmed that
+Movie retains its native LFE with either setting. Dynamic, Music and Voice
+include the isolated tone only when enabled. The companion host tests,
+adapter tests, 14 module tests and installed profile pipe test passed.
+The updated pair was activated without rebooting the phone.
 
 ### 2026-12-16 · Apple Music after the Studio 0.24.0 soft reboot
 
