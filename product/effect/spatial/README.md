@@ -286,10 +286,22 @@ worker leaves the stock effect active. A lost worker stays offline for
 the current playback. The next START looks up the new service.
 
 The native variant loads the original vendor effect with the emulator's
-device identity. It rejects the queues if the vendor's compatibility
-diagnostic is absent or negative. The earlier socketpair experiments
-used a different process configuration. The native variant requires
-its own positive validation, including the expected profile response.
+device identity. Its build links the process-local identity shim from
+[identity.c](../dap/identity.c) into `roomworker`, so the compatibility check passes in
+this disposable image while device build properties remain unchanged. It still
+rejects the queues if the vendor's compatibility diagnostic is absent or
+negative. The earlier socketpair experiments used a different process
+configuration. The native variant requires its own positive validation,
+including the expected profile response.
+
+With the matched HyperOS 3 image and this shim, the native-dms worker reached
+DMS, selected `/odm/etc/dolby/dax-default-spatializer.xml` and passed the check.
+Two healthy 15-second AudioTrack plays submitted 720,000 frames with zero
+reported underruns and 1,518 and 1,527 native hops. Killing the worker during
+play after 691 hops blended the 96-frame fade into the stock fallback and still
+completed 720,000 frames with zero reported underruns. Init restarted the
+worker and the next play reattached with 1,518 native hops. These results cover
+synthetic framework playback, not Apple Music or acoustic output.
 
 After running the framework benchmark, check the process and the logs.
 
