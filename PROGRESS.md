@@ -32,6 +32,34 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Buffered framework track boundaries
+
+RoomLab played two synthetic 7.1.4 AudioTracks on the virtual wired
+route. Each placed a front-left marker after a second of silence. The
+second added a second of silence after the marker. Immediate release
+after stop lost the first marker upstream of the effect even with
+zero reported underruns. Moving it 40 ms earlier also failed. Waiting
+for the playback head before stop restored that earlier marker but
+reported one underrun per track.
+
+Holding the stopped track for 600 ms preserved the final-frame marker
+with zero reported underruns. Retaining the first stopped track while
+starting the next immediately also returned both markers. The first
+peak preceded the next tone. The second appeared before effect stop.
+Both peaks arrived 5,792 frames after input (120.67 ms), including
+the emulator's 4,096-frame buffer. This is 104.50 ms over the stock
+control. The paced 960-frame result does not apply to this sink.
+
+Stopping the worker before the switch preserved both marker peaks
+through delayed stock. All 744,832 samples checked after the fade
+matched. The next 15-second play reattached for 1,518 native hops,
+with zero reported underruns despite a 30.620 ms maximum internal call.
+The short track pairs ended before the injected delay at block 171.
+
+The client controls track release in this experiment. The relay cannot
+recover input discarded by a player. Apple Music's track lifecycle,
+acoustic continuity and the physical headphone route remain unverified.
+
 ### 2026-12-15 · Buffered stock delay test
 
 The opt-in paced relay returned the previous 960-frame block and

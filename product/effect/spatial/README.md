@@ -311,9 +311,10 @@ These 64-bit regression fingerprints cover all output samples without
 saving audio. The `openToStartUs` counter includes queue setup, level
 selection and START, excluding factory creation and the first block.
 
-For the 960-frame buffering experiment, set `ROOMLAB_PIPELINE=1` on
-both the paced factory and worker adapter builds. This variant requires
-fixed 960-frame calls. It returns one silent block, then prepares each
+For the buffering experiment, set `ROOMLAB_PIPELINE=1` on the worker
+adapter and, if used, the paced factory. Keep `ROOMLAB_SMALL_BLOCKS`
+off. The relay buffers one negotiated block, 960 frames for paced
+trials or 4,096 for framework playback. It returns silence first and prepares each
 return after acknowledging the previous output. The client drains with
 one extra silent input and fingerprints the 750 real returns. Require
 751 on-time replies, a front peak 960 frames later than the unbuffered
@@ -325,6 +326,22 @@ delay before stock request 171. In a separate buffered build use
 the next request (zero-based block 171) to fail promptly, then verify
 close and destruction. A lost stock processor ends the test stream.
 Neither option belongs in a phone build.
+
+For track boundaries use the ordinary RoomLab factory with the measured
+buffered adapter. Append `--ez boundary true` to the Playback launch.
+Two separate AudioTracks each play a front-left marker after a second
+of silence. The second adds a one-second silent tail. Use `--ei leadMs 40`
+to move both markers 40 ms earlier or `--ei gapMs 2200` to separate plays.
+Compare immediate release with `--ei holdMs 600` after stop. Adding
+`--ez retain true` keeps the first stopped track until the second ends
+without delaying its start. `--ez waitForHead true` instead waits for
+the playback head before stop and can produce an underrun.
+
+For 4,096-frame native playback check for a 5,792-frame return peak
+after each isolated marker. Look for `priorPeak` before the next tone
+or `peakOffset` at STOP. A peak after ordinary tones does not confirm
+the marker reached the input. Verify the preceding silence and the
+expected marker position. These counters observe the effect return only.
 
 ### Process isolation in RoomLab
 
