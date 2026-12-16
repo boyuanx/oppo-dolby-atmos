@@ -14,7 +14,10 @@ The private spatializer service links that shim and its vendor profile backend
 passes the profile bridge tests on the emulator. The independent model remains
 a 98–99% fallback. The private vendor service also completed live synthetic
 AAudio playback on the phone for all eight layout/profile combinations. Apple
-Music and Studio still do not use this route.
+Music and Studio do not use the private service route. A temporary system
+spatializer-effect trial on the same Oppo connected Apple Music's Atmos path
+to the Xiaomi Dolby library and was then rolled back; the stock Oplus
+spatializer is active again.
 
 ### Remaining · native phone route
 
@@ -54,13 +57,45 @@ and AAudio queueing, not headphone acoustic output or Apple Music. The
 independent reference model also passed all eight live profile runs on the
 phone.
 
-The system spatializer route on the physical Oppo still runs the stock Oplus
-spatializer. No production phone route, Apple Music routing or system-route
-latency measurement is installed. Deploying the test factory, policy or
-patched worker on the phone remains untested and is not part of this
-checkpoint.
+The system spatializer route on the physical Oppo was tested once with a
+temporary KernelSU effect overlay. Apple Music's JOC decoder supplied 48 kHz
+7.1.4 to the standard `SPATIALIZER` output thread, and the Dolby spatializer
+effect registered in the usual audio-effect slot processed more than 5,000
+blocks. The trial was rolled back: the stock Oplus spatializer and the original
+config and effect-tree hashes are restored. This proves the system-effect
+connection for the lab only. The unmodified vendor check still rejects the
+platform, the local library used a compatibility patch, and no production
+install, persistent phone route or Apple Music latency measurement exists.
 
 ## Milestones
+
+### 2026-12-16 · Apple Music through the system spatializer on the Oppo
+
+- Added [patch_vendor.py](product/effect/spatial/patch_vendor.py) and
+  [oppo_spatializer_trial.sh](product/effect/spatial/oppo_spatializer_trial.sh).
+  The one-boot trial stages a locally patched Xiaomi spatializer and its six
+  non-platform dependencies, the ODM tuning XML, and an edited
+  `audio_effects_config.xml` in temporary overlays. It requires temporary
+  KernelSU root and an idle audio system; rollback unmounts the three layers
+  and restarts the stock effect.
+- The registered effect was `Spatializer` / `Dolby Laboratories` with UUID and
+  type `ccd4cf09-a79d-46c2-9aae-06a1698d6c8f`. A synthetic 7.1.4 AudioTrack
+  reported `canSpatialize=true`, routed through the `SPATIALIZER` output thread
+  and reported zero underruns. Apple Music then played an Atmos track: the JOC
+  decoder opened (`ddpdec_open JOCD_MODE`), the player reported
+  `isSpatialized=true` and channel mask `0x2d63f`, the spatializer output
+  thread had one active track, and `DlbSpatializerProcess` processed more than
+  5,000 blocks with `ProcessingMode=1`. Atmos EQ Studio stayed attached and
+  processed 10 bands across 12 channels.
+- `SpatializerEffectImpl::createContext()` calls `DlbGenClass2::check()`. The
+  local library's `propIsMatched` returns true, making the check pass. The
+  library's PASS log is gated by `persist.vendor.dolby.loglevel` and was not
+  emitted on the phone; the same local library logged PASS in the private
+  service.
+- Rollback restored the stock Oplus spatializer and matched the original
+  config and effect-tree hashes. The trial used the current speaker route; it
+  did not establish headphone acoustic output, Apple Music latency or a
+  production route. The local compatibility patch is a lab-only workaround.
 
 ### 2026-12-16 · AAudio burst sizing
 

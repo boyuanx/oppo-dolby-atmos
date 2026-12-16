@@ -102,7 +102,64 @@ On CPH2841_17.0.1.200(EX01) with Magic Mount RS v4.2.1-999, the audio HAL shared
 
 The existing companion root helper manages session controls. It has no PCM feed. A KernelSU module could stage a verified private worker and client after temporary root. A soft reboot may replace the client or audio HAL, so discard old queues on disconnect and acquire a fresh worker per session. The private endpoint is inherited at launch. Starting an unattached daemon from a boot script would leave it unreachable.
 
-Routing Apple Music into the private renderer, whether the reference or vendor backend, still needs a platform-compatible bridge at a point where multichannel PCM is available. A session EQ insert preserves channel count, while this service reduces 12 channels to two. Test a channel-changing endpoint in isolation before considering any HAL registration. Keep Binder calls and worker startup off the mixer thread, bound latency and restore the stock route on worker loss. Preserve the current Studio overlay and firmware checks. No live route, boot script or KernelSU module is included here.
+Routing Apple Music into the private renderer, whether the reference or vendor backend, still needs a platform-compatible bridge at a point where multichannel PCM is available. A session EQ insert preserves channel count, while this service reduces 12 channels to two. Test a channel-changing endpoint in isolation before considering any HAL registration. Keep Binder calls and worker startup off the mixer thread, bound latency and restore the stock route on worker loss. Preserve the current Studio overlay and firmware checks. No persistent live route, boot script or KernelSU module is included here.
+
+### System spatializer trial
+
+The single-client service is not the only connection point: Android's system
+spatializer effect can temporarily be replaced in the audio effect HAL. This
+is a one-boot lab trial, not a production install.
+
+Prepare the local inputs from a staged HyperOS 3 or 4 vendor tree with its
+matched ODM tuning. `patch_vendor.py` copies the Xiaomi-only dependency
+libraries, sets `RUNPATH=$ORIGIN` so the audio HAL can resolve them from the
+effect directory, and makes `DlbGenClass2::propIsMatched` return true in the
+local library copy. It does not edit the vendor vendor partition, ODM
+partition, device properties, or any persisted file. The generated files
+remain outside Git.
+
+```sh
+python3 -B product/effect/dap/stage.py "$VENDOR" "$STAGE"
+python3 -B product/effect/spatial/patch_vendor.py "$STAGE" "$SRC"
+adb -s "$OPPO" shell 'rm -rf /data/local/tmp/atmos-spatializer-trial-src; mkdir /data/local/tmp/atmos-spatializer-trial-src'
+adb -s "$OPPO" push "$SRC"/* /data/local/tmp/atmos-spatializer-trial-src/
+adb -s "$OPPO" shell "su -c 'sh -s -- check'" < product/effect/spatial/oppo_spatializer_trial.sh
+adb -s "$OPPO" shell "su -c 'sh -s -- activate'" < product/effect/spatial/oppo_spatializer_trial.sh
+adb -s "$OPPO" shell "su -c 'sh -s -- verify'" < product/effect/spatial/oppo_spatializer_trial.sh
+```
+
+`activate` needs an idle audio system and a KernelSU shell in the master mount
+namespace. It layers three temporary objects over the existing mounts:
+`/vendor/lib64/soundfx` with the prepared Xiaomi libraries, `/odm/etc/dolby`
+with the matched tuning XML, and `/odm/etc/audio_effects_config.xml` with the
+stock spatializer registration replaced by the Xiaomi library and
+`ccd4cf09-a79d-46c2-9aae-06a1698d6c8f`. It restarts the audio server and HAL
+and requires the new spatializer UUID to appear. Roll back with
+`adb -s "$OPPO" shell "su -c 'sh -s -- rollback'" < product/effect/spatial/oppo_spatializer_trial.sh`.
+
+On CPH2841_17.0.1.200(EX01), with the existing Studio overlay preserved, the
+trial registered the effect as `Spatializer` / `Dolby Laboratories` with UUID
+and type `ccd4cf09-a79d-46c2-9aae-06a1698d6c8f`. A synthetic 7.1.4 AudioTrack
+reported `enabled=true available=true canSpatialize=true`, routed through the
+`SPATIALIZER` output thread, and reported zero underruns. Apple Music then
+played an Atmos track: the JOC decoder opened (`ddpdec_open JOCD_MODE`), the
+player reported `isSpatialized=true` with channel mask `0x2d63f`, the
+`SPATIALIZER` output thread had one active track, and
+`DlbSpatializerProcess.process()` was called more than 5,000 times with
+12-channel input and `ProcessingMode=1`. Atmos EQ Studio remained attached on
+the same output and processed 10 bands across 12 channels. The vendor
+`SpatializerEffectImpl::createContext()` path calls `DlbGenClass2::check`;
+the local `propIsMatched` patch makes that check return true. The library's
+PASS diagnostic is gated by `persist.vendor.dolby.loglevel`, so the phone log
+is not used as proof of that return value; the private-service test of the
+same local patch did log PASS.
+
+The trial tone ran on the current speaker route. No headphone, acoustic or
+Apple Music latency measurement was made. Rollback unmounted all three layers,
+restored the stock Oplus spatializer, and matched the original config and
+effect-tree hashes. The system spatializer route is therefore proven for this
+lab setup, but it still needs the compatibility-patched library and a temporary
+KernelSU overlay; the unmodified vendor check still rejects the phone.
 
 ## Parallel return and timing lab
 
