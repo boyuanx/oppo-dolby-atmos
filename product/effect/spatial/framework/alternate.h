@@ -48,6 +48,11 @@ class Alternate {
 #ifdef ROOMLAB_SESSION
     bool admitted = false;
     unsigned warmHops = 0;
+#ifdef ROOMLAB_PIPELINE
+    std::array<float, 4096*2> queuedStock{};
+    float delivered[2]{};
+    bool returnedWet = false, replaced = false;
+#endif
 #endif
     unsigned good = 0, changed = 0, blended = 0;
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
@@ -58,9 +63,10 @@ class Alternate {
 #endif
 
 #ifdef ROOMLAB_MEASURE
-    // Check prepared stereo samples against independently shifted stock.
+    // Buffered sessions audit the delivered reply after any substitution.
     // Keep the 480-frame windows continuous across framework calls.
     double returnedEnergy = 0, stockEnergy = 0, totalReturn = 0, totalStock = 0;
+    double preparedStockEnergy = 0;
     float returnedPeak = 0, stockLimit = 0;
     uint64_t windows = 0, excess = 0;
     void audit(float result, float stock, uint64_t sample) {
@@ -206,11 +212,45 @@ class Alternate {
             exchange(Clock::now() + std::chrono::milliseconds(100));
     }
     void revoke() {
-        if (failed || revoked) return;
+#if !defined(ROOMLAB_SESSION) || !defined(ROOMLAB_PIPELINE)
+        if (failed) return;
+#endif
+        if (revoked) return;
         revoked = true;
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE)
+        // Do not finish a partial wet hop after the output has changed.
+        if (admitted && !failed) {
+            failed = true;
+            compareFrom = frames;
+        }
+#endif
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "route revoked hops=%u", good);
     }
 #ifdef ROOMLAB_SESSION
+#ifdef ROOMLAB_PIPELINE
+    void beforeReply(float* out, int n) {
+        // The previous input has already been rendered. A route change or
+        // lost insert can invalidate it before the client collects it.
+        if (revoked && admitted && !replaced) {
+            std::copy_n(queuedStock.data(), n*2, out);
+            if (returnedWet) {
+                fadeToStock(out, queuedStock.data(), delivered, 96);
+                limitSplit(out, queuedStock.data(), 96, hop - int((frames-n)%hop));
+                blended = 96;
+            }
+            fade = 0;
+            replaced = true;
+        }
+        std::copy_n(out + n*2-2, 2, delivered);
+        // Exclude the startup silence and any uncollected final block.
+        if (frames >= uint64_t(n)) {
+            for (int j = 0; j < n*2; ++j)
+                audit(out[j], queuedStock[j], (frames-n)*2+j);
+        }
+        // A hop completed at the very end of a block has not played yet.
+        returnedWet = admitted && !failed && (good > warmHops || (good == warmHops && pos > 0));
+    }
+#endif
     void session(bool match) {
         if (admitted && !match) revoke();
         if (!admitted && !revoked && match) {
@@ -228,6 +268,9 @@ class Alternate {
             for (int ear = 0; ear < 2; ++ear) {
                 int k = pos*2 + ear;
                 float stock = history[at*2+ear];
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE)
+                queuedStock[2*i+ear] = stock;
+#endif
                 history[at*2+ear] = out[i*2+ear]*stockGain;
                 float v = failed ? stock : wet[k];
 #ifdef ROOMLAB_SESSION
@@ -238,6 +281,9 @@ class Alternate {
                     last[ear] = v;
                     changed += v != stock;
                 }
+#ifdef ROOMLAB_MEASURE
+                preparedStockEnergy += double(stock)*stock;
+#endif
                 out[i*2+ear] = v;
             }
 #ifdef ROOMLAB_MEASURE
@@ -279,11 +325,14 @@ class Alternate {
                     compareFrom = frames+i+1+fade;
 #endif
                 }
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE)
+                limitSplit(wet.data(), dry.data(), failed ? fade : hop, n-i-1);
+#endif
             }
         }
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         for (int j = 0; j < n*2; ++j) {
-#ifdef ROOMLAB_MEASURE
+#if defined(ROOMLAB_MEASURE) && !(defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE))
             audit(out[j], check[j]*stockGain, frames*2+j);
 #endif
 #ifdef ROOMLAB_SESSION
@@ -301,7 +350,11 @@ class Alternate {
     ~Alternate() {
 #ifdef ROOMLAB_MEASURE
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+#if defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE)
+            "delivered level gain=%.1f windows=%llu excess=%llu energyRatio=%.6f",
+#else
             "prepared level gain=%.1f windows=%llu excess=%llu energyRatio=%.6f",
+#endif
             stockGain, (unsigned long long)windows, (unsigned long long)excess,
             totalStock > 0 ? totalReturn/totalStock : -1.);
         bool valid = nonzero == 1 && pulseAge >= 4096 && !pulseFailed &&
@@ -319,7 +372,7 @@ class Alternate {
                 std::sqrt(quietRaw.squares/count), std::sqrt(quietLimited.squares/count));
             // Match the denominator to the same prepared frames, including
             // the last partial window omitted from the 10 ms limit audit.
-            double allStock = totalStock + stockEnergy;
+            double allStock = preparedStockEnergy;
             if (allStock > 0) __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
                 "stock fractions lateSilence=%.8g lateMean=%.8g",
                 quietStock.squares/allStock, quietStock.sum*quietStock.sum/(count*allStock));

@@ -26,3 +26,13 @@ inline void fadeToStock(float* output, const float* stock, const float* last, in
         output[j] = stock[j] + (last[j%2]-stock[j])*(float(frames-j/2)/frames);
     if (!limitToStock(output, stock, frames*2)) std::copy_n(stock, frames*2, output);
 }
+
+// A buffered reply may be replaced independently of its neighbor. Neither
+// side of a split window may borrow peak or energy headroom from the other.
+inline void limitSplit(float* output, const float* stock, int frames, int split) {
+    if (split <= 0 || split >= frames) return;
+    int offset = split*2;
+    if (!limitToStock(output, stock, offset) ||
+        !limitToStock(output+offset, stock+offset, frames*2-offset))
+        std::copy_n(stock, frames*2, output);
+}

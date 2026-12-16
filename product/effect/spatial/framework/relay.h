@@ -25,9 +25,7 @@ class Relay {
 #ifdef ROOMLAB_SESSION
     roomlab::SessionGate gate;
     unsigned matched = 0;
-#ifndef ROOMLAB_PIPELINE
     roomlab::WiredGate device;
-#endif
 #endif
 #ifdef ROOMLAB_MODEL
 #ifdef ROOMLAB_WORKER
@@ -105,12 +103,15 @@ class Relay {
     bool deliver(const float* in, float* out, int n) {
         std::lock_guard guard(state);
         if (retired || n != config.input.frameCount) return false;
-        std::copy(nextOutput.begin(), nextOutput.end(), out);
-#ifdef ROOMLAB_MEASURE
-        observe(in, out, n);
-#endif
 #ifdef ROOMLAB_SESSION
         checkSession(in, n);
+#endif
+        std::copy(nextOutput.begin(), nextOutput.end(), out);
+#ifdef ROOMLAB_SESSION
+        if (alternate) alternate->beforeReply(out, n);
+#endif
+#ifdef ROOMLAB_MEASURE
+        observe(in, out, n);
 #endif
         pending = true;
         return true;
@@ -235,7 +236,7 @@ class Relay {
     explicit Relay(const IEffect::OpenEffectReturn& mq)
         : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false) {}
 #ifdef ROOMLAB_ROUTE_GUARD
-#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+#ifdef ROOMLAB_SESSION
     Result selectDevice(IEffect& effect, const Parameter& p, bool wired) {
         // The emulator repeats the old wired description on unplug.
         // Revoke before forwarding any update, even an identical one.
@@ -252,7 +253,7 @@ class Relay {
 #endif
     Result command(IEffect& effect, CommandId cmd) {
         std::lock_guard guard(state);
-#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+#ifdef ROOMLAB_SESSION
         bool wiredForStart = cmd == CommandId::START && device.start();
 #endif
         if ((retired || port->stop) && cmd == CommandId::START)
@@ -273,7 +274,7 @@ class Relay {
         }
 #endif
         auto result = effect.command(cmd);
-#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+#ifdef ROOMLAB_SESSION
         if (result.isOk() && (cmd == CommandId::STOP || cmd == CommandId::RESET)) device.stop();
 #endif
 #ifdef ROOMLAB_MODEL
@@ -306,12 +307,10 @@ class Relay {
 #ifdef ROOMLAB_WORKER
 #ifdef ROOMLAB_SESSION
             gate.reset();
-#ifndef ROOMLAB_PIPELINE
             if (!wiredForStart) {
                 __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock only: no wired output");
                 return result;
             }
-#endif
 #endif
             alternate.connect(processing);
 #else

@@ -137,7 +137,7 @@ class Adapter final : public BnEffect {
     Result getState(State* out) override { return original->getState(out); }
     Result setParameter(const Parameter& p) override {
         std::lock_guard guard(lock);
-#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+#ifdef ROOMLAB_SESSION
         if (relay && p.getTag() == Parameter::deviceDescription) {
             const auto& devices = p.get<Parameter::deviceDescription>();
             bool wired = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_HEADPHONE &&
@@ -174,7 +174,7 @@ class Adapter final : public BnEffect {
             if (v.getTag() != Spatializer::spatializationLevel) return unsupported();
             __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "level=%d",
                                 int(v.get<Spatializer::spatializationLevel>()));
-#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+#ifdef ROOMLAB_SESSION
             if (relay && v.get<Spatializer::spatializationLevel>() != Spatialization::Level::MULTICHANNEL)
                 relay->routeChanged();
 #endif
