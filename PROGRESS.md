@@ -32,6 +32,17 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Direct adapter at 960 frames
+
+The unity-gain direct session adapter now hands a 960-frame request
+to stock on open. In the muted emulator, three synthetic runs matched
+the three stock controls in output digest and impulse peak (frame 296
+at 48 kHz). All 2,250 fallback blocks met the 20 ms deadline. The
+slowest completion was 9.189 ms from schedule. All six effects closed
+and were destroyed. This tests stock queue selection before playback.
+The buffered adapter is still required for worker processing at 960
+frames. Physical headphone timing remains unknown.
+
 ### 2026-12-15 · Buffered route changes
 
 The buffered session relay now checks the device and insert before

@@ -502,8 +502,19 @@ and the active worker can produce the same `peakOffset`. Subtract
 effect latency in milliseconds at 48 kHz.
 
 For a direct comparison, change only `ROOMLAB_PIPELINE` to `0` and
-repeat. Direct session trials require the emulator's 4,096-frame
-period and reject smaller transactions. The relay completes stock
+repeat. Direct session processing requires the emulator's 4,096-frame
+period. At 960 frames the unity-gain direct session adapter returns the
+original stock queues for 48 kHz float 7.1.4 to stereo. The worker stays
+out of that stream. Close and open again to change the layout.
+
+To check this fallback, build the paced factory with `ROOMLAB_PACED=1`,
+`ROOMLAB_SESSION=0` and `ROOMLAB_PIPELINE=0`. Use that same factory
+with the stock adapter and then the direct session adapter. Expect
+`stock queues frames=960` only on the latter. Compare the three output
+digests with stock and check for a peak at frame 296, zero late blocks
+and successful cleanup.
+
+At 4,096 frames the relay completes stock
 processing and optional worker calls before returning the current
 block. Check for a peak at 1,696 frames with a valid marker, then
 repeat with `ROOMLAB_STOCK_STALL=1`. Compare the longest relay call
