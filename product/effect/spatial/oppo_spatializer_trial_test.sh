@@ -27,6 +27,9 @@ if ! command -v sha256sum >/dev/null; then
     sha256sum() { shasum -a 256 "$@"; }
 fi
 snapshot > "$before"
+if [ "$(uname)" = Darwin ]; then
+    stat() { command stat -f %Lp "$3"; }
+fi
 cp "$before" "$pro/before"
 mounted() { [ "$1" = "$pro" ] && [ "$active" = 1 ]; }
 platform() { return 0; }
@@ -77,6 +80,17 @@ idle
     config=$pro/config.xml
     reject trial_ready
     uuid='- UUID: ccd4cf09-a79d-46c2-9aae-06a1698d6c8f'
+    mkdir "$dolby/display"
+    touch "$dolby/display/stock.xml"
+    chmod 600 "$dolby/display/stock.xml"
+    chmod 644 "$dolby/display" "$dolby"
+    reject trial_ready
+    tuning_permissions
+    [ "$(stat -c %a "$dolby/display")" = 755 ]
+    [ "$(stat -c %a "$dolby/display/stock.xml")" = 644 ]
+    chmod 600 "$dolby/dax-default-spatializer.xml"
+    reject trial_ready
+    tuning_permissions
     trial_ready
     ( fx=$root/fx; reject trial_ready )
     ( config=$root/config; reject trial_ready )

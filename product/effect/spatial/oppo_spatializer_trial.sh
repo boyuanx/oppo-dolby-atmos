@@ -97,12 +97,22 @@ stock_ready() {
     [ -n "$1" ] && [ "$(snapshot)" = "$1" ] &&
     effect_loaded de4d6aaf-4e9d-473d-8168-4ce92d50a637
 }
+tuning_permissions() {
+    # The audio HAL must traverse the overlay, including the stock display subtree.
+    chmod 755 "$pro/dolby" &&
+    for entry in "$pro/dolby"/*; do
+        if [ -d "$entry" ]; then chmod 755 "$entry" || return 1; fi
+    done &&
+    find "$pro/dolby" -type f -exec chmod 644 {} +
+}
 trial_ready() {
     [ "$config" -ef "$pro/config.xml" ] &&
     [ "$fx" -ef "$pro/fx" ] &&
     [ "$dolby" -ef "$pro/dolby" ] &&
     [ "$fx/$lib" -ef "$pro/fx/$lib" ] &&
     [ "$dolby/dax-default-spatializer.xml" -ef "$pro/dolby/dax-default-spatializer.xml" ] &&
+    [ "$(stat -c %a "$dolby")" = 755 ] &&
+    [ "$(stat -c %a "$dolby/dax-default-spatializer.xml")" = 644 ] &&
     effect_loaded ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
 }
 pro_rollback() {
@@ -157,8 +167,9 @@ activate() {
         echo stock-spatializer-present
         exit 1
     fi
-    chmod 644 "$pro/config.xml" "$pro/fx"/*.so "$pro/dolby" "$pro/dolby"/*
-    chcon u:object_r:vendor_configs_file:s0 "$pro/config.xml" "$pro/dolby" "$pro/dolby"/*
+    chmod 644 "$pro/config.xml" "$pro/fx"/*.so
+    tuning_permissions
+    chcon -R u:object_r:vendor_configs_file:s0 "$pro/config.xml" "$pro/dolby"
     chcon u:object_r:vendor_file:s0 "$pro/fx" "$pro/fx"/*.so
     idle || { echo audio-busy; exit 1; }
     if [ "${1:-}" = module ]; then
