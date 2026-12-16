@@ -76,6 +76,15 @@ phone.
 
 ## Milestones
 
+### 2026-12-16 · Studio 0.25.2 and OPPO speaker routing
+
+The Dolby popup stays open across choices. The selected highlight slides
+without moving the controls. Verified the animation across four profiles
+on the phone and restored the original unset preference. During Apple Music
+Atmos playback the [OplusAudioX mixer](evidence/oppo-live/speaker/README.md)
+stayed idle. A temporary bypass left Dolby playback running. OPPO control
+was restored afterward.
+
 ### 2026-12-16 · Optional speaker LFE mix
 
 Updated the live module after idle checks and verified its recovery guard.
