@@ -1,5 +1,35 @@
 # Speaker profile measurements · 2026-12-16
 
+## Studio 0.26.1 stereo startup
+
+Apple Music played “Left front channel” from 2L on the phone speakers at
+10/160 with Spatial Audio temporarily off. Each timestamp is relative to
+dispatching Play or Pause, taken before requesting an AudioFlinger dump.
+On 0.26.0 both inserts showed active at 238 ms. OReality first showed
+disabled at 281 ms and idle at 314 ms in this run.
+
+The final build removed the 150 ms callback delay and checked for the
+same OplusAudioX instance to be disabled and idle before enabling Studio.
+Five rapid resumes and five with longer pauses gave these first readings
+in milliseconds, in trial order.
+
+| State | Short pauses | Longer pauses | Median |
+| --- | --- | --- | --- |
+| OReality disabled after Play | 77, 67, 37, 38, 70 | 63, 62, 73, 42, 37 | 62.5 |
+| Studio active after Play | 155, 177, 152, 154, 146 | 140, 118, 108, 100, 127 | 143 |
+| OReality active after Pause | 105, 95, 66, 41, 45 | 65, 89, 45, 101, 72 | 69 |
+
+Across 200 snapshots, every enabled Studio reading coincided with
+OReality disabled and idle. Polling cannot establish sample-level timing.
+OReality can process the beginning alone. This test covers a single
+active track on the ordinary mixer. A host simulation of a rejected
+disable request confirmed the helper raised an error and released control.
+
+After the APK update the background service was started directly. The
+panel stayed closed. With Spatial Audio restored, switching from buffered
+stereo to the 48 kHz 7.1.4 JOC navigation track returned control to OPPO
+and Studio followed the new stream. Playback ended paused at 1.234 s.
+
 ## Studio 0.26.0 after KernelSU soft reboot
 
 The kernel boot ID was unchanged. Android, the audio services, Studio
