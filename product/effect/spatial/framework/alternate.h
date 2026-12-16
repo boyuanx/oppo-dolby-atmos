@@ -165,18 +165,37 @@ class Alternate {
     }
 #endif
 
+#ifdef ROOMLAB_LATE_REPLY
+    bool delayReply = false;
+#endif
+    const char* failure = nullptr;
+    long long marginUs = 0;
     bool exchange(Clock::time_point deadline) {
-        if (Clock::now() >= deadline || !input->write(pending.data(), pending.size()) ||
-            event->wake(Port::ready)) return false;
+        auto reject = [&](const char* reason) {
+            failure = reason;
+            marginUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                deadline - Clock::now()).count();
+            return false;
+        };
+        if (Clock::now() >= deadline) return reject("before-write");
+        if (!input->write(pending.data(), pending.size())) return reject("input");
+        if (event->wake(Port::ready)) return reject("wake");
         IEffect::Status reply{};
         auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - Clock::now()).count();
-        if (ns <= 0 || !status->readBlocking(&reply, 1, ns) || reply.status ||
-            reply.fmqConsumed != hop*12 || reply.fmqProduced != hop*2 ||
-            !output->read(wet.data(), wet.size())) return false;
+        if (ns <= 0) return reject("before-wait");
+        if (!status->readBlocking(&reply, 1, ns)) return reject("status-wait");
+        if (reply.status || reply.fmqConsumed != hop*12 || reply.fmqProduced != hop*2)
+            return reject("status");
+        if (!output->read(wet.data(), wet.size())) return reject("output");
+#ifdef ROOMLAB_LATE_REPLY
+        // Simulate a descheduled consumer after the final hop of input 298.
+        if (delayReply && good == 595) std::this_thread::sleep_until(deadline);
+#endif
+        if (Clock::now() >= deadline) return reject("late-reply");
 #ifdef ROOMLAB_MEASURE
         raw = wet;
 #endif
-        return limitToStock(wet.data(), dry.data(), hop*2);
+        return limitToStock(wet.data(), dry.data(), hop*2) || reject("level");
     }
   public:
     bool start(Parameter::Common c, const ndk::SpAIBinder& owner = {}) {
@@ -184,6 +203,9 @@ class Alternate {
         // incurs an additional 480 frames before the direct response.
         if (c.input.frameCount != 960 && c.input.frameCount != 4096) return false;
         shift = hop + delay - (c.input.frameCount == 960 ? 296 : 776);
+#ifdef ROOMLAB_LATE_REPLY
+        delayReply = c.ioHandle == 2 && c.input.frameCount == 960;
+#endif
         c.session = 1;
         c.input.frameCount = c.output.frameCount = hop;
         IEffect::OpenEffectReturn mq;
@@ -349,6 +371,8 @@ class Alternate {
     }
     ~Alternate() {
 #ifdef ROOMLAB_MEASURE
+        if (failure) __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+            "exchange failed=%s hops=%u marginUs=%lld", failure, good, marginUs);
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
 #if defined(ROOMLAB_SESSION) && defined(ROOMLAB_PIPELINE)
             "delivered level gain=%.1f windows=%llu excess=%llu energyRatio=%.6f",
