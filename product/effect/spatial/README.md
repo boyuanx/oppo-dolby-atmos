@@ -368,6 +368,34 @@ silent prefix. Check worker hops separately since delayed stock can
 produce the same peak. To isolate polling overhead use `--ez finalOnly true`
 and inspect audio policy at each switch instead of polling the track.
 
+### Shared output test
+
+Use `ROOMLAB_ROUTE_GUARD=1` with the measured stock-level adapter on
+the muted framework image. Install both test apps and connect the
+virtual headphones. The second app uses a translucent activity so the
+first continues playing.
+
+```sh
+lab install -r "$OUT/app/Overlap.apk"
+lab shell am start -W -n local.audio.roomlab/.Playback --ez impulse true
+sleep 4
+lab shell am start -W -n local.audio.overlap/local.audio.roomlab.Playback --ez shortTrack true
+sleep 2
+lab shell dumpsys media.audio_policy | grep -A8 '^ Spatializer:'
+sleep 11
+jack disconnect
+sleep 2
+lab logcat -d -s RoomLab:I RoomLabFx:I
+```
+
+Verify two active tracks share the output. A repeated multichannel
+level command during rendering revokes the worker until STOP. Check
+that the final worker hop count matches the count at revocation, the
+fade completes and the stock comparison is nonempty with zero errors.
+The lab uses the existing failure path, so expect `failed=1` after
+`route revoked`. A level change can have other causes and may arrive
+late. This test cannot authorize the initial player or isolate apps.
+
 ### Stock level comparison
 
 The default relay keeps its −20 dB trim. For a muted synthetic trial,

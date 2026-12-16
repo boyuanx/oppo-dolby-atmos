@@ -32,6 +32,25 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Shared spatializer output
+
+Two synthetic 7.1.4 players with different Android UIDs shared one
+framework output. The active count changed from one to two and back
+without a new effect open. The effect saw session −1 and no source
+metadata despite requesting it. A repeated multichannel level command
+coincided with each change.
+
+The opt-in [shared output test](product/effect/spatial/README.md#shared-output-test)
+stopped worker submissions at 401 hops. After the 96-frame fade, all
+1,063,872 samples checked matched delayed stock. Both players reported
+zero underruns. A fresh single-track run completed 1,518 native hops.
+
+The second app alone also reached the worker for 520 hops. The level
+command cannot identify Apple Music or guarantee notification before
+mixing. An independent session check is still required. The read-only
+Bluetooth diagnostic now rejects a second active track on the same
+spatializer thread. A diagnostic snapshot cannot enforce routing.
+
 ### 2026-12-15 · Reconnect marker levels
 
 The low whole-segment energy ratio also occurred without a route change.
