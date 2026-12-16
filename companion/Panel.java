@@ -34,6 +34,8 @@ public final class Panel extends Activity {
     private LinearLayout presets;
     private PresetLibrary savedPresets;
     private Button mode, library;
+    private Button profileToggle;
+    private LinearLayout profileCard;
     private RadioGroup profileChoices;
     private Button leaveProfile;
     private TextView profileStatus;
@@ -132,7 +134,6 @@ public final class Panel extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, dp(4), 0, dp(4));
         buildHeader();
-        buildSpatialProfile();
         channelSelector();
         if (state != null && state.containsKey("roomBlend")) {
             setRoomBlend(state.getFloat("roomBlend"));
@@ -195,7 +196,8 @@ public final class Panel extends Activity {
     }
 
     private void buildSpatialProfile() {
-        LinearLayout card = column(body);
+        LinearLayout card = profileCard = column(body);
+        card.setVisibility(View.GONE);
         LinearLayout.LayoutParams cardLayout = (LinearLayout.LayoutParams) card.getLayoutParams();
         cardLayout.setMargins(dp(12), 0, dp(12), dp(8));
         card.setBackground(menuSurface());
@@ -266,6 +268,7 @@ public final class Panel extends Activity {
     private void selectSpatialProfile(int choice) {
         if (manual || direct != 0) return;
         Monitor.selectProfile(this, choice);
+        profileCard.setVisibility(View.GONE);
         refresh();
     }
 
@@ -291,6 +294,15 @@ public final class Panel extends Activity {
         else text = "Saved · Waiting to send";
         if (!text.contentEquals(profileStatus.getText())) profileStatus.setText(text);
         profileStatus.setTextColor(sent ? COPPER : MUTED);
+        if (!editable) profileCard.setVisibility(View.GONE);
+        boolean expanded = profileCard.getVisibility() == View.VISIBLE;
+        String title = choice < 0 ? "Dolby profile" : "Dolby · " + SpatialProfile.NAMES[choice];
+        String caption = title + (expanded ? "  ▴" : "  ▾");
+        if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
+        profileToggle.setEnabled(editable);
+        profileToggle.setSelected(expanded);
+        profileToggle.setTextColor(sent || expanded ? COPPER : MUTED);
+        profileToggle.setContentDescription(title + ", " + text + (expanded ? ", collapse" : ", expand"));
     }
 
     private void buildEditor() {
@@ -782,7 +794,20 @@ public final class Panel extends Activity {
         fold.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         fold.setTextSize(11);
         fold.setLetterSpacing(.14f);
-        all = chip(bar, "All channels", 44);
+        profileToggle = chip(bar, "", 44);
+        profileToggle.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
+        profileToggle.setPadding(dp(10), 0, dp(10), 0);
+        profileToggle.setTextSize(12);
+        profileToggle.setBackgroundResource(drawable("mode_item"));
+        profileToggle.setOnClickListener(v -> {
+            profileCard.setVisibility(profileCard.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            showStatus();
+        });
+        buildSpatialProfile();
+        LinearLayout channel = row(bar);
+        weight(channel);
+        channel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        all = chip(channel, "All channels", 44);
         all.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
         all.setTextSize(12);
         all.setTextColor(0xffd6d2cd);
@@ -922,7 +947,7 @@ public final class Panel extends Activity {
             });
             foldMotion.start();
         } else finishFold();
-        String layout = !surround ? "STEREO ROOM" : getResources().getConfiguration().screenWidthDp < 390 ? "7.1.4" : "7.1.4 CHANNELS";
+        String layout = surround ? "7.1.4" : "STEREO";
         fold.setText(collapsed ? layout + "  ▾" : layout);
         fold.setContentDescription((collapsed ? "Expand" : "Collapse") + (surround ? " 7.1.4 channel map" : " stereo room"));
     }
