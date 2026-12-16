@@ -311,7 +311,8 @@ This client does not exercise AudioFlinger routing or the hardware sink.
 
 Set `ROOMLAB_SESSION=1` and `ROOMLAB_PIPELINE=1` on both the paced
 factory and measured stock-level adapter. Enable the route guard on
-the adapter. The client runs four 960-frame trials. It includes both
+the adapter. The client selects analog headphones before each of five
+960-frame trials. It includes both
 Studio and spatializer queue exchanges in the same 20 ms deadline.
 
 | Trial | Input | Expected stock prefix | Expected stock tail |
@@ -320,13 +321,17 @@ Studio and spatializer queue exchanges in the same 20 ms deadline.
 | 1 | Studio on every block | 0 | 0 |
 | 2 | One changed insert sample at block 300 | 0 | 1 |
 | 3 | No insert callback at block 300 | 0 | 1 |
+| 4 | Repeated wired description at block 300 | 0 | 1 |
 
 The spatializer receives identical synthetic input in every run. The
-client fingerprints the first 300 returned blocks and the final 449
-blocks separately, excluding the transition block and startup silence.
-Check `stockPrefix` and `stockTail` against the table. Require 598 worker
-hops in both interrupted runs, no readmission, positive `postFade`
-counts and zero mismatches. The stock control has no worker hops.
+client skips the startup silence and fingerprints replies 1–299.
+Interrupted trials must match the uninterrupted worker prefix, and
+reply 299 must differ from the stock control. The client reconstructs
+the expected 96-frame transition using the last delivered stereo sample
+and the stock control. It checks the remainder of reply 300 and every
+subsequent sample against the stock fingerprint. Require `activePrefix=1`,
+`fadeMatch=1`, 598 worker hops and zero mismatches in trials 2–4.
+The stock control has no worker hops.
 
 ### Missing worker and buffering
 
@@ -506,12 +511,19 @@ with the 85.33 ms period. This counter excludes the outer queue
 transfer and client scheduling. The 80 ms stock timeout leaves little
 margin if stock stalls. Keep the buffered trial for shorter periods.
 
-The direct session trial requires a single analog headphone description
+Both session modes require a single analog headphone description
 accepted by the stock effect before START. Each start attempt consumes
 the selection. Any device update during playback revokes the worker,
 including a repeated wired description. The emulator can send that
 description just before disconnecting. A speaker notification may
 never reach the old spatializer.
+
+The buffered relay keeps one block of aligned stock alongside the
+prepared return. If an update or session mismatch arrives before the
+reply, the relay replaces that block and fades from the last sample
+delivered to the client. Already returned audio cannot be recalled.
+If a 480-frame processing window crosses the reply boundary, the
+limiter checks each part against its own stock samples.
 
 For the direct reconnect trial, use the virtual jack sequence above.
 Start SessionLab in the background two seconds into playback. After
@@ -535,7 +547,10 @@ missing-worker paced client's `digest` directly with the stock control's
 comparisons with zero mismatches when the worker exits.
 
 For an active renderer, `prepared level` compares each complete 480-frame
-stereo window to delayed stock before the output queue. Require positive
+stereo window to delayed stock before the output queue. Buffered session
+trials instead report `delivered level` at the reply callback after any
+substitution. They exclude the startup silence and final uncollected
+block. Require positive
 `windows` and zero `excess` (peak above stock or energy above stock by
 more than one part per million). The last queued return can be discarded
 on stop. The counters exclude partial windows and do not measure the

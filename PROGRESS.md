@@ -32,6 +32,31 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Buffered route changes
+
+The buffered session relay now checks the device and insert before
+returning queued audio. On revocation it replaces the queued worker
+block with aligned stock and fades from the last delivered stereo
+sample over 96 frames. A repeated wired description, one changed
+insert sample and one missed callback each stopped the native worker
+at 598 hops in the 960-frame emulator trial. The client verified the
+uninterrupted prefix, transition samples and remaining stock output.
+
+An initial 4,096-frame reconnect trial exceeded a stock limit in one
+prepared window. The limiter now handles both parts of a 480-frame
+window independently when it crosses a reply boundary. Three muted
+reconnect runs then reported zero excesses across 3,547 complete
+delivered windows. All three returned the reconnected marker at frame
+5,792 with zero player underruns. These are virtual wired routes.
+
+In the five-trial paced suite the client woke up to 65.827 ms late
+during uninterrupted playback and missed three 20 ms deadlines.
+The longest relay call in that trial was 5.272 ms. All three interruption
+trials met their deadlines. The cause of the wake delay is unresolved.
+An isolated repeat without ADB polling met all 3,755 deadlines. The
+slowest completion was 11.101 ms. All 7,500 delivered windows stayed
+within stock peak and energy limits.
+
 ### 2026-12-15 · Direct wired disconnect and reconnect
 
 On unplug, the emulator repeated the wired headphone description.
