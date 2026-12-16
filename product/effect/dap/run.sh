@@ -1,13 +1,16 @@
 #!/bin/bash
 # Offline shell-only comparison. No effect registration, system mounts or playback.
+# Set DAP_IDENTITY_SHIM=1 to run the unmodified probe on a non-Xiaomi device.
 set -euo pipefail
 vendor=${1:?Path to extracted vendor directory}
 eq=${2:?Effect build directory with include, phone and sys}
 common=${3:?Common cross lab}
 serial=${4:?Emulator serial, --xiaomi or --oppo}
 capture=${5:-}
+identity=${DAP_IDENTITY_SHIM:-0}
+[[ "$identity" == 0 || "$identity" == 1 ]] || exit 2
 if [[ -n "$capture" ]]; then
-    [[ "$serial" == --xiaomi && -f "$capture/stereo.in" && -f "$capture/multichannel.in" ]] || exit 2
+    [[ -f "$capture/stereo.in" && -f "$capture/multichannel.in" ]] || exit 2
     umask 077
 fi
 sdk=37
@@ -38,6 +41,10 @@ src=$(dirname "$0")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 "$src/stage.py" "$vendor" "$tmp/stage"
+if [[ "$identity" == 1 ]]; then
+    aarch64-linux-android36-clang -shared -fPIC -O2 "$src/identity.c" -ldl \
+        -o "$tmp/stage/libidentity.so"
+fi
 aarch64-linux-android36-clang++ -std=c++20 -O2 -fno-rtti -fno-exceptions -nostdlib++ \
     -isystem "$eq/include" -isystem "$common/include" -include "$common/include/__config_site" \
     -Wl,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384 -fPIE -pie "$src/probe.cpp" \
@@ -63,8 +70,17 @@ cat > "$tmp/stage/catalog.xml" <<XML
 </catalog>
 XML
 "${device[@]}" push "$tmp"/stage/* "$remote/" >/dev/null
+preload=""
+if [[ "$identity" == 1 ]]; then
+    preload="LD_PRELOAD=$remote/libidentity.so"
+fi
 if [[ -n "$capture" ]]; then
-    [[ $("${device[@]}" shell getprop ro.product.model) == 25128PNA1C ]] || exit 2
+    if [[ "$serial" == --xiaomi ]]; then
+        [[ $("${device[@]}" shell getprop ro.product.model) == 25128PNA1C ]] || exit 2
+    elif [[ "$identity" != 1 ]]; then
+        echo 'Set DAP_IDENTITY_SHIM=1 to reproduce captures on a non-Xiaomi device' >&2
+        exit 2
+    fi
     "${device[@]}" push "$capture/stereo.in" "$capture/multichannel.in" "$remote/" >/dev/null
     "${device[@]}" shell "cd $remote && chmod 755 probe"
     for layout in stereo multichannel; do
@@ -72,7 +88,7 @@ if [[ -n "$capture" ]]; then
             audio=$("${device[@]}" shell dumpsys audio)
             [[ "$audio" == *"Actual mode = MODE_NORMAL"* && "$audio" != *"state:started"* ]] || exit 3
             echo "$layout $id"
-            "${device[@]}" shell "cd $remote && timeout 35 env LD_LIBRARY_PATH=$remote XML_CATALOG_FILES=$remote/catalog.xml ./probe $id $layout calibrate > result.txt && grep -q '^complete' result.txt && grep 'Security Check is PASS' result.txt && ! grep -q 'Security Check is FAIL' result.txt"
+            "${device[@]}" shell "cd $remote && timeout 35 env LD_LIBRARY_PATH=$remote XML_CATALOG_FILES=$remote/catalog.xml $preload ./probe $id $layout calibrate > result.txt && grep -q '^complete' result.txt && grep 'Security Check is PASS' result.txt && ! grep -q 'Security Check is FAIL' result.txt"
             "${device[@]}" pull "$remote/mix.raw" "$capture/$layout-$id.raw" >/dev/null
         done
     done
@@ -81,6 +97,7 @@ fi
 "${device[@]}" shell "cd $remote && sh -s" <<'ANDROID'
 set -e
 chmod 755 probe
+if [ -f libidentity.so ]; then export LD_PRELOAD="$PWD/libidentity.so"; fi
 for layout in multichannel stereo; do
     echo "$layout"
     for id in 0 1 2 3; do
