@@ -161,6 +161,11 @@ effect-tree hashes. The system spatializer route is therefore proven for this
 lab setup, but it still needs the compatibility-patched library and a temporary
 KernelSU overlay; the unmodified vendor check still rejects the phone.
 
+The overlay is one-boot only and has no automatic fallback if the effect fails;
+the explicit rollback restored the stock Oplus spatializer and matched hashes.
+During an earlier active-overlay reload, the effect survived an audio HAL
+restart; the temporary mounts are not designed to survive a device reboot.
+
 The committed trial script was rerun for the stereo control: an Apple Music
 stereo track reported `isSpatialized=false` and channel mask `0x3`, the
 `SPATIALIZER` output thread stayed idle (`activeTracks:0`), and playback stayed

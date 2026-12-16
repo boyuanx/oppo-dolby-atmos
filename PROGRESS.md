@@ -96,6 +96,10 @@ install, persistent phone route or Apple Music latency measurement exists.
   config and effect-tree hashes. The trial used the current speaker route; it
   did not establish headphone acoustic output, Apple Music latency or a
   production route. The local compatibility patch is a lab-only workaround.
+- No automatic fallback was added for a failed spatializer effect, and the
+  tmpfs overlay is one-boot only. The effect survived an active-overlay audio
+  HAL reload, while explicit rollback restored stock; reboot would discard
+  the temporary mounts.
 - The committed trial script was rerun to revalidate both cases. Apple Music's
   Atmos track (`Lucky`) reported `isSpatialized=true`, channel mask `0x2d63f`,
   an active `SPATIALIZER` output track, and continuing
