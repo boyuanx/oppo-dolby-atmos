@@ -1,6 +1,7 @@
 package local.audio.roomlab;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
@@ -29,16 +30,12 @@ public final class Playback extends Activity {
                 .setChannelMask(AudioFormat.CHANNEL_OUT_7POINT1POINT4).build();
         Log.i("RoomLab", "enabled=" + spatial.isEnabled() + " available=" + spatial.isAvailable()
                 + " canSpatialize=" + spatial.canBeSpatialized(attrs, format));
-        int impulse = getIntent().getBooleanExtra("impulse", false)
-                ? 48000 + Math.floorMod(getIntent().getIntExtra("offset", 0), 4096) : -1;
-        boolean boundary = getIntent().getBooleanExtra("boundary", false);
-        boolean reconnect = getIntent().getBooleanExtra("reconnect", false);
-        boolean finalOnly = getIntent().getBooleanExtra("finalOnly", false);
-        int lead = Math.max(0, Math.min(400, getIntent().getIntExtra("leadMs", 0)));
-        boolean drain = getIntent().getBooleanExtra("waitForHead", false);
-        int hold = Math.max(0, Math.min(1000, getIntent().getIntExtra("holdMs", 0)));
-        int gap = Math.max(0, Math.min(3000, getIntent().getIntExtra("gapMs", 0)));
-        boolean retain = getIntent().getBooleanExtra("retain", false);
+        Intent options = new Intent(getIntent());
+        boolean boundary = options.getBooleanExtra("boundary", false);
+        int lead = Math.max(0, Math.min(400, options.getIntExtra("leadMs", 0)));
+        int hold = Math.max(0, Math.min(1000, options.getIntExtra("holdMs", 0)));
+        int gap = Math.max(0, Math.min(3000, options.getIntExtra("gapMs", 0)));
+        boolean retain = options.getBooleanExtra("retain", false);
         feeder = new Thread(() -> {
             AudioTrack previous = null;
             try {
@@ -49,7 +46,7 @@ public final class Playback extends Activity {
                             .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(16384*12*4).build();
                     try {
                         Log.i("RoomLab", "track=" + index + " boundary=" + boundary + " leadMs=" + lead);
-                        if (!feed(track, impulse, boundary, index, lead, drain, reconnect, finalOnly)) return;
+                        if (!feed(track, options, boundary, index, lead)) return;
                         if (boundary && retain && index == 0) {
                             previous = track;
                             continue;
@@ -70,23 +67,34 @@ public final class Playback extends Activity {
         feeder.start();
     }
 
-    private static boolean feed(AudioTrack track, int impulse, boolean boundary, int index,
-                                int lead, boolean drain, boolean reconnect, boolean finalOnly) {
+    private static boolean feed(AudioTrack track, Intent options, boolean boundary, int index, int lead) {
+        int impulse = options.getBooleanExtra("impulse", false)
+                ? 48000 + Math.floorMod(options.getIntExtra("offset", 0), 4096) : -1;
+        int markerMs = Math.max(500, Math.min(11000, options.getIntExtra("markerMs", 3000)));
+        float amplitude = .001f / Math.max(1, Math.min(100, options.getIntExtra("divisor", 1)));
+        int isolated = options.getBooleanExtra("isolated", false) ? markerMs*48 : -1;
+        boolean reconnect = options.getBooleanExtra("reconnect", false);
+        boolean finalOnly = options.getBooleanExtra("finalOnly", false);
+        boolean drain = options.getBooleanExtra("waitForHead", false);
         float[] pcm = new float[480*12];
         AudioTimestamp stamp = new AudioTimestamp();
         track.play();
         long start = System.nanoTime();
         int blocks = boundary ? 500 + index*100 : 1500;
+        if (isolated >= 0) blocks = isolated/480+200;
         for (int block = 0; block < blocks; block++) {
             long remaining;
             while ((remaining = start + block*10000000L - System.nanoTime()) > 0) {
                 if (Thread.currentThread().isInterrupted()) return false;
                 LockSupport.parkNanos(remaining);
             }
-            if (reconnect && block >= 600) {
+            if (isolated >= 0) {
+                java.util.Arrays.fill(pcm, 0.f);
+                if (block == isolated/480) pcm[(isolated%480)*12] = amplitude;
+            } else if (reconnect && block >= 600) {
                 // Reconnect during silence. A single marker identifies the new route.
                 java.util.Arrays.fill(pcm, 0.f);
-                if (block == 1100) pcm[0] = .001f;
+                if (block == 1100) pcm[0] = amplitude;
             } else if (boundary && (block < 100 || block >= 400)) {
                 // Place a marker near the end. The second track adds one second of silence.
                 java.util.Arrays.fill(pcm, 0.f);
@@ -111,7 +119,7 @@ public final class Playback extends Activity {
                 offset += n;
                 if (n == 0) LockSupport.parkNanos(1000000);
             }
-            if (block%100 != 99 || (finalOnly && block+1 != blocks)) continue;
+            if (block+1 != blocks && (finalOnly || block%100 != 99)) continue;
             AudioDeviceInfo device = track.getRoutedDevice();
             Log.i("RoomLab", "ms=" + (System.nanoTime()-start)/1000000 + " written=" + (block+1)*480
                     + " head=" + track.getPlaybackHeadPosition() + " stamp="

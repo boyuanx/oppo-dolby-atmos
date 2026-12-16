@@ -77,17 +77,60 @@ class Alternate {
     int pulseAge = -1, stockPeak = -1, relayPeak = -1;
     float stockMax = 0, relayMax = 0, rawMax = 0;
     int rawPeak = -1;
+    float inputPeak = 0;
+    double pulseStock = 0, pulseRaw = 0, pulseLimited = 0;
+    bool pulseFailed = false;
+    struct Silence {
+        double sum = 0, squares = 0;
+        float peak = 0;
+        void add(float v) {
+            sum += v;
+            squares += double(v)*v;
+            peak = std::max(peak, std::abs(v));
+        }
+    };
+    Silence quietStock, quietRaw, quietLimited;
+    int quietFrames = 0;
+    bool ended = false;
     std::array<float, hop*2> raw{};
     unsigned nonzero = 0;
     void measure(const float* src, const float* stock, const float* result) {
-        if (pulseAge >= 4096) return;
+        if (pulseAge >= 4096) {
+            // Measure only uninterrupted silence starting a second after the
+            // pulse. Compare the same source interval on all three paths.
+            if (ended || nonzero != 1 || failed ||
+                std::any_of(src, src+12, [](float v) { return v != 0; })) {
+                ended = true;
+                return;
+            }
+            if (pulseAge++ >= 48000+shift) {
+                ++quietFrames;
+                for (int ear = 0; ear < 2; ++ear) {
+                    quietStock.add(dry[pos*2+ear]);
+                    quietRaw.add(raw[pos*2+ear]);
+                    quietLimited.add(result[ear]);
+                }
+            }
+            return;
+        }
         for (int ch = 0; ch < 12; ++ch) {
             if (src[ch] == 0) continue;
             ++nonzero;
-            if (pulseAge < 0 && ch == 0) pulseAge = 0;
+            if (pulseAge < 0 && ch == 0) {
+                pulseAge = 0;
+                inputPeak = std::abs(src[ch]);
+            }
         }
         if (pulseAge < 0) return;
+        pulseFailed |= failed;
         for (int ear = 0; ear < 2; ++ear) {
+            // Use the same source interval for stock and delayed returns.
+            if (pulseAge < 4096-shift) pulseStock += double(stock[ear])*stock[ear];
+            if (pulseAge >= shift && !failed) {
+                float sample = raw[pos*2+ear];
+                pulseRaw += double(sample)*sample;
+                pulseLimited += double(result[ear])*result[ear];
+            }
             if (!failed && std::abs(raw[pos*2+ear]) > rawMax) {
                 rawMax = std::abs(raw[pos*2+ear]);
                 rawPeak = pulseAge;
@@ -209,11 +252,29 @@ class Alternate {
             "prepared level gain=%.1f windows=%llu excess=%llu energyRatio=%.6f",
             stockGain, (unsigned long long)windows, (unsigned long long)excess,
             totalStock > 0 ? totalReturn/totalStock : -1.);
+        bool valid = nonzero == 1 && pulseAge >= 4096 && !pulseFailed &&
+            rawPeak >= 0 && stockPeak >= 0 && relayPeak >= 0;
+        if (valid) __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+            "marker input=%.8g stock=%.8g raw=%.8g limited=%.8g rawToStock=%.8g kept=%.8g",
+            inputPeak, stockMax, rawMax, relayMax,
+            pulseStock > 0 ? pulseRaw/pulseStock : -1.,
+            pulseRaw > 0 ? pulseLimited/pulseRaw : -1.);
+        if (valid && quietFrames) {
+            double count = quietFrames*2.;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                "silence frames=%d stockRms=%.8g stockMean=%.8g stockPeak=%.8g rawRms=%.8g limitedRms=%.8g",
+                quietFrames, std::sqrt(quietStock.squares/count), quietStock.sum/count, quietStock.peak,
+                std::sqrt(quietRaw.squares/count), std::sqrt(quietLimited.squares/count));
+            // Match the denominator to the same prepared frames, including
+            // the last partial window omitted from the 10 ms limit audit.
+            double allStock = totalStock + stockEnergy;
+            if (allStock > 0) __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                "stock fractions lateSilence=%.8g lateMean=%.8g",
+                quietStock.squares/allStock, quietStock.sum*quietStock.sum/(count*allStock));
+        }
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
             "pulse valid=%d stockPeak=%d relayPeak=%d rawPeak=%d",
-            nonzero == 1 && pulseAge == 4096 && rawPeak >= 0 &&
-                stockPeak >= 0 && relayPeak >= 0,
-            stockPeak, relayPeak, rawPeak);
+            valid, stockPeak, relayPeak, rawPeak);
 #endif
 #ifdef ROOMLAB_WORKER
         if (owned) {
