@@ -3,6 +3,10 @@ set -euo pipefail
 eq=${1:?Effect build directory}
 common=${2:?Cross lab directory}
 out=${3:?Private output directory}
+if [[ ${ROOMLAB_PIPELINE:-0} == 1 && ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then
+    echo "Buffered trials require the negotiated frame count" >&2
+    exit 2
+fi
 if [[ ${4:-stock} == stock && ( ${ROOMLAB_SMALL_BLOCKS:-0} == 1 || ${ROOMLAB_MEASURE:-0} == 1 ||
     ${ROOMLAB_PIPELINE:-0} == 1 || ${ROOMLAB_STOCK_STALL:-0} == 1 ) ]]; then
     echo "RoomLab timing probes require a model or worker build" >&2

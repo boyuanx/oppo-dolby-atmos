@@ -32,13 +32,50 @@ class Relay {
     int64_t lockUs = 0, stockUs = 0, otherUs = 0;
 
 #ifdef ROOMLAB_PIPELINE
-    // One fixed 20 ms block of lookahead for the paced client only.
-    float nextOutput[960*2]{};
+    // One negotiated block, fixed for the lifetime of this instance.
+    std::vector<float> nextOutput;
     bool pending = false;
-    bool deliver(float* out, int n) {
+#ifdef ROOMLAB_MEASURE
+    // Synthetic end marker, isolated by at least one second of silence.
+    int64_t frame = 0, lastInput = -1, lastPeak = -1;
+    float peak = 0;
+    void observe(const float* in, const float* out, int n) {
+        for (int i = 0; i < n; ++i, ++frame) {
+            if (in[i*12] != 0) {
+                if (lastInput >= 0 && frame-lastInput > 24000)
+                    __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                        "gap frames=%lld priorPeak=%lld", (long long)(frame-lastInput),
+                        (long long)lastPeak);
+                lastInput = frame;
+                lastPeak = -1;
+                peak = 0;
+            }
+            if (lastInput < 0) continue;
+            float value = std::max(std::abs(out[i*2]), std::abs(out[i*2+1]));
+            if (value > peak) {
+                peak = value;
+                lastPeak = frame-lastInput;
+            }
+        }
+    }
+    void reportTail() {
+        if (!frame) return;
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+            "tail frames=%lld lastInput=%lld peakOffset=%lld queued=%d",
+            (long long)frame, (long long)lastInput, (long long)lastPeak,
+            int(std::any_of(nextOutput.begin(), nextOutput.end(), [](float v) { return v != 0; })));
+        frame = 0;
+        lastInput = lastPeak = -1;
+        peak = 0;
+    }
+#endif
+    bool deliver(const float* in, float* out, int n) {
         std::lock_guard guard(state);
-        if (retired || n != 960) return false;
-        std::copy_n(nextOutput, n*2, out);
+        if (retired || n != config.input.frameCount) return false;
+        std::copy(nextOutput.begin(), nextOutput.end(), out);
+#ifdef ROOMLAB_MEASURE
+        observe(in, out, n);
+#endif
         pending = true;
         return true;
     }
@@ -49,7 +86,7 @@ class Relay {
         pending = false;
         // The previous reply is already published. Report this failure
         // explicitly on the next request instead of abandoning its queue.
-        if (!processBlock(in, nextOutput, n, start)) retired = true;
+        if (!processBlock(in, nextOutput.data(), n, start)) retired = true;
     }
 #endif
 
@@ -114,10 +151,9 @@ class Relay {
 #ifdef ROOMLAB_MODEL
         if (alternate) {
 #ifdef ROOMLAB_PIPELINE
-            // One queued period plus half the next. Keep the optional
-            // worker's own wait capped at half a period.
-            auto deadline = std::min(start + std::chrono::milliseconds(30),
-                                     rendered + std::chrono::milliseconds(10));
+            auto half = std::chrono::microseconds(n*1000000LL/96000);
+            auto deadline = std::min(start + 3*half,
+                rendered + std::min(half, std::chrono::microseconds(25000)));
 #else
             auto deadline = std::min(start + std::chrono::microseconds(n*1000000LL/96000),
                                      rendered + std::chrono::milliseconds(25));
@@ -152,7 +188,10 @@ class Relay {
 #ifdef ROOMLAB_PIPELINE
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
             pending = false;
-            std::fill_n(nextOutput, 960*2, 0.f);
+#ifdef ROOMLAB_MEASURE
+            reportTail();
+#endif
+            std::fill(nextOutput.begin(), nextOutput.end(), 0.f);
         }
 #endif
 #ifdef ROOMLAB_SMALL_BLOCKS
@@ -210,9 +249,9 @@ class Relay {
         port = std::make_unique<Port>(c.input.frameCount);
         if (!port->bind(out)) return false;
 #ifdef ROOMLAB_PIPELINE
-        if (c.input.frameCount != 960) return false;
-        port->start({this, [](void* ctx, const float*, float* dst, int n) {
-            return static_cast<Relay*>(ctx)->deliver(dst, n);
+        nextOutput.resize(c.input.frameCount*2);
+        port->start({this, [](void* ctx, const float* src, float* dst, int n) {
+            return static_cast<Relay*>(ctx)->deliver(src, dst, n);
         }}, [](void* ctx, const float* src, int n) {
             static_cast<Relay*>(ctx)->prepare(src, n);
         });
@@ -225,6 +264,9 @@ class Relay {
     }
     ~Relay() {
         port.reset();
+#if defined(ROOMLAB_PIPELINE) && defined(ROOMLAB_MEASURE)
+        reportTail();
+#endif
         if (event) EventFlag::deleteEventFlag(&event);
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
             "relay blocks=%u active=%u input=%03x meanUs=%lld maxUs=%lld lockUs=%lld stockUs=%lld otherUs=%lld",
