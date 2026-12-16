@@ -21,6 +21,7 @@ if [[ ${ROOMLAB_PACED:-0} == 1 ]]; then
         if [[ ${ROOMLAB_EXPECT_STOCK:-0} == 1 ]]; then
             [[ ${ROOMLAB_A2DP:-0} == 1 && ${ROOMLAB_LATE_REPLY:-0} != 1 ]] || exit 2
             extra+=(-DROOMLAB_EXPECT_STOCK)
+            if [[ ${ROOMLAB_REJECT_DIRECT:-0} == 1 ]]; then extra+=(-DROOMLAB_REJECT_DIRECT); fi
         fi
         if [[ ${ROOMLAB_LATE_REPLY:-0} == 1 ]]; then extra+=(-DROOMLAB_LATE_REPLY); fi
     fi

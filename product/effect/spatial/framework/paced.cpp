@@ -36,6 +36,11 @@ struct Control {
 };
 
 bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
+#ifdef ROOMLAB_REJECT_DIRECT
+    // Only the first open negotiates a relay. Compare all 750 payload
+    // blocks across the change in queue depth, excluding initial silence.
+    const int staging = run == 0 ? 1 : 0;
+#endif
     Parameter::Common c;
     c.session = 1;
     c.ioHandle = run == 5 ? 2 : 1;
