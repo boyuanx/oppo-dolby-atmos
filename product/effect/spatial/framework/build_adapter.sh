@@ -3,6 +3,10 @@ set -euo pipefail
 eq=${1:?Effect build directory}
 common=${2:?Cross lab directory}
 out=${3:?Private output directory}
+if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 && ( ${4:-stock} != native-dms || ${ROOMLAB_MEASURE:-0} != 1 ) ]]; then
+    echo "Stock level requires a measured native-dms lab adapter" >&2
+    exit 2
+fi
 if [[ ${ROOMLAB_PIPELINE:-0} == 1 && ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then
     echo "Buffered trials require the negotiated frame count" >&2
     exit 2
@@ -39,6 +43,7 @@ case ${4:-stock} in
 esac
 if [[ ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then extra+=(-DROOMLAB_SMALL_BLOCKS); fi
 if [[ ${ROOMLAB_MEASURE:-0} == 1 ]]; then extra+=(-DROOMLAB_MEASURE); fi
+if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 ]]; then extra+=(-DROOMLAB_STOCK_LEVEL); fi
 if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
 if [[ ${ROOMLAB_STOCK_ERROR:-0} == 1 ]]; then
     [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2

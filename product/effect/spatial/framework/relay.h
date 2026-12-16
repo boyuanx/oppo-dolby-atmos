@@ -106,7 +106,8 @@ class Relay {
         if (!input.write(in, n*12) || event->wake(Port::ready) ||
             !status.readBlocking(&reply, 1, 80000000) || reply.status ||
             reply.fmqConsumed != n*12 || reply.fmqProduced != n*2 ||
-            !output.read(out, n*2)) {
+            !output.read(out, n*2) ||
+            !std::all_of(out, out+n*2, [](float v) { return std::isfinite(v); })) {
             __android_log_print(ANDROID_LOG_ERROR, "RoomLabFx", "stock failed block=%u", blocks);
             return false;
         }
@@ -168,7 +169,7 @@ class Relay {
 #endif
             alternate->mix(in, out, n, deadline);
         } else {
-            for (int i = 0; i < n*2; ++i) out[i] *= ProfileRenderer::trim;
+            for (int i = 0; i < n*2; ++i) out[i] *= stockGain;
         }
 #endif
         auto end = Clock::now();

@@ -1,6 +1,7 @@
 #pragma once
 #include "../profiles/model.h"
 #include <array>
+#include "level.h"
 
 #ifdef ROOMLAB_WORKER
 #include <aidl/local/audio/ISpatializer.h>
@@ -12,6 +13,11 @@ std::shared_ptr<IEffect> makeReference();
 #endif
 
 namespace {
+#ifdef ROOMLAB_STOCK_LEVEL
+constexpr float stockGain = 1.f;
+#else
+constexpr float stockGain = ProfileRenderer::trim;
+#endif
 // RoomLab only. Keep the stock processor running, even during a wet render.
 // One 480-frame staging block plus the model response, less the stock peak.
 class Alternate {
@@ -47,6 +53,25 @@ class Alternate {
 #endif
 
 #ifdef ROOMLAB_MEASURE
+    // Check prepared stereo samples against independently shifted stock.
+    // Keep the 480-frame windows continuous across framework calls.
+    double returnedEnergy = 0, stockEnergy = 0, totalReturn = 0, totalStock = 0;
+    float returnedPeak = 0, stockLimit = 0;
+    uint64_t windows = 0, excess = 0;
+    void audit(float result, float stock, uint64_t sample) {
+        returnedEnergy += double(result)*result;
+        stockEnergy += double(stock)*stock;
+        returnedPeak = std::max(returnedPeak, std::abs(result));
+        stockLimit = std::max(stockLimit, std::abs(stock));
+        if ((sample+1)%(hop*2)) return;
+        ++windows;
+        excess += !std::isfinite(returnedEnergy) || !std::isfinite(stockEnergy) ||
+                  returnedEnergy > stockEnergy*1.000001 || returnedPeak > stockLimit;
+        totalReturn += returnedEnergy;
+        totalStock += stockEnergy;
+        returnedPeak = stockLimit = 0;
+        returnedEnergy = stockEnergy = 0;
+    }
     // Synthetic AVD only. Check the first 4096 frames from the first nonzero
     // input, across FMQ boundaries. Reject a non-isolated or silent pulse.
     int pulseAge = -1, stockPeak = -1, relayPeak = -1;
@@ -91,19 +116,7 @@ class Alternate {
 #ifdef ROOMLAB_MEASURE
         raw = wet;
 #endif
-        float peak = 0, limit = 0;
-        double energy = 0, ceiling = 0;
-        for (int i = 0; i < hop*2; ++i) {
-            if (!std::isfinite(wet[i])) return false;
-            peak = std::max(peak, std::abs(wet[i]));
-            limit = std::max(limit, std::abs(dry[i]));
-            energy += double(wet[i])*wet[i];
-            ceiling += double(dry[i])*dry[i];
-        }
-        float gain = peak > limit ? limit/peak : 1.f;
-        if (energy > ceiling) gain = std::min(gain, float(std::sqrt(ceiling/energy)));
-        for (auto& v : wet) v *= gain;
-        return true;
+        return limitToStock(wet.data(), dry.data(), hop*2);
     }
   public:
     bool start(Parameter::Common c) {
@@ -146,9 +159,9 @@ class Alternate {
             for (int ear = 0; ear < 2; ++ear) {
                 int k = pos*2 + ear;
                 float stock = history[at*2+ear];
-                history[at*2+ear] = out[i*2+ear]*ProfileRenderer::trim;
+                history[at*2+ear] = out[i*2+ear]*stockGain;
                 float v = failed ? stock : wet[k];
-                if (fade) v += (last[ear]-stock)*(fade/96.f);
+                if (fade) v = wet[(96-fade)*2+ear];
                 if (!failed) {
                     last[ear] = v;
                     changed += v != stock;
@@ -170,6 +183,7 @@ class Alternate {
                 else {
                     failed = true;
                     fade = 96;
+                    fadeToStock(wet.data(), dry.data(), last, fade);
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
                     compareFrom = frames+i+1+fade;
 #endif
@@ -178,9 +192,12 @@ class Alternate {
         }
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         for (int j = 0; j < n*2; ++j) {
+#ifdef ROOMLAB_MEASURE
+            audit(out[j], check[j]*stockGain, frames*2+j);
+#endif
             if (frames+j/2 < compareFrom) continue;
             ++compared;
-            mismatches += out[j] != check[j]*ProfileRenderer::trim;
+            mismatches += out[j] != check[j]*stockGain;
         }
         frames += n;
         memmove(check.data(), check.data()+n*2, shift*2*sizeof(float));
@@ -188,6 +205,10 @@ class Alternate {
     }
     ~Alternate() {
 #ifdef ROOMLAB_MEASURE
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+            "prepared level gain=%.1f windows=%llu excess=%llu energyRatio=%.6f",
+            stockGain, (unsigned long long)windows, (unsigned long long)excess,
+            totalStock > 0 ? totalReturn/totalStock : -1.);
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
             "pulse valid=%d stockPeak=%d relayPeak=%d rawPeak=%d",
             nonzero == 1 && pulseAge == 4096 && rawPeak >= 0 &&
