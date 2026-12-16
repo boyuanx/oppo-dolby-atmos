@@ -1,5 +1,38 @@
 # Speaker profile measurements · 2026-12-16
 
+## Stereo with Studio 0.25.2 and OplusAudioX
+
+With Apple Music Spatial Audio temporarily off, “Center front channel”
+from the 2L album played as 48 kHz stereo (mask `0x3`, non-spatialized).
+All three passes had Studio and OplusAudioX on the active normal mixer.
+The Dolby spatializer stayed in standby. Each pass started at 1.5 s.
+Mean power over the same 60 successive 50 ms meter readings starting
+2 s into playback, averaged in linear power and converted back to dB,
+was −75.65 with OplusAudioX enabled, −76.83 bypassed and −75.65 restored.
+The two enabled traces matched at the meter's displayed precision in that
+window. This is a digital mixer measurement at volume 10/160.
+
+A separate stereo AudioTrack played identical 48 kHz tones with a 2:1
+left/right amplitude ratio. Studio used flat 31-band EQ and the phone's
+width and bass settings (1 each). The table gives steady meter readings
+in dB. All five completed passes, including the repeat of both effects,
+had zero underruns. Each Studio pass processed 123 blocks by the last
+check and reported active Dolby Mobile stereo processing.
+
+| Frequency | Neither | OplusAudioX only | Studio only | Both |
+| --- | ---: | ---: | ---: | ---: |
+| 80 Hz | −94.4 | −93.2 | −87.9 | −86.7 |
+| 250 Hz | −94.4 | −94.4 | −87.2 | −86.0 |
+| 1 kHz | −94.4 | −96.3 | −87.7 | −86.5 |
+| 4 kHz | −94.5 | −95.4 | −85.6 | −84.3 |
+| 8 kHz | −94.5 | −94.5 | −85.4 | −84.2 |
+
+Both stages changed stereo speaker output. The additional change from
+OplusAudioX with Studio enabled was close to uniform for these tones.
+This does not establish audible distortion or duplicate Atmos processing.
+Apple Music Spatial Audio, the original queue position and OPPO control
+were restored. Headphones and Bluetooth were outside this test.
+
 ## OplusAudioX during Apple Music Atmos playback
 
 ColorOS showed OReality in Smart mode for the speaker. The sound effect
