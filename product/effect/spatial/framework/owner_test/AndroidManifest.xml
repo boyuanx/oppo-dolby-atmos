@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.audio.ownerlab">
+    <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36" />
+    <application android:label="OwnerLab" android:allowBackup="false">
+        <activity android:name=".Trial" android:exported="true" />
+        <service android:name=".Trial$Owner" android:exported="false"
+            android:isolatedProcess="true" android:process=":owner" />
+    </application>
+</manifest>
