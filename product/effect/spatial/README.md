@@ -506,6 +506,20 @@ with the 85.33 ms period. This counter excludes the outer queue
 transfer and client scheduling. The 80 ms stock timeout leaves little
 margin if stock stalls. Keep the buffered trial for shorter periods.
 
+The direct session trial requires a single analog headphone description
+accepted by the stock effect before START. Each start attempt consumes
+the selection. Any device update during playback revokes the worker,
+including a repeated wired description. The emulator can send that
+description just before disconnecting. A speaker notification may
+never reach the old spatializer.
+
+For the direct reconnect trial, use the virtual jack sequence above.
+Start SessionLab in the background two seconds into playback. After
+reconnecting, first leave Studio detached, then repeat the trial with
+a fresh attachment before the eleven-second marker. Check the worker
+hop count and `pulse valid` on each new effect. The stock control and
+active renderer can both peak at frame 1,696.
+
 For worker loss or a second player joining, require a completed fade,
 positive `postFade`, zero `mismatches`, zero level `excess` and zero
 player underruns. The total `compared` includes the stock prefix before

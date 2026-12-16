@@ -32,6 +32,23 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Direct wired disconnect and reconnect
+
+On unplug, the emulator repeated the wired headphone description.
+The direct session adapter now revokes processing on every device
+update and requires a fresh accepted wired selection for each start.
+
+Two muted 7.1.4 trials stopped submissions at 282 hops, 130 ms before
+the old effect received STOP. Each completed a 96-frame fade and
+matched delayed stock across 15,744 post-fade samples. The player
+reported wired → speaker → wired with zero underruns. These observations
+do not timestamp the physical output switch or establish speaker gain.
+
+After reconnect, leaving Studio detached gave zero playback hops.
+Reattaching Studio produced 487 hops and a valid marker at frame 1,696.
+Neither trial returned unexpected audio during the new route's silent
+prefix. This guard covers the direct analog emulator experiment only.
+
 ### 2026-12-15 · Live Studio edits with the native worker
 
 The muted 4,096-frame emulator used the companion's controller to switch
