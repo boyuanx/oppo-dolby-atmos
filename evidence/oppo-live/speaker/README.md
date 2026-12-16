@@ -1,5 +1,34 @@
 # Speaker profile measurements · 2026-12-16
 
+## Speaker LFE adapter
+
+The adapter was installed after the DAP comparison below. The same
+16-second clip, 48 kHz layout, profiles and speaker XML were used. The
+isolated renderer supplied the digital waveforms and [band levels](lfe-bands.csv).
+The LFE test uses the one-second stereo window containing the isolated
+80 Hz tone. Correlations compare each full clip to its DAP-only render.
+
+| Profile | LFE before (dBFS) | LFE after (dBFS) | Clip RMS (dBFS) | Waveform r |
+| --- | ---: | ---: | ---: | ---: |
+| Dynamic | Silent | −51.27 | −21.55 | 0.999493 |
+| Movie | −47.18 | −47.18 | −21.47 | 1.000000 |
+| Music | Silent | −55.26 | −25.24 | 0.999517 |
+| Voice | Silent | −54.57 | −24.57 | 0.999581 |
+
+All 12 isolated inputs reached stereo for each profile. Movie's full
+output, all four runs with a silent LFE input and the simulated headphone
+Music run matched their respective controls byte for byte. A fresh
+unselected instance matched Movie. A rejected active close followed by
+an accepted queue reopen reproduced Music byte for byte. Movie minus
+Music was +3.77 dB with a waveform correlation of 0.873206 and a
+third-octave difference standard deviation of 1.229 dB.
+
+On the live speaker route, each pass played 768,000 frames with zero
+AudioTrack underruns. Movie used mode 15 and the other profiles used
+mode 1. The speaker mix followed the parameter changes. Stop counters
+can include the following selection during the previous track's tail.
+These are digital results. Physical bass extension remains unmeasured.
+
 ## Xiaomi DAP speaker transfer
 
 We repeated the reference test below with the same 16 seconds of 7.1.4

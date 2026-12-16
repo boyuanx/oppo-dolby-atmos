@@ -212,6 +212,9 @@ class Combined(unittest.TestCase):
                     speaker.transfer(old, new)
 
     def test_speaker_options_require_inputs(self):
+        for dap, keep in ((None, False), (Path("dap.xml"), True)):
+            with self.assertRaisesRegex(ValueError, "--lfe requires"):
+                build_zip.build(None, None, None, dap, keep, Path("lfe.so"))
         with self.assertRaisesRegex(ValueError, "requires --spatial"):
             build_zip.build(None, None, speaker_dap=Path("dap.xml"))
         with self.assertRaisesRegex(ValueError, "requires --speaker-dap"):
@@ -233,8 +236,23 @@ class Combined(unittest.TestCase):
             with patch.object(build_zip, "PIN", build_zip.sha(b"studio")):
                 with self.assertRaises(ValueError):
                     build_zip.build(library, root / "bad.zip", root)
-                with patch.object(build_zip, "SPATIAL_PIN", build_zip.sha(manifest)):
+                original_sha = build_zip.sha
+                def fixture_sha(data):
+                    return build_zip.SPATIAL_PIN if data == manifest else original_sha(data)
+
+                with patch.object(build_zip, "sha", fixture_sha):
                     build_zip.build(library, root / "ok.zip", root)
+                    adapter = root / "extra.so"
+                    with patch.object(build_zip.speaker, "transfer", return_value=b"speaker"):
+                        with self.assertRaisesRegex(ValueError, "Unexpected speaker LFE"):
+                            build_zip.build(library, root / "bad.zip", root, library, lfe=adapter)
+                        with patch.object(build_zip, "LFE_PIN", build_zip.sha(b"")):
+                            build_zip.build(library, root / "lfe.zip", root, library, lfe=adapter)
+                    with ZipFile(root / "lfe.zip") as archive:
+                        self.assertIn("spatial/libstudiolfe.so", archive.namelist())
+                        self.assertIn(b"lib=libstudiolfe.so", archive.read("spatial.sh"))
+                        digest = build_zip.sha(archive.read("spatial/SHA256SUMS"))
+                        self.assertIn(digest.encode(), archive.read("common.sh"))
                 with ZipFile(root / "ok.zip") as archive:
                     self.assertEqual(archive.read("spatial/SHA256SUMS"), manifest)
                     self.assertNotIn("spatial/extra.so", archive.namelist())
