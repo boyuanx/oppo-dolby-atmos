@@ -58,7 +58,7 @@ On the idle Find X9 Ultra, all 12 offline renders from the reference build match
 
 The Oppo spatializer output profile lists A2DP, A2DP headphones and BLE headset with 48 kHz stereo PCM. The phone can render a 7.1.4 input to two ears before Bluetooth encoding. The profile alone does not verify a connected earbud session.
 
-With a known Atmos track playing in Apple Music and Studio enabled, run `python3 runtime/bluetooth_route.py "$OPPO"`. The check matches one playing session to its live JOC decoder, active 12-channel track, Studio effect, Oplus spatializer and Bluetooth output. It reads diagnostics without saving dumps or changing settings. A pass cannot establish acoustic quality or head tracking. During the test the phone had only the speaker selected and Apple Music was paused.
+With a known Atmos track playing in Apple Music and Studio enabled, run `python3 runtime/bluetooth_route.py "$OPPO"`. The check matches one playing session to its live JOC decoder, active 12-channel track, Studio effect, Oplus spatializer and Bluetooth output. It reads diagnostics without saving dumps or changing settings. A pass cannot establish acoustic quality or head tracking. On Beo Grace the live JOC player used a stereo A2DP mixer with spatialization inactive. The diagnostic reports this separately and returns failure because the spatializer was absent.
 
 Add `--timing` to check the processing period on Bluetooth, wired or USB
 headphones. The diagnostic requires matching input and output frame counts
@@ -341,6 +341,16 @@ nonpositive `marginUs`. Reply 300 must pass the same prefix, fade and
 stock tail checks as trials 2–4. A successful fade alone cannot identify
 the failed exchange. The measured adapter reports its failure reason
 at teardown to keep logging out of the queue exchange.
+
+### Stock layout comparison
+
+Use `ROOMLAB_PACED=1 ROOMLAB_LAYOUTS=1` for the factory. Compare the
+`stock` adapter with the buffered unity-gain session adapter on separate
+muted images. Each layout opens a fresh instance and sends its active
+channel count before START. Require nonempty output, distinct fingerprints
+for stereo, 5.1 and 7.1, identical repeated stereo and matching fingerprints
+between builds. This tests queue routing and leaves 7.1.4 to the session
+suite.
 
 ### Missing worker and buffering
 

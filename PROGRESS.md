@@ -32,6 +32,30 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Beo Grace over Bluetooth
+
+With Beo Grace connected and Apple Music playing, the JOC decoder fed
+48 kHz 7.1.4 to a regular mixer. Its A2DP output had two channels and
+a normal frame count of 960. Android reported spatialization disabled
+for this route, level zero and no spatializer output. OplusAudioX was
+present. Studio and the Oplus spatializer were absent from the active
+chain. Studio requires a spatialized player for its 12-channel path.
+The user found no spatial audio switch for the earbuds.
+
+The 20 ms mixer period does not measure the spatializer or Bluetooth
+latency. This route bypasses the proposed spatializer adapter. No
+playback, settings or effects were changed on the phone.
+
+### 2026-12-15 · Other player layouts
+
+On the muted emulator, direct factory calls to the unwrapped Oplus
+effect crashed during descriptor access. The stock control therefore
+used the existing Binder wrapper. Without the active channel count,
+stereo, 5.1 and 7.1 gave identical fingerprints. With explicit counts
+the fingerprints differed across layouts. The guarded adapter returned
+the original queues and matched the stock control for stereo, 5.1,
+7.1 and stereo again on fresh instances.
+
 ### 2026-12-15 · Binder death and replacement
 
 Four OwnerLab runs in one emulator app process each accepted two real
