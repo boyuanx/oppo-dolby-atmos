@@ -368,6 +368,31 @@ silent prefix. Check worker hops separately since delayed stock can
 produce the same peak. To isolate polling overhead use `--ez finalOnly true`
 and inspect audio policy at each switch instead of polling the track.
 
+### Stock level comparison
+
+The default relay keeps its −20 dB trim. For a muted synthetic trial,
+set `ROOMLAB_STOCK_LEVEL=1` and `ROOMLAB_MEASURE=1` on the `native-dms`
+adapter build. The candidate uses unity gain for stock. Compare the
+missing-worker paced client's `digest` directly with the stock control's
+`digest` after staging compensation. Check for nonempty post-fade
+comparisons with zero mismatches when the worker exits.
+
+For an active renderer, `prepared level` compares each complete 480-frame
+stereo window to delayed stock before the output queue. Require positive
+`windows` and zero `excess` (peak above stock or energy above stock by
+more than one part per million). The last queued return can be discarded
+on stop. The counters exclude partial windows and do not measure the
+speaker path, perceived loudness or device volume.
+
+The 96-frame transition uses a common gain for both ears. If stock is
+silent it mutes immediately. Check this case and the peak and energy
+limits on the host from the repository root.
+
+```sh
+clang++ -std=c++20 -fsanitize=address,undefined product/effect/spatial/framework/level_test.cpp -o "$OUT/level-test"
+"$OUT/level-test"
+```
+
 ### Process isolation in RoomLab
 
 The fourth argument of `framework/build_adapter.sh` selects a build.

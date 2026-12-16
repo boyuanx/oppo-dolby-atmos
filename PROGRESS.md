@@ -32,6 +32,29 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Stock level and fallback
+
+The opt-in [stock level experiment](product/effect/spatial/README.md#stock-level-comparison)
+removes the lab trim from the stock reference and fallback. Three
+missing-worker trials matched the unattenuated stock fingerprint after
+staging compensation. The transition now limits the held sample against
+the next 96 frames of stock. Silent stock immediately mutes that sample.
+
+In the final paced trial set, all 2,253 requests met their deadlines.
+All 4,506 complete prepared windows stayed within the peak and energy
+limits. Healthy runs matched the stock pulse peak and produced 87.35%
+of stock energy over the test signal. After worker loss, 830,208 samples
+matched delayed stock after the transition. The worker reattached.
+
+The muted wired route test hit a 75.110 ms connection timeout on first
+open, stayed on stock and attached on reconnect. Continuous tones with
+the worker active measured 68.68% and 73.62% of stock energy across the
+two headphone segments. Two post-reconnect trials with only an isolated
+marker measured 0.0271% of stock energy despite the expected peak timing.
+The cause is unresolved. Separate raw worker levels from limiter gain
+before changing output levels. No speaker or phone gain was measured.
+The default build retains the lab trim.
+
 ### 2026-12-15 · Wired route changes during playback
 
 On the muted RoomLab image a single synthetic AudioTrack switched
