@@ -13,8 +13,10 @@ soft reboot verified fresh automatic startup of the companion, audio
 effects, LFE adapter and recovery guard with this version installed.
 The tuning directory permissions are fixed on the phone and in
 the installer. Xiaomi DAP speaker settings and the LFE adapter are installed. All four profiles
-produce distinct digital outputs on the Dolby reference clip. The earlier
-“Lucky” results apply to the previous spatializer tuning.
+produce distinct digital outputs on the Dolby reference clip. The boot-started
+helper also attached to “Lucky” in Apple Music with all four profiles.
+The isolated 80 Hz test confirms LFE routing. The live song excerpts
+yielded no measurable LFE-only signal.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -71,6 +73,25 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Apple Music after the Studio 0.24.0 soft reboot
+
+Only Apple Music was opened. A temporary controller replayed “Lucky” by
+Britney Spears from 1:00 for ten seconds per profile at volume 10/160.
+All four passes showed the Dolby E-AC-3 JOC decoder, a 48 kHz 7.1.4
+insert controlled by the boot-started helper, ten-band processing and
+zero partial or empty mixer underruns. The adapter ran on 508/508 blocks
+in Dynamic and 509/509 each in Music and Voice. Movie used native LFE
+with no additional fold on its 508 blocks. These counts measure routing,
+regardless of whether any LFE samples are nonzero.
+
+Separate passes temporarily controlled the existing insert to solo LFE
+near 1:03 and 1:41. The spatializer output meter showed no detectable
+signal during the LFE windows. At the second passage it registered the
+front-left solo and the restored mix in each profile. This does not
+locate the silence upstream or establish what is in the original master.
+See the [isolated speaker tests](evidence/oppo-live/speaker/README.md)
+for a known nonzero LFE input. No microphone or stream recording was used.
 
 ### 2026-12-16 · Studio 0.24.0 and LFE soft reboot
 
