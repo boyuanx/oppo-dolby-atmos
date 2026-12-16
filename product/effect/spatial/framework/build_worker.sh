@@ -11,6 +11,7 @@ trap 'rm -rf "$gen"' EXIT
     -I"$eq/android.media.audio.eraser.types" -I"$eq/effect" -I"$src" \
     -h"$gen" -o"$gen" "$src/local/audio/ISpatializer.aidl"
 extra+=(-DROOMLAB_MODEL -DROOMLAB_WORKER -I"$gen" "$gen/local/audio/ISpatializer.cpp")
+# native-fallback is deprecated; it remains for historical lab builds.
 if [[ "$4" == native-verified || "$4" == native-compatible || "$4" == native-fallback ]]; then
     extra+=(-DROOMLAB_VERIFIED)
 elif [[ " ${extra[*]} " == *" -DROOMLAB_NATIVE "* ]]; then

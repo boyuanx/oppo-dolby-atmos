@@ -27,6 +27,7 @@ constexpr float stockGain = ProfileRenderer::trim;
 class Alternate {
 #ifdef ROOMLAB_NATIVE
 #ifdef ROOMLAB_FALLBACK
+    // Deprecated bypass-free fallback mode.
     static constexpr int delay = ProfileRenderer::delay;
 #else
     static constexpr int delay = 1216;

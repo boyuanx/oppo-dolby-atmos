@@ -34,7 +34,11 @@ case ${4:-stock} in
             touch "$out/with-dms"
         fi
         if [[ "$4" == native-compatible ]]; then extra+=(-DROOMLAB_PATCH_CHECK); fi
-        if [[ "$4" == native-fallback ]]; then extra+=(-DROOMLAB_FALLBACK); fi
+        if [[ "$4" == native-fallback ]]; then
+            # Deprecated: the compatibility-enabled native route is the active lab path.
+            echo "warning: native-fallback is deprecated; use native-compatible" >&2
+            extra+=(-DROOMLAB_FALLBACK)
+        fi
         if [[ "$4" == worker-loss ]]; then extra+=(-DROOMLAB_LOSS); fi
         if [[ "$4" == worker-stop-stall ]]; then extra+=(-DROOMLAB_STOP_STALL); fi
         if [[ "$4" == native-open-stall ]]; then extra+=(-DROOMLAB_OPEN_STALL); fi

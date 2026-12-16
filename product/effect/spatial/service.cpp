@@ -239,6 +239,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
             __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "DMS reachable=%d", available);
             if (!available) {
 #ifdef ROOMLAB_FALLBACK
+                // Deprecated bypass-free fallback; use native-compatible for the active lab path.
                 effect = makeReference();
                 vendor = false;
                 __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "fallback model DMS");
@@ -258,6 +259,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
                             rc.isOk(), compatibility.load());
         if (rc.isOk() && vendor && compatibility != 1) {
 #ifdef ROOMLAB_FALLBACK
+            // Deprecated bypass-free fallback; retained for historical lab builds only.
             effect->close();
             *out = {};
             effect = makeReference();
