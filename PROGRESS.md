@@ -10,7 +10,7 @@ helper automatically with the EQ enabled. The same helper followed live
 Apple Music playback across stereo and 7.1.4 without a panel launch.
 Studio 0.23.0 is now installed with the four Dolby profiles on the main
 panel. The tuning directory permissions are fixed on the phone and in
-the installer. Xiaomi DAP speaker settings are installed. All four profiles
+the installer. Xiaomi DAP speaker settings and the LFE adapter are installed. All four profiles
 produce distinct digital outputs on the Dolby reference clip. The earlier
 “Lucky” results apply to the previous spatializer tuning.
 
@@ -70,6 +70,16 @@ phone.
 
 ## Milestones
 
+### 2026-12-16 · Speaker LFE preservation
+
+The installed adapter folds the LFE channel into the fronts before the
+nonvirtualized 7.1.4 speaker downmix. The DAP XML is unchanged. Movie
+continues to use its own virtualizer. All 12 test inputs now reach stereo
+in all four profiles. The same 16-second Dolby clip completed four live
+passes with no underruns. See the [speaker checks](evidence/oppo-live/speaker/README.md).
+The active overlay and persistent module were updated and verified after
+an idle audio restart. This revision has not undergone a reboot test.
+
 ### 2026-12-16 · Xiaomi DAP speaker profiles
 
 Transferred the four matched ODM speaker endpoints into the OPPO software
@@ -77,7 +87,7 @@ spatializer and installed the selected build in the active overlay and
 persistent module. The original Xiaomi hardware DSP remains unmeasured.
 The [comparison](evidence/oppo-live/speaker/README.md) includes the exact
 speaker settings and a separate variant retaining virtualization. The
-installed settings omit isolated LFE in Dynamic, Music and Voice.
+initial transfer omitted isolated LFE in Dynamic, Music and Voice.
 
 All four live AudioTrack runs of the same Dolby clip reached 768,000 frames
 on the built-in speaker with zero underruns. Movie used mode 15. Music,

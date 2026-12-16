@@ -35,8 +35,19 @@ Omit the flag to rebuild the previous package.
 The transfer preserves the spatializer’s shared settings, headphone
 profiles and speaker calibration. Only Movie keeps virtualization on.
 On this OPPO the other three profiles omit isolated LFE in a 7.1.4 test.
-Add `--keep-virtualizer` to keep all twelve channels at the cost of less
-contrast between Movie and Music. See the [speaker comparison](../../../evidence/oppo-live/speaker/README.md).
+Use `--lfe /path/to/libstudiolfe.so` to retain all twelve channels while
+keeping Xiaomi’s speaker settings. Build this optional AIDL adapter with
+the same effect headers, FMQ dependencies and cross lab as the Studio kit.
+
+```sh
+bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" build/libstudiolfe.so
+```
+
+The adapter is pinned to the tested build. For a single built-in speaker
+route at 48 kHz and 7.1.4 float, it adds half the LFE signal to each front
+input in Dynamic, Music and Voice, limited by available headroom. Movie
+already includes LFE. The alternative `--keep-virtualizer` changes the XML
+and is incompatible with `--lfe`. See the [speaker comparison](../../../evidence/oppo-live/speaker/README.md).
 
 ## Installation and status
 
