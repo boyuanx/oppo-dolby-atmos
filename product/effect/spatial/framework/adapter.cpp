@@ -169,7 +169,11 @@ class Adapter final : public BnEffect {
 #ifdef ROOMLAB_ROUTE_GUARD
                 // A level update during playback may mean the shared mix
                 // changed. It cannot establish the identity of any player.
+#ifdef ROOMLAB_MISSING_LEVEL
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "simulated missing level notification");
+#else
                 if (relay) relay->routeChanged();
+#endif
 #endif
                 auto result = original->setParameter(p);
                 if (!result.isOk()) return result;
