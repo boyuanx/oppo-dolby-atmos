@@ -1,6 +1,7 @@
 #pragma once
 #include <aaudio/AAudio.h>
 #include <atomic>
+#include <ctime>
 
 // Single control thread. The renderer and its cookie must remain valid until stop returns.
 class Playback {
@@ -29,7 +30,7 @@ class Playback {
     Playback& operator=(const Playback&) = delete;
     ~Playback() { stop(); }
 
-    bool start(void* cookie, void (*render)(void*, float*, int)) {
+    bool start(void* cookie, void (*render)(void*, float*, int), bool compact = false) {
         if (stream || !render) return false;
         AAudioStreamBuilder* builder = nullptr;
         if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return false;
@@ -50,10 +51,13 @@ class Playback {
         auto result = AAudioStreamBuilder_openStream(builder, &stream);
         AAudioStreamBuilder_delete(builder);
         if (result != AAUDIO_OK) return false;
+        const int burst = AAudioStream_getFramesPerBurst(stream);
         if (AAudioStream_getChannelCount(stream) != 2 ||
             AAudioStream_getSampleRate(stream) != 48000 ||
             AAudioStream_getFormat(stream) != AAUDIO_FORMAT_PCM_FLOAT ||
             AAudioStream_getSharingMode(stream) != AAUDIO_SHARING_MODE_SHARED ||
+            (compact && (burst <= 0 || burst > 48000 ||
+                         AAudioStream_setBufferSizeInFrames(stream, 2 * burst) <= 0)) ||
             AAudioStream_requestStart(stream) != AAUDIO_OK) {
             AAudioStream_close(stream);
             stream = nullptr;
@@ -69,6 +73,25 @@ class Playback {
     }
 
     int xruns() const { return stream ? AAudioStream_getXRunCount(stream) : -1; }
+    int bufferFrames() const { return stream ? AAudioStream_getBufferSizeInFrames(stream) : -1; }
+    int burstFrames() const { return stream ? AAudioStream_getFramesPerBurst(stream) : -1; }
+
+    // Control thread only. Estimate presentation of the next written frame.
+    // This measures the sink queue, excluding the upstream renderer.
+    bool queueMillis(double& result) const {
+        if (!stream) return false;
+        int64_t frame, nanos;
+        if (AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &frame, &nanos) != AAUDIO_OK)
+            return false;
+        const auto written = AAudioStream_getFramesWritten(stream);
+        timespec ts{};
+        if (clock_gettime(CLOCK_MONOTONIC, &ts) || written < frame || frame < 0 ||
+            written != AAudioStream_getFramesWritten(stream)) return false;
+        const auto age = int64_t(ts.tv_sec) * 1000000000 + ts.tv_nsec - nanos;
+        if (age < 0 || age > 250000000) return false;
+        result = double(written - frame) / 48.0 - double(age) / 1000000.0;
+        return result >= 0;
+    }
 
     bool stop() {
         if (!stream) return true;

@@ -18,43 +18,17 @@ constexpr int samples = 480 * 12;
 // The Xiaomi software effect's direct path arrives at frame 1,216 in calibration captures.
 constexpr int vendorDelay = 1216;
 constexpr float vendorProfileTrim = 1.f;
+constexpr int returnDelay = 317; // Synthetic second renderer, intentionally off the block boundary.
 #include "../offline_fmq.h"
 #include "session.h"
 #include "bridge.h"
 #include "playback.h"
 
-static float syntheticSample(int pos, int channel) {
-    if (pos < 0 || pos >= 144000) return 0;
-    return .002f * ((pos * (channel + 1) % 257) - 128) / 128;
-}
+#include "stimulus.h"
+#include "stock_effect.h"
+#include "stock_ring.h"
 
-static int expectedFrames(int delay) {
-    return ((144000 + delay + 479) / 480) * 480;
-}
-
-// Record the vendor effect's own offline output before opening a live endpoint.
-static bool vendorExpected(int nc, int profile, std::vector<float>& expected) {
-    Session session;
-    auto e = session.connect("vendor");
-    if (!e || !e->isRemote()) return false;
-    IEffect::OpenEffectReturn mq;
-    Stream stream;
-    if (!ok(e->open(48000, nc, &mq), "expected open") || !ok(e->setEnabled(true), "expected level") ||
-        !ok(e->setProfile(profile), "expected profile") ||
-        !stream.bind(mq, 480*nc, 960) || !ok(e->start(), "expected start")) return false;
-    expected.resize(expectedFrames(vendorDelay)*2);
-    std::array<float, 480 * 12> input{};
-    for (int t = 0; t < expectedFrames(vendorDelay); t += 480) {
-        for (int i = 0; i < 480; ++i)
-            for (int ch = 0; ch < nc; ++ch)
-                input[i*nc+ch] = syntheticSample(t+i, ch);
-        if (!stream.process(input.data(), t/480)) return false;
-        std::copy_n(input.data(), 960, expected.data()+t*2);
-    }
-    if (!ok(e->stop(), "expected stop") || !ok(e->close(), "expected close")) return false;
-    e.reset();
-    return session.finish();
-}
+#include "expected.h"
 
 struct Source {
     Bridge& bridge;
@@ -63,14 +37,27 @@ struct Source {
     const bool vendor;
     const int profileDelay;
     const float profileTrim;
+    const bool parallel;
+    const bool limited;
+    double blockEnergy = 0, returnEnergy = 0, totalEnergy = 0, totalStock = 0;
+    float blockPeak = 0, returnPeak = 0;
+    int checkedBlocks = 0, lateFrames = 0, excessBlocks = 0, dryErrors = 0;
+    int minSlack = 144480;
     std::vector<float> expected{};
+    std::vector<float> stock{};
+    std::unique_ptr<StockRing> ring{};
+    std::atomic<bool> stockFailed{false};
     int verifiedWet = 0;
+    float stockAt(int frame, int ear) const {
+        return frame >= 0 && frame < int(stock.size()/2) ? stock[frame*2+ear] : 0.f;
+    }
     int position = 0;
     float peak = 0;
     bool exact = true;
     int firstDry = -1;
     int verifiedDry = 0;
     std::array<float, 480 * 12> input{};
+    std::array<float, 960> stereo{};
     std::atomic<int> progress{0};
     std::atomic<bool> primed{false};
     int burst = 0, previous = 0;
@@ -91,27 +78,73 @@ struct Source {
             for (int i = 0; i < n; ++i)
                 for (int ch = 0; ch < nc; ++ch)
                     input[i*nc+ch] = syntheticSample(position+i, ch);
-            bridge.process(input.data(), output, n);
-            if (bridge.fallback && firstDry < 0) firstDry = (bridge.processed * 480) + Bridge::delayFrames;
+            if (ring) {
+                n = std::min(n, 480-position%480);
+                const int total = int(stock.size()/2);
+                const int copied = std::min(n, total-position);
+                if (copied > 0 && !ring->push(input.data(), copied)) stockFailed = true;
+                if (position%480 == 0) {
+                    const int first = position-bridge.latency()-profileDelay+stockDelay;
+                    const int begin = std::max(first, 0);
+                    const int length = std::min(first+480, total) - begin;
+                    if (first >= 0 && first+480 <= total)
+                        minSlack = std::min(minSlack, int(ring->ready())-first-480);
+                    if (length > 0 && !ring->read(begin, stereo.data()+(begin-first)*2, length)) {
+                        lateFrames += length;
+                        stockFailed = true;
+                    }
+                    if (!bridge.supplyAligned(stereo.data())) exact = false;
+                    stereo.fill(0);
+                }
+                if (stockFailed) {
+                    exact = false;
+                    bridge.process(input.data(), output, n, nullptr);
+                }
+            } else if (parallel) {
+                for (int i = 0; i < n; ++i)
+                    for (int ear = 0; ear < 2; ++ear)
+                        stereo[i*2+ear] = stock.empty() ? -syntheticSample(position+i-returnDelay, ear)
+                                                       : stockAt(position+i, ear);
+            }
+            if (!stockFailed) bridge.process(input.data(), output, n, parallel ? stereo.data() : nullptr);
+            if (bridge.fallback && firstDry < 0) firstDry = (bridge.processed * 480) + bridge.latency();
             for (int i = 0; i < 2*n; ++i) {
                 peak = std::max(peak, std::abs(output[i]));
                 int t = position + i/2, ear = i%2;
-                auto in = [&](int ch) { return syntheticSample(t-Bridge::delayFrames-(profiled ? profileDelay : 0), ch); };
+                auto in = [&](int ch) { return syntheticSample(t-bridge.latency()-(profiled ? profileDelay : 0), ch); };
                 if (!std::isfinite(output[i]) || std::abs(output[i]) > (vendor ? 1.f : .01f)) {
                     exact = false;
                     output[i] = 0;
                 }
-                int remote = t-Bridge::delayFrames;
+                int remote = t-bridge.latency();
+                if (limited && remote >= 0 && (firstDry < 0 || t < firstDry)) {
+                    float ref = stockAt(remote-profileDelay+stockDelay, ear);
+                    blockEnergy += double(output[i])*output[i];
+                    returnEnergy += double(ref)*ref;
+                    blockPeak = std::max(blockPeak, std::abs(output[i]));
+                    returnPeak = std::max(returnPeak, std::abs(ref));
+                    if (remote%480 == 479 && ear == 1) {
+                        if (blockEnergy > returnEnergy * 1.00001 + 1e-12 ||
+                            blockPeak > returnPeak + 1e-7f) ++excessBlocks;
+                        totalEnergy += blockEnergy;
+                        totalStock += returnEnergy;
+                        ++checkedBlocks;
+                        blockPeak = returnPeak = 0;
+                        blockEnergy = returnEnergy = 0;
+                    }
+                }
                 if (profiled && remote >= profileDelay && remote < 144000+profileDelay && (firstDry < 0 || t < firstDry)) {
-                    if (std::abs(expected[remote*2+ear]-output[i]) > .0000001f) exact = false;
+                    if (!limited && std::abs(expected[remote*2+ear]-output[i]) > .0000001f) exact = false;
                     ++verifiedWet;
                 }
                 if (!profiled && nc == 2 && output[i] != in(ear)) exact = false;
-                if (firstDry >= 0 && t >= firstDry + 96 && t < 144000 + Bridge::delayFrames + (profiled ? profileDelay : 0)) {
+                if (firstDry >= 0 && t >= firstDry + 96 && t < 144000 + bridge.latency() + (profiled ? profileDelay : 0)) {
                     float dry = nc == 2 ? in(ear) : .30f*in(ear) + .09f*in(2) + .03f*in(3)
                         + .16f*(in(4+ear)+in(6+ear)) + .12f*in(8+ear) + .10f*in(10+ear);
+                    if (parallel) dry = stock.empty() ? -in(ear) :
+                        stockAt(t-bridge.latency()-profileDelay+stockDelay, ear);
                     if (profiled) dry *= profileTrim;
-                    if (std::abs(output[i] - dry) > .0000001f) exact = false;
+                    if (std::abs(output[i] - dry) > .0000001f) ++dryErrors;
                     ++verifiedDry;
                 }
             }
@@ -135,6 +168,49 @@ struct Source {
     }
 };
 
+// Consume only blocks already submitted by the source callback. The
+// saved response is used only as a test oracle. Never wait in the callback.
+struct StockPump {
+    Source& src;
+    std::atomic<bool> stop{false}, started{false};
+    std::atomic<int> result{-1};
+    StockThread thread;
+
+    explicit StockPump(Source& source) : src(source) {}
+    ~StockPump() {
+        stop = true;
+        thread.join();
+    }
+    bool start() {
+        src.ring = std::make_unique<StockRing>();
+        if (!thread.start([this] {
+            result = withStock([&](Stream& stock) {
+                started = true;
+                for (int t = 0; t < int(src.stock.size()/2); t += 480) {
+                    StockRing::Block* block;
+                    while (!(block = src.ring->pending())) {
+                        if (stop || src.stockFailed) return 1;
+                        usleep(250);
+                    }
+                    if (!stock.process(block->data(), t/480)) return 2;
+                    if (memcmp(block->data(), src.stock.data()+t*2, 960*sizeof(float))) return 3;
+                    src.ring->publish();
+                }
+                return 0;
+            });
+        })) return false;
+        auto limit = Clock::now()+std::chrono::seconds(3);
+        while (!started && result == -1 && Clock::now() < limit)
+            usleep(1000);
+        return started;
+    }
+    bool finish() {
+        thread.join();
+        printf("concurrent_stock_frames=%d result=%d\n", int(src.ring->ready()), result.load());
+        return result == 0;
+    }
+};
+
 int main(int argc, char** argv) {
     if (argc != 3 && argc != 4) return 2;
     if (argc == 4 && (strlen(argv[3]) != 1 || *argv[3] < '0' || *argv[3] > '3')) return 2;
@@ -147,10 +223,18 @@ int main(int argc, char** argv) {
     const char* backend = getenv("SPATIAL_BACKEND");
     if (backend && strcmp(backend, "reference") && strcmp(backend, "vendor")) return 2;
     const bool vendor = backend && !strcmp(backend, "vendor");
+    const char* second = getenv("SPATIAL_PARALLEL");
+    const bool dual = second && !strcmp(second, "dual");
+    const bool limited = dual || (second && !strcmp(second, "limited"));
+    const bool replay = limited || (second && !strcmp(second, "stock"));
+    if (replay && (!vendor || nc != 12)) return 2;
+    const bool parallel = replay || (second && !strcmp(second, "1"));
+    const int returnFrames = replay ? stockDelay : parallel ? returnDelay : 0;
+    if (parallel && !profiled) return 2;
     if (vendor && !profiled) return 2;
     const int profileDelay = vendor ? vendorDelay : ProfileRenderer::delay;
     const float profileTrim = vendor ? vendorProfileTrim : ProfileRenderer::trim;
-    const int end = 144000 + Bridge::delayFrames + (profiled ? profileDelay : 0);
+    const int end = 144000 + (dual ? Bridge::concurrentFrames : Bridge::delayFrames) + (profiled ? profileDelay : 0);
     std::vector<float> expected;
     if (vendor && !vendorExpected(nc, *argv[3]-'0', expected)) return 9;
     Session session;
@@ -162,21 +246,58 @@ int main(int argc, char** argv) {
         !stream.bind(mq, 480*nc, 960) ||
         !ok(e->start(), "start")) return 3;
     {
-        Bridge bridge(stream, nc, profiled, profileDelay, profileTrim);
-        Source source{bridge, nc, profiled, vendor, profileDelay, profileTrim};
+        Bridge bridge(stream, nc, profiled, profileDelay, profileTrim, returnFrames, limited, dual);
+        Source source{bridge, nc, profiled, vendor, profileDelay, profileTrim, parallel, limited};
+        if (parallel) printf("parallel_return_delay=%d\n", returnFrames);
+        if (replay) {
+            FILE* f = fopen("stock.f32", "rb");
+            if (!f) return 11;
+            source.stock.resize(2 * expectedFrames(stockDelay));
+            auto& data = source.stock;
+            bool valid = fread(data.data(), sizeof(float), data.size(), f) == data.size() &&
+                         fgetc(f) == EOF && !ferror(f);
+            fclose(f);
+            if (!valid || !std::all_of(data.begin(), data.end(), [](float x) {
+                    return std::isfinite(x) && std::abs(x) <= .1f;
+                })) return 11;
+            double wetEnergy = 0, stockEnergy = 0;
+            for (int i = 0; i < 144000*2; ++i) {
+                float x = data[i+stockDelay*2], y = expected[i+vendorDelay*2];
+                if (!std::isfinite(y)) return 11;
+                wetEnergy += y*y;
+                stockEnergy += x*x;
+            }
+            if (stockEnergy <= 0 || wetEnergy <= 0) return 11;
+            printf("vendor_minus_stock_db=%.3f\n", 10*std::log10(wetEnergy/stockEnergy));
+        }
         if (profiled && vendor) source.expected = std::move(expected);
         else if (profiled) source.prepare(*argv[3]-'0');
+        StockPump pump(source);
+        if (dual && !pump.start()) return 13;
         int xruns = -1, injected = -1;
         if (playback) {
             Playback sink;
-            if (!sink.start(&source, Source::callback)) return 4;
+            std::vector<double> queue;
+            queue.reserve(800);
+            const char* compact = getenv("SPATIAL_TWO_BURSTS");
+            const bool twoBursts = compact && !strcmp(compact, "1");
+            if (!sink.start(&source, Source::callback, twoBursts)) return 4;
+            const int buffer = sink.bufferFrames(), burst = sink.burstFrames();
+            printf("buffer_frames=%d burst_frames=%d\n", buffer, burst);
             // The sink can request its entire hardware buffer before the first clock tick.
             usleep(150000);
             source.primed = true;
             auto limit = Clock::now() + std::chrono::seconds(8);
             while (source.progress.load() < end && sink.healthy() && Clock::now() < limit) {
+                double ms;
+                if (source.progress.load() >= 24000 && sink.queueMillis(ms)) queue.push_back(ms);
                 if (liveFault && injected < 0 && source.progress.load() >= 38400) {
-                    if (bridge.needsReconnect()) return 9;
+                    if (bridge.needsReconnect()) {
+                        sink.stop();
+                        fprintf(stderr, "Early fallback before requested exit: progress=%d burst=%d late=%d\n",
+                                source.position, source.burst, source.lateFrames);
+                        return 9;
+                    }
                     injected = source.progress.load();
                     session.releaseWorker();
                 }
@@ -184,6 +305,16 @@ int main(int argc, char** argv) {
             }
             xruns = sink.xruns();
             if (!sink.stop() || source.position < end) return 5;
+            std::sort(queue.begin(), queue.end());
+            printf("delay_frames=%d queue_samples=%zu", end - 144000, queue.size());
+            if (!queue.empty())
+                printf(" queue_p50_ms=%.2f queue_p95_ms=%.2f", queue[queue.size()/2],
+                       queue[queue.size()*95/100]);
+            printf("\n");
+            if (twoBursts && (buffer != 2 * burst || queue.size() < 100)) {
+                fprintf(stderr, "Inconclusive two-burst timing experiment\n");
+                return 10;
+            }
         } else {
             auto start = Clock::now();
             float output[2*960];
@@ -199,8 +330,22 @@ int main(int argc, char** argv) {
                     int64_t(source.position)*1000000/48000));
             }
         }
-        printf("channels=%d frames=%d remote=%u fallback=%u peak=%.7f exact=%d xruns=%d burst=%d dry_samples=%d wet_samples=%d\n",
-               nc, source.position, bridge.processed, bridge.fallback, source.peak, source.exact, xruns, source.burst, source.verifiedDry, source.verifiedWet);
+        if (dual && !pump.finish()) return 14;
+        if (source.lateFrames || source.excessBlocks || source.dryErrors) source.exact = false;
+        if (dual) printf("stock_slack_frames=%d late_frames=%d excess_blocks=%d dry_errors=%d\n",
+                         source.minSlack, source.lateFrames, source.excessBlocks, source.dryErrors);
+        if (fault) {
+            const int fade = profiled || nc == 12 ? 96 : 0;
+            printf("release_request_frame=%d fade_start_frame=%d fully_dry_frame=%d transition_frames=%d\n",
+                   injected, source.firstDry, source.firstDry + fade, source.firstDry + fade - injected);
+        }
+        if (limited) {
+            if (!source.checkedBlocks || source.totalEnergy <= 0 || source.totalStock <= 0) return 12;
+            printf("limited_blocks=%d limited_minus_stock_db=%.3f\n", source.checkedBlocks,
+                   10*std::log10(source.totalEnergy/source.totalStock));
+        }
+        printf("channels=%d frames=%d remote=%u fallback=%u peak=%.7f %s=%d xruns=%d burst=%d dry_samples=%d wet_samples=%d\n",
+               nc, source.position, bridge.processed, bridge.fallback, source.peak, limited ? "bounds_ok" : "exact", source.exact, xruns, source.burst, source.verifiedDry, source.verifiedWet);
         if (!source.exact || source.peak <= 0 ||
             source.peak > (vendor ? 1.f : profiled ? .01f : .00201f) ||
             (profiled && source.verifiedWet < (fault ? 48000 : 288000)) ||

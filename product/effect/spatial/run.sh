@@ -7,9 +7,14 @@ mode=${3:---offline}
 case "$mode" in
     --offline|--paced) ;;
     --aaudio|--profiles) [[ "$target" != --oppo ]] || exit 2 ;;
-    --vendor-profiles) ;;
+    --vendor-profiles|--parallel|--stock-return|--limited-return|--dual-return|--endpoint-return) ;;
+    --two-bursts) [[ "$target" != --oppo ]] || exit 2 ;;
     *) exit 2 ;;
 esac
+experiment=$mode
+if [[ "$mode" == --two-bursts || "$mode" == --parallel || "$mode" == --*-return ]]; then
+    mode=--vendor-profiles
+fi
 if [[ "$target" == --oppo ]]; then
     serial=$(adb devices -l | awk '$2=="device" && /device:OP627CL1( |$)/ {print $1}')
     [[ -n "$serial" && "$serial" != *$'\n'* ]] || exit 2
@@ -44,6 +49,16 @@ if [[ "$mode" != --offline ]]; then
             [[ "${f##*/}" == libaudioutils.so ]] || files+=("$f")
         done
         files+=("$stage/dax-default-spatializer.xml")
+        if [[ "$experiment" == --*-return ]]; then
+            [[ $(wc -c < "$stage/stock.f32") -eq 1155840 ]] || exit 2
+            files+=("$stage/stock.f32")
+            if [[ "$experiment" == --endpoint-return ]]; then
+                files+=("$stage/spatial-endpoint")
+            fi
+            if [[ "$experiment" == --dual-return || "$experiment" == --endpoint-return ]]; then
+                files+=("${STOCK:?Stock lab directory}"/{libOplusSpatializerAidl.so,liboplus_audiox.so,libMNN.so,libc++_shared.so})
+            fi
+        fi
     else
         files+=("$stage"/android.*-ndk.so)
     fi
@@ -51,8 +66,13 @@ elif [[ -f "$stage/libswspatializeraidl.so" ]]; then
     files+=("$stage/dax-default-spatializer.xml")
 fi
 "${adb_cmd[@]}" push "${files[@]}" "$remote/" >/dev/null
-"${adb_cmd[@]}" shell "cd $remote && sh -s -- $mode $target" <<'ANDROID'
+"${adb_cmd[@]}" shell "cd $remote && sh -s -- $mode $target $experiment" <<'ANDROID'
 set -eu
+if test "$3" = --two-bursts; then export SPATIAL_TWO_BURSTS=1; fi
+if test "$3" = --parallel; then export SPATIAL_PARALLEL=1; fi
+if test "$3" = --stock-return; then export SPATIAL_PARALLEL=stock; fi
+if test "$3" = --limited-return; then export SPATIAL_PARALLEL=limited; fi
+if test "$3" = --dual-return; then export SPATIAL_PARALLEL=dual; fi
 export LD_LIBRARY_PATH=$PWD
 if test "$1" != --offline; then
     chmod 755 spatial-live spatial-service
@@ -63,9 +83,21 @@ if test "$1" != --offline; then
 </catalog>
 XML
         export XML_CATALOG_FILES=$PWD/catalog.xml
+        if test "$3" = --endpoint-return; then
+            chmod 755 spatial-endpoint
+            for id in 0 1 2 3; do
+                for testmode in paced disconnect; do
+                    echo "profile=$id endpoint=$testmode"
+                    timeout 15 ./spatial-endpoint "$id" "$testmode"
+                done
+            done
+            exit 0
+        fi
         modes='aaudio aaudio-disconnect'
         if test "$2" = --oppo; then modes='paced disconnect'; fi
-        for layout in stereo multichannel; do
+        layouts='stereo multichannel'
+        if test -n "${SPATIAL_PARALLEL:-}" && test "$SPATIAL_PARALLEL" != 1; then layouts=multichannel; fi
+        for layout in $layouts; do
             for id in 0 1 2 3; do
                 for testmode in $modes; do
                     echo "layout=$layout profile=$id mode=$testmode backend=vendor"

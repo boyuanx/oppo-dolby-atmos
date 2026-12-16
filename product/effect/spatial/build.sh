@@ -34,3 +34,7 @@ aarch64-linux-android36-clang++ "${args[@]}" -Wl,--export-dynamic -isystem "$eq/
     "${libs[@]}" "$eq/fmq"/lib{fmq,utils,cutils,base}.so -o "$out/spatial-service"
 aarch64-linux-android36-clang++ "${args[@]}" "$src/client.cpp" "${libs[@]}" -o "$out/spatial-client"
 aarch64-linux-android36-clang++ "${args[@]}" "$src/live.cpp" "${libs[@]}" -laaudio -o "$out/spatial-live"
+aarch64-linux-android36-clang++ "${args[@]}" "$src/stock.cpp" "${libs[@]}" -o "$out/spatial-stock"
+aarch64-linux-android36-clang++ "${args[@]}" -isystem "$eq/fmq" \
+    "$src/endpoint_test.cpp" "$src/endpoint_effect.cpp" "${libs[@]}" \
+    "$eq/fmq"/lib{fmq,utils,cutils,base}.so -o "$out/spatial-endpoint"
