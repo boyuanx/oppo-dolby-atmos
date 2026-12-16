@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <thread>
 #include <unistd.h>
+#include "level.h"
 
 namespace {
 using namespace aidl::android::hardware::audio::effect;
@@ -26,7 +27,10 @@ constexpr int staging = 0;
 #endif
 #include "../../offline_fmq.h"
 
-struct Control { uint64_t prefix = 0, tail = 0; };
+struct Control {
+    uint64_t prefix = 0, tail = 0, activePrefix = 0, prior = 0;
+    float stock[96*2]{};
+};
 
 bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     Parameter::Common c;
@@ -55,15 +59,26 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
             Spatialization::Level::MULTICHANNEL)));
     const auto opening = Clock::now();
     if (!ok(effect.open(c, std::nullopt, &mq), "open") ||
-        !stream.bind(mq, samples, frames*2) || !ok(effect.setParameter(level), "level") ||
+        !stream.bind(mq, samples, frames*2)) return false;
+#ifdef ROOMLAB_SESSION
+    AudioDeviceDescription hp;
+    hp.type = AudioDeviceType::OUT_HEADPHONE;
+    hp.connection = "analog";
+    auto device = Parameter::make<Parameter::deviceDescription>(
+        std::vector<AudioDeviceDescription>{hp});
+    if (!ok(effect.setParameter(device), "device")) return false;
+#endif
+    if (!ok(effect.setParameter(level), "level") ||
         !ok(effect.command(CommandId::START), "start")) return false;
 
     auto startup = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-opening);
     float block[samples];
-    // Compare separate stock and missing-worker images without storing any PCM.
+    // Only the synthetic transition needs a short in-memory stock reference.
     uint64_t digest = 14695981039346656037ULL, trimmed = digest;
 #ifdef ROOMLAB_SESSION
-    uint64_t prefix = digest, tail = digest;
+    uint64_t prefix = digest, tail = digest, prior = digest;
+    float previous[2]{};
+    bool transition = true;
 #endif
     auto update = [](uint64_t& value, float sample) {
         uint32_t bits;
@@ -85,6 +100,9 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
         }
         std::this_thread::sleep_until(due);
         auto start = Clock::now();
+#ifdef ROOMLAB_SESSION
+        if (run == 4 && n == 300 && !ok(effect.setParameter(device), "device update")) return false;
+#endif
         if (insert) {
             // Include both queue round trips in the 20 ms budget. The
             // synthetic interruption lasts one block, then Studio resumes.
@@ -107,6 +125,17 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
         wake = std::max(wake, us(start-due));
         worst = std::max(worst, us(end-due));
         late += end >= due+20ms;
+#ifdef ROOMLAB_SESSION
+        if (n == 299) std::copy_n(block + frames*2-2, 2, previous);
+        if (n == 300) {
+            if (run == 0) std::copy_n(block, 96*2, reference.stock);
+            if (run >= 2) {
+                float expected[96*2];
+                fadeToStock(expected, reference.stock, previous, 96);
+                transition = std::equal(expected, expected+96*2, block);
+            }
+        }
+#endif
         bool signal = false;
         for (int i = 0; i < frames*2; ++i) {
             if (!std::isfinite(block[i]) || std::abs(block[i]) > .1f) return false;
@@ -115,9 +144,10 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
                 continue;
             }
 #ifdef ROOMLAB_SESSION
-            // Skip the interrupted block and the complete transition.
-            if (n < 300+staging) update(prefix, block[i]);
-            if (n >= 301+staging) update(tail, block[i]);
+            // Include the already-prepared reply from the first post-fade sample.
+            if (n < 300) update(prefix, block[i]);
+            if (n == 299) update(prior, block[i]);
+            if (n > 300 || (n == 300 && i >= 96*2)) update(tail, block[i]);
 #endif
             update(digest, block[i]);
             update(trimmed, .1f * block[i]);
@@ -138,10 +168,18 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
         (unsigned long long)trimmed);
     int innerPeak = peakFrame - staging*frames;
 #ifdef ROOMLAB_SESSION
-    if (run == 0) reference = {prefix, tail};
+    if (run == 0) {
+        reference.prefix = prefix;
+        reference.tail = tail;
+        reference.prior = prior;
+    }
+    if (run == 1) reference.activePrefix = prefix;
     bool stockPrefix = prefix == reference.prefix, stockTail = tail == reference.tail;
-    __android_log_print(ANDROID_LOG_INFO, "RoomPace", "trial=%d stockPrefix=%d stockTail=%d",
-                        run, stockPrefix, stockTail);
+    bool activePrefix = prior != reference.prior && prefix == reference.activePrefix;
+    __android_log_print(ANDROID_LOG_INFO, "RoomPace",
+        "trial=%d stockPrefix=%d stockTail=%d activePrefix=%d fadeMatch=%d",
+        run, stockPrefix, stockTail, activePrefix, transition);
+    if (run && (!activePrefix || !transition)) return false;
     if (stockPrefix != (run == 0) || stockTail != (run != 1) || innerPeak == 296) return false;
 #endif
     return !late && active >= 648 &&
@@ -155,11 +193,11 @@ void runTrials() {
         AServiceManager_checkService("android.hardware.audio.effect.IFactory/default")));
     Control reference;
 #ifdef ROOMLAB_SESSION
-    constexpr int first = 0; // Delayed stock without the insert.
+    constexpr int first = 0, last = 4; // Delayed stock without the insert.
 #else
-    constexpr int first = 1;
+    constexpr int first = 1, last = 3;
 #endif
-    for (int run = first; run <= 3; ++run) {
+    for (int run = first; run <= last; ++run) {
         std::shared_ptr<IEffect> effect;
         __android_log_print(ANDROID_LOG_INFO, "RoomPace", "begin=%d", run);
         if (!factory || !ok(factory->createEffect(id, &effect), "create") || !effect) {
