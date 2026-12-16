@@ -328,7 +328,11 @@ public final class Panel extends Activity {
         }
         presets.removeAllViews();
         presetChip("Flat").setOnClickListener(v -> choosePreset(0));
-        presetChip("Custom").setOnClickListener(v -> choosePreset(3));
+        Button add = presetChip("+");
+        add.setMinWidth(dp(44));
+        add.setTextSize(21);
+        add.setContentDescription("Save current settings as a new preset");
+        add.setOnClickListener(v -> savePreset(snapshot(), () -> presetDialog.dismiss()));
         try {
             savedPresets = PresetLibrary.load(Monitor.prefs(this));
             savedPresets.entries.forEach((name, curve) -> {
@@ -345,6 +349,7 @@ public final class Panel extends Activity {
 
     private Button presetChip(String name) {
         Button b = chip(presets, name, 44);
+        style(b, false);
         b.getLayoutParams().width = ViewGroup.LayoutParams.WRAP_CONTENT;
         b.setSingleLine();
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -454,7 +459,7 @@ public final class Panel extends Activity {
             update.setSelected(true);
         }
         Button save = action(row(card), "+  Save as new  ·  " + current.hz.length + " bands",
-                () -> savePreset(current));
+                () -> savePreset(current, this::showPresets));
         save.setSelected(!edited && !upgrade);
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int w, int h) {
@@ -513,7 +518,7 @@ public final class Panel extends Activity {
                 && a.mix.encode().equals(b.mix.encode());
     }
 
-    private void savePreset(CurveSettings current) {
+    private void savePreset(CurveSettings current, Runnable finish) {
         LinearLayout card = sheet("Save preset");
         EditText input = new EditText(this);
         input.setHint("Preset name");
@@ -525,7 +530,7 @@ public final class Panel extends Activity {
         input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(COPPER));
         card.addView(input, -1, -2);
         LinearLayout bar = row(card);
-        action(bar, "Cancel", this::showPresets);
+        action(bar, "Cancel", finish);
         Button save = action(bar, "Save", () -> {
             String name = input.getText().toString().trim();
             try {
@@ -534,7 +539,13 @@ public final class Panel extends Activity {
                 input.setError("Enter a valid preset name");
                 return;
             }
-            PresetLibrary latest = PresetLibrary.load(Monitor.prefs(this));
+            PresetLibrary latest;
+            try {
+                latest = PresetLibrary.load(Monitor.prefs(this));
+            } catch (IllegalStateException error) {
+                notice("Couldn't read saved presets");
+                return;
+            }
             if (latest.entries.containsKey(name)) {
                 input.setError("This name is already in use");
                 return;
@@ -547,7 +558,7 @@ public final class Panel extends Activity {
                     || !latest.store(Monitor.prefs(this), name, current, false))
                 notice("Settings changed. Review the preset and try again.");
             presetControls();
-            showPresets();
+            finish.run();
         });
         input.setOnEditorActionListener((v, id, event) -> save.performClick());
         input.requestFocus();
@@ -995,10 +1006,19 @@ public final class Panel extends Activity {
     private void select() {
         String name = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), model.hz.length);
         boolean flat = name == null && model.preset == 0;
-        if (name != null && !samePreset(model, savedPresets.entries.get(name))) name = null;
+        boolean edited = name != null && !samePreset(model, savedPresets.entries.get(name));
         for (int i = 0; i < presets.getChildCount(); i++) {
             Button b = (Button) presets.getChildAt(i);
-            boolean active = name == null ? i == (flat ? 0 : 1) : name.equals(b.getTag());
+            boolean active = name == null ? flat && i == 0 : name.equals(b.getTag());
+            if (b.getTag() != null) {
+                String title = (String) b.getTag();
+                String display = active && edited ? "• " + title : title;
+                if (!display.contentEquals(b.getText())) {
+                    b.setText(display);
+                    b.setStateDescription(active && edited ? "Edited" : null);
+                }
+            }
+            if (b.isSelected() == active) continue;
             style(b, active);
             if (active) {
                 if (b.isLaidOut()) revealPreset(b);
@@ -1021,7 +1041,7 @@ public final class Panel extends Activity {
     private void edit(int i, int mb) {
         model.edit(i, mb);
         Monitor.update();
-        if (selected < 0 && !presets.getChildAt(1).isSelected()) select();
+        if (selected < 0) select();
         if (selected >= 0) room.updateChannel(model, selected);
         if (i != activeBand) selectBand(i);
         else showGain();
