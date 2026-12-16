@@ -14,8 +14,22 @@ The private spatializer service links that shim and its vendor profile backend
 passes the profile bridge tests on the emulator. The independent model remains
 a 98–99% fallback. Apple Music and Studio still do not use this route.
 
-The Studio baseline is `c0ec48d`. This checkpoint adds the renderer,
-calibration tools and Bluetooth route checker. Raw captures stay local.
+### Blocker · native Apple Music headphone route
+
+The [private worker build](product/effect/spatial/build.sh) includes the
+lab identity shim. The [Android framework worker](product/effect/spatial/framework/build_worker.sh)
+uses the actual device identity. These builds answer different questions.
+The private tests establish exact rendering on the Oppo. In the matched
+HyperOS 3 emulator image, the framework worker reached DMS and loaded
+the ODM tuning, but the vendor check failed. The adapter kept playback
+on stock. This result does not rule out the separate-worker architecture.
+
+The independent Music model demonstrated process-loss recovery in the
+emulator. Native Xiaomi playback, end-to-end latency and automatic
+fallback during Apple Music playback remain unverified. Resume with a
+vendor implementation authorized for the target device. Verify native
+output and recovery in the emulator before changing the Oppo route.
+The phone remains on the stock Oplus spatializer.
 
 ## Milestones
 
@@ -136,11 +150,268 @@ The exact vendor path reproduces the captures without these errors.
    after loud passages and stereo width separately. Track level and octave
    errors alongside correlation. Reserve fresh Xiaomi material for a blind
    check when available.
-3. Test a channel-changing 12-to-2 endpoint in isolation. Studio preserves
-   channel count and its root helper has no PCM feed. The profiled bridge
-   adds 110 ms before output latency. Eight normal and eight forced-disconnect
-   runs passed on the audio-disabled emulator. Live Oppo routing, latency
-   and stock fallback still need verification.
+3. The isolated 12-to-2 endpoint and the RoomLab framework model tests
+   passed. Verify a separate worker process through the framework and
+   measure route changes, latency and fallback before a phone trial.
+   Studio preserves channel count and its root helper has no PCM feed.
 4. Check the existing playback path with connected Bluetooth earbuds using
    `python3 runtime/bluetooth_route.py "$OPPO"` during a known Atmos track.
    Bluetooth playback and Android Auto output remain unverified.
+
+### 2026-12-15 · Latency and parallel fallback
+
+The [timing lab](product/effect/spatial/README.md#parallel-return-and-timing-lab)
+now compares synthetic 7.1.4 processing against an isolated Oplus headphone
+render. Apple Music still uses the original phone route.
+
+- **Muted Android 17 emulator** — The vendor bridge and direct response
+  account for 5,056 frames (105.33 ms). Across 16 runs the median of AAudio
+  queue medians was 151.88 ms. A two-burst request negotiated the same
+  4,360 frames as the default buffer. This estimate does not measure phone
+  latency or acoustic output.
+- **Isolated Oppo effect** — All 12 channel impulses produced a response
+  once the active count was set to 12. The front peak arrived at frame 296.
+  The bridge aligns it with Xiaomi's frame 1,216 using 920 additional frames.
+  The emulator lacks the stock room models, so both platforms replayed the
+  same synthetic stereo return generated on the phone.
+- **Forced worker exits** — Both platforms passed 16 parallel-signal tests,
+  eight stock replay tests and eight limited replay tests. The emulator used
+  muted AAudio and reported zero underruns. The phone discarded all output.
+  In the limited runs, full return began 3,936 frames (82 ms) after the
+  release request, including the 96-frame fade.
+- **Level comparison** — Relative to stock on this one synthetic mix,
+  Dynamic and Movie measured +6.686 dB, Music +14.489 dB and Voice +17.142 dB.
+  After limiting, the normal runs measured −0.967, −0.967, −0.474 and
+  −0.469 dB respectively. These are signal measurements, not volume settings.
+
+Next, supply a continuous live stereo return from the real stock processor,
+check the fade and gain changes under variable input, and validate a
+channel-changing endpoint in the emulator. No service restart, physical
+output or system route change was performed on the Oppo.
+
+### 2026-12-15 · Concurrent stock fallback
+
+RoomLab boots a disposable copy of Android 17 with the 22 Oppo room files.
+The emulator and phone produced byte-identical stock responses. The
+[dual-renderer test](product/effect/spatial/README.md#concurrent-stock-and-vendor-rendering)
+feeds both effects from the source callback and uses the saved return only
+to check results.
+
+The original 80 ms queue failed the source-driven Voice test twice, once
+with an output mismatch and once with an early fallback. The exact cause
+of the first mismatch is unknown. The concurrent test now uses 120 ms of
+buffering, bringing the nominal total to 145.33 ms before sink latency.
+Other modes retain the original delay.
+
+- Two muted RoomLab runs passed all 16 cases with zero AAudio underruns.
+- The idle Oppo passed all eight paced cases with no physical endpoint.
+- All 24 cases matched 144,480 stock frames each. No late return frames,
+  wet block limit violations or incorrect post-fade samples were reported.
+- Full stock return took 2–122 ms of audio frames after the worker release
+  request in the emulator and 122 ms in all four phone fault cases.
+
+This verifies a finite synthetic stream. The test's private stock instance
+does not control Android's active output graph. RoomLab uses a legacy effects
+HAL and the Oppo uses AIDL V3. The next milestone is a framework-facing
+endpoint with continuous bounded queues, track isolation and route teardown.
+Phone system playback, DRM and volume remain unchanged.
+
+### 2026-12-15 · Private Android effect endpoint
+
+The [V3 endpoint](product/effect/spatial/README.md#private-aidl-endpoint)
+now accepts 48 kHz 7.1.4 float input through Android effect queues and
+returns stereo. The stock path uses a 16-slot ring. A six-minute host
+simulation covered 2,250 wraps and rejected a stalled worker's stale slot.
+The client still supplies synthetic blocks. No AudioFlinger registration or
+Apple Music playback through the endpoint has been demonstrated.
+
+Initial emulator tests exposed three problems. The comparison read past
+a partial final window, cold stock initialization took 121 ms in one trace,
+and the worker encountered a likely stack overflow. The comparison now uses
+complete limiter windows, the worker primes the room model with silence,
+and it uses a 4 MiB stack with the large buffers on the heap.
+
+With those fixes, the emulator and phone produced identical warmed stock
+fixtures. Two RoomLab runs passed 16 endpoint cases. The idle Oppo passed
+eight cases with no physical output. Each normal test verified 289,920
+processed samples against a separate render. Each forced exit verified
+76,800 processed samples, all 192 fade samples and 213,808 stock samples.
+The transition took 5,856 frames (122 ms) from the release request.
+
+The longest observed individual queue exchange was 24.189 ms on RoomLab
+and 5.293 ms on the Oppo. These are round trips in a paced test. They
+exclude the 145.33 ms bridge and renderer delay and physical output latency.
+Real-time deadlines remain unproven. STOP retires the instance and the
+current harness requires a new one for a new stream. The next integration
+step is a disposable Android effect factory and a framework playback test.
+
+### 2026-12-15 · Android framework headphone routing
+
+The disposable Android 17 RoomLab AVD now runs the
+[framework benchmark](product/effect/spatial/README.md#android-framework-benchmark).
+The public AudioTrack source supplies synthetic 48 kHz 7.1.4. Android selects
+the binaural spatializer on a simulated wired connection. The fixed-position
+adapter declines sensor updates after the unwrapped effect crashed on one.
+The emulator's virtual ALSA output rejected float PCM and the first paced
+test reported 607 underruns. Using PCM16 at the sink fixed that error.
+The effect still exchanges 49,152 float inputs and 8,192 float outputs per
+4,096-frame block. This single-source lab sets the stock track count to 12.
+The mixer's 12-channel mask alone left the stock processor configured for two.
+
+Three 15-second plays each submitted 720,000 frames with zero reported
+underruns. The first relay processed 179 blocks, 176 with nonzero stereo
+output. All twelve inputs carried signal. The stock exchange averaged
+1.694 ms and peaked at 3.923 ms. The 85.33 ms block duration, framework
+buffering and sink delay are outside that measurement. These counters do
+not measure the relay's incremental overhead or acoustic latency.
+
+The next two plays reused an effect through STOP and RESET. Unplugging
+during the third play moved the track to the virtual speaker. Reconnecting
+created a new relay. The old and new relays processed 250 and 57 blocks,
+respectively. A feeder sample ran 214 ms late on reconnect. No physical
+output or audible continuity was tested.
+
+This benchmark runs only the stock Oplus processor. A stock queue timeout
+still terminates the relay. The isolated Xiaomi worker loss test has not
+yet been repeated inside AudioFlinger. No Apple Music or phone route changed.
+
+### 2026-12-15 · Framework fallback with the independent Music model
+
+RoomLab ran the independent model on a second AIDL queue worker inside
+the disposable factory. The first cold start timed out before a single
+successful model block. After adding a silent warm-up, the following
+Android AudioTrack runs completed with zero reported underruns.
+
+| Case | Successful 10 ms hops | Fade frames | Stock samples compared | Mismatches |
+| --- | ---: | ---: | ---: | ---: |
+| Cold start, worker loss | 600 | 96 | 881,024 | 0 |
+| Repeat, worker loss | 600 | 96 | 881,024 | 0 |
+| Worker loss before unplug | 600 | 96 | 12,672 | 0 |
+| Reconnect, short segment | 486 | 0 | — | — |
+| Healthy 15 s run | 1,518 | 0 | — | — |
+
+The loss build left the 601st live request unanswered. The relay used
+a 25 ms processing budget and blended into the continuously running stock
+return over 2 ms of samples. The longest observed transaction was 25.195 ms.
+A separate buffer checked the completed output after the fade against
+the stock output delayed by 1,624 frames and attenuated by 20 dB.
+The healthy build averaged 7.955 ms and peaked at 15.113 ms per 4,096
+frames. The model's nominal 40 ms delay includes one staging block.
+These measurements exclude physical output. The host bridge and stock ring
+tests passed with address and undefined behavior sanitizers.
+
+A separate native HyperOS 3 probe on the same AVD with its unchanged
+device identity failed all eight vendor checks. The native service was
+unavailable in this image. All four profiles produced identical output
+within each layout. Earlier connected-service tests also failed the check.
+The successful model test covers a queue worker exiting, not a Xiaomi
+service process dying. No live Apple Music or Oppo change was made.
+
+### 2026-12-15 · Separate Android renderer process
+
+RoomLab now uses an init-managed Binder worker in a private SELinux
+domain with enforcing mode retained. Stock processing remained in the
+effect factory. An unavailable worker and a refused Binder connection
+each left a 15-second synthetic playback running on the trimmed stock path.
+
+Three actual worker exits reached live request 601 with the independent
+Music model. In each case the factory survived, the worker registered
+again under a new PID and the next START acquired the replacement.
+All three plays submitted 720,000 frames with zero reported underruns.
+After each 96-frame blend, a separate comparison found zero mismatches
+across 881,024, 881,024 and 12,672 samples respectively. Headphone removal
+shortened the last comparison. The peak relay transaction was 25.909 ms.
+This excludes the device sink and is not an acoustic latency measurement.
+
+Correction after comparing the packaged binaries with the donor: the
+early framework images mixed a different staged audio core and effect
+with the HyperOS 3 vendor tree. Their numbers below describe the lab
+relay only. Use the matched build results below for native compatibility.
+The separate native build used the ODM tuning without changing identity. All four opens succeeded
+but reported a failed Dolby compatibility check. The worker rejected the
+queues and the adapter kept the stock processor. Three 15-second plays
+completed with zero reported underruns, including a disconnect and
+reconnect. The Xiaomi effect processed no live samples in those runs.
+No Oppo service, Apple Music session, DRM setting or volume changed.
+
+One later healthy cold start reported zero model hops despite zero
+underruns. The stock processor's first exchange took 45 ms. The relay
+now primes it with silence on the control thread, retains the lab trim
+when the worker is absent, and refuses to expose untrimmed stock queues
+on failed setup or reopen. Fresh images gave these results.
+
+| Separate worker | Model hops | Relay mean / max | Result |
+| --- | ---: | ---: | --- |
+| Healthy Music | 1,518 | 7.571 / 13.457 ms | No fallback |
+| Process exit | 600 | 4.467 / 25.349 ms | 96 fade frames, 889,216 compared, zero mismatches |
+
+Both 15-second runs reported zero underruns. Timing excludes priming and
+device output. This is a synthetic fixed-format benchmark. A stuck Binder
+control call, loss of the stock queue, adapter death and actual Apple
+Music transitions still need separate verification. The emulator's worker
+policy is part of the test image only. It does not establish that a late
+mount on a running phone can register this service.
+
+The final native rerun again returned a negative compatibility diagnostic
+at open. The stock relay averaged 1.723 ms and peaked at 2.945 ms with
+zero underruns. This timing does not describe Xiaomi rendering. The
+offline reference build and shell syntax checks passed.
+
+### 2026-12-15 · Matched HyperOS 3 framework and control tests
+
+The earlier factory stage did not match the HyperOS 3 vendor tree.
+The builder now rejects mismatched libraries. The negative test rejected
+the old stage. The replacement passed byte comparisons for all 89 shared
+libraries. SHA-256 checks of the assembled image confirmed the original
+spatializer, audio core, management service and ODM tuning. The earlier
+mixed-image results are exploratory only.
+
+Android init launched the original Dolby management service (DMS) and
+the private renderer separately with SELinux enforcing. A second Binder
+thread allowed the DMS callback to complete while open was in progress.
+The following order was observed on the first matched run.
+
+1. DMS responded to the worker's Binder ping.
+2. The native effect reported a failed compatibility check while opening.
+3. The effect selected the ODM tuning XML. Open returned successfully.
+4. With empty queues, the worker selected headphones, enabled multichannel
+   processing and received the DMS parameter callback. The check stayed
+   negative. The worker closed the effect without exposing its queues.
+
+All four attempts, including a virtual headphone reconnect, reported
+the same failure and used stock processing. The logs confirmed callback
+completion on three attempts and callback entry on the fourth. All three
+15-second synthetic plays submitted 720,000 frames with zero reported
+underruns. The first stock relay averaged 1.582 ms and peaked at 3.445 ms.
+These values cannot establish native Xiaomi or acoustic latency.
+
+The matched independent Music worker exited on request 601. Init restarted
+it. All 881,024 samples compared after the 96-frame blend matched the
+delayed, trimmed stock return. The peak relay time was 25.091 ms, including
+2.051 ms in stock processing. Playback reported zero underruns.
+
+The optional Binder client now runs on a separate control thread. A
+two-second open delay on the earlier test image timed out after 75.078 ms.
+A late response cannot attach to another track. A permanent stall would
+leave the alternate unavailable. A failed stock prime retires the relay.
+Under concurrent emulator and build load a model transaction exceeded the
+25 ms budget, leading to early fallback despite zero reported underruns.
+The idle repeat passed. Leave this route off on physical devices.
+
+A matched cold start later fell back after four model hops. Stock used
+18.012 ms of the old 25 ms combined budget. The revised relay allows
+up to 25 ms after stock, bounded by half a 4,096-frame period from
+callback entry. Final matched tests all reported zero underruns.
+
+| 15-second synthetic run | Mean / peak relay ms | Outcome |
+| --- | ---: | --- |
+| Independent Music with delayed stop | 7.526 / 12.163 | 1,518 hops, no fallback, RESET arrived 77 ms into a 2 s stop delay |
+| Independent Music process loss | 4.275 / 27.514 | Exit on request 601, worker restarted, zero mismatches across 881,024 samples after fade |
+| Native with DMS | 1.754 / 2.612 | Stock only, native check failed before tuning selection |
+
+On the final native run the client timed out at 75.372 ms. The service
+had already reported the negative check. The DMS callback returned
+later with the rejection unchanged. No Xiaomi PCM was submitted. The
+earlier matched run received its callback inside the startup budget and
+also failed. The emulator therefore cannot qualify this vendor path for
+an Oppo trial. A compatible authorized implementation is still required.

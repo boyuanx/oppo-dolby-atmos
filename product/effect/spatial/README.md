@@ -73,3 +73,247 @@ On CPH2841_17.0.1.200(EX01) with Magic Mount RS v4.2.1-999, the audio HAL shared
 The existing companion root helper manages session controls. It has no PCM feed. A KernelSU module could stage a verified private worker and client after temporary root. A soft reboot may replace the client or audio HAL, so discard old queues on disconnect and acquire a fresh worker per session. The private endpoint is inherited at launch. Starting an unattached daemon from a boot script would leave it unreachable.
 
 Routing Apple Music into the private renderer, whether the reference or vendor backend, still needs a platform-compatible bridge at a point where multichannel PCM is available. A session EQ insert preserves channel count, while this service reduces 12 channels to two. Test a channel-changing endpoint in isolation before considering any HAL registration. Keep Binder calls and worker startup off the mixer thread, bound latency and restore the stock route on worker loss. Preserve the current Studio overlay and firmware checks. No live route, boot script or KernelSU module is included here.
+
+## Parallel return and timing lab
+
+Use the existing private vendor stage and the Android 17 SpatialLab AVD
+with host audio disabled. The AVD has no Apple Music or system spatializer.
+The runner rejects physical AAudio on the Oppo. All sources are synthetic.
+
+```sh
+bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --two-bursts
+bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --parallel
+bash product/effect/spatial/run.sh "$OUT" --oppo --parallel
+```
+
+The bridge consumes a synchronized stereo return in parallel with the input.
+The return must stay active and have a known delay no greater than the wet
+renderer. A missed deadline retires the remote queue. After the 96-frame
+fade, the delayed return supplies both ears. The parallel test uses an
+inverted signal with 317 frames of delay to distinguish it from local downmix.
+
+The control thread samples the AAudio presentation timestamp and written frame
+count after the first 500 ms. Queue figures estimate when the next written
+frame would play. They exclude upstream processing and physical transport.
+The two-burst experiment requires the negotiated size and 100 valid samples.
+Both the default and requested sizes were 4,360 frames on this AVD.
+Release timing counts audio frames from a request to close the worker lease.
+It does not timestamp process exit or sound at the headphones.
+
+### Stock response
+
+Use a private, separate stock directory with the built `spatial-stock`,
+three Android NDK interface libraries from a reference build and the tested
+Oppo firmware's `libOplusSpatializerAidl.so`, `liboplus_audiox.so`,
+`libc++_shared.so` and `libMNN.so`. Keep these files and all output private.
+The local AIDL proxy serializes calls across the effect interface. The
+12-channel buffer mask alone left the active count at two. The tested stock
+effect required its own active count parameter (0x100100ba). This is specific
+to the tested firmware. The AVD opens the effect but lacks the Oppo room
+models and stalls on the first block. Generate the response on an idle Oppo.
+
+```sh
+bash product/effect/spatial/stock.sh "$STOCK" --oppo
+cp "$STOCK/stock.f32" "$OUT/"
+for mode in --stock-return --limited-return; do
+    bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" "$mode" || break
+    bash product/effect/spatial/run.sh "$OUT" --oppo "$mode" || break
+done
+```
+
+The first mode compares exact wet samples and replays the recorded stock
+response on disconnect. The second checks the peak and combined stereo energy
+of each complete wet block against its aligned stock block, then checks the
+returned samples after the fade. The experimental limiter uses one gain per
+10 ms stereo block, immediate reduction and a maximum gain increase of 0.02
+per block. These checks exclude the 2 ms fallback fade. They cannot establish
+perceived loudness, hearing safety, or freedom from gain modulation.
+Neither mode connects a live stock effect to the bridge.
+
+### Concurrent stock and vendor rendering
+
+RoomLab adds the 22 original spatializer tuning files to a separate copy
+of the pinned Android 17 AVD. It keeps the SDK audio policy and uses the
+existing offline lab signer. Use the [emulator tools](../../isolated/README.md)
+and a new private output directory. Keep all images and inputs out of Git.
+
+```sh
+mkdir "$ROOM"
+python3 -B product/effect/spatial/room_image.py "$AVBTOOL" "$IMAGE_DIR" "$MODELS" "$ROOM"
+ANDROID_AVD_HOME="$ROOM/avd" emulator -avd RoomLab -no-window -no-snapshot -no-audio -port 5584
+```
+
+In another shell, use the stock directory described above with no preexisting
+fixture. After boot, run the stock check and then the concurrent tests.
+
+```sh
+bash product/effect/spatial/stock.sh "$STOCK" emulator-5584
+cp "$STOCK/stock.f32" "$OUT/"
+STOCK="$STOCK" bash product/effect/spatial/run.sh "$OUT" emulator-5584 --dual-return
+```
+
+The stock worker receives 480-frame blocks from the source callback.
+The client aligns its stereo output using the measured front-channel peak.
+Only the live worker supplies the return. The saved fixture checks the
+worker's samples and the transition after the Xiaomi worker exits.
+The render queues are fixed in size. Only the test oracle depends on clip length.
+It does not register a system spatializer, capture other apps or attach
+to Apple Music. On the tested idle Oppo, use `--oppo` in place of the
+emulator serial only after the emulator passes. This discards audio.
+
+Concurrent mode uses twelve 480-frame slots. An eight-slot trial experienced
+an early fallback with the callback-driven source. Twelve slots and the
+1,216-frame Xiaomi response total 6,976 frames (145.33 ms) before the sink.
+All other modes keep eight slots. The test clock measures frame distance from
+the worker release request through the last fade frame. It cannot establish
+the time at which listeners hear the transition.
+
+### Private AIDL endpoint
+
+The endpoint test drives Android's V3 `IEffect` proxy in the client process.
+Its synchronized FMQs carry 48 kHz float 7.1.4 in and stereo out. It rejects
+a 12-channel output, splits irregular input into 480-frame render blocks,
+and retires all queues at STOP or RESET. Each new track needs a new instance.
+The test does not publish an Android effect factory or restart audio services.
+
+The stock worker initializes its room model with one silent block before
+accepting input. Regenerate the stock fixture after changing this sequence.
+The 16-slot ring retains 160 ms of PCM and reuses each input slot for its
+stereo result. A missed stock deadline terminates the route. Xiaomi worker
+loss leaves the stock processor running.
+
+```sh
+clang++ -std=c++20 -O2 -pthread -fsanitize=address,undefined \
+    product/effect/spatial/stock_ring_test.cpp -o "$OUT/stock-ring-test"
+"$OUT/stock-ring-test"
+STOCK="$STOCK" bash product/effect/spatial/run.sh "$OUT" emulator-5584 --endpoint-return
+```
+
+Use a freshly built endpoint and the matching private stock fixture. Synthetic
+input arrives in groups of 127, 241, 512, 960 and 80 frames. The test compares
+complete wet blocks with an independently rendered and level-limited response,
+the 96-frame fade with the expected blend, and subsequent samples with the
+stock return. The reported maximum FMQ round trip includes polling and host
+scheduling. It excludes the renderer's fixed delay and the hardware sink.
+
+### Android framework benchmark
+
+Use a disposable ARM64 RoomLab AVD with host audio disabled. The adapter
+defaults to a stock Oplus relay. It assumes one synthetic 7.1.4 track and declines
+sensor updates. Never install this test factory or policy on a phone.
+
+With the private DMS factory stage, Oplus stock stage, 22 room models and
+an Android 17 r1 hardware/interfaces checkout, run from this directory.
+Put the NDK LLVM and e2fsprogs tools on PATH. Use fresh output directories.
+
+```sh
+bash framework/core_headers.sh "$INTERFACES" "$EQ" "$COMMON" "$OUT/core"
+bash build_factory.sh "$OUT/core" "$EQ" "$COMMON" "$FACTORY" "$OUT/factory"
+bash framework/build_adapter.sh "$EQ" "$COMMON" "$OUT/plugin"
+bash framework/build.sh "$OUT/app"
+mkdir "$OUT/image"
+python3 -B room_image.py "$AVBTOOL" "$SDK_IMAGE" "$MODELS" "$OUT/image" \
+    "$VENDOR" "$OUT/factory" "$STOCK" "$OUT/plugin/libroomlab.so"
+ANDROID_AVD_HOME="$OUT/image/avd" emulator -avd RoomLab -no-window -no-snapshot -no-audio -port 5582
+```
+
+In another terminal after boot, confirm the AVD name and use only that serial.
+
+```sh
+lab() { adb -s emulator-5582 "$@"; }
+lab emu avd name | grep -qx RoomLab || exit 1
+lab install -r "$OUT/app/RoomLab.apk"
+lab push "$OUT/app/wired.jar" /data/local/tmp/wired.jar
+lab shell chmod 444 /data/local/tmp/wired.jar
+jack() { lab shell CLASSPATH=/data/local/tmp/wired.jar app_process /system/bin WiredLab "$1"; }
+jack connect
+sleep 2
+lab shell am start -W -n local.audio.roomlab/.Playback
+sleep 3
+lab shell dumpsys media.audio_policy | grep -A9 '^ Spatializer:'
+sleep 14
+jack disconnect
+sleep 2
+lab logcat -d -s RoomLab:I RoomLabFx:I
+```
+
+Require relay ready, input mask fff, nonzero active blocks, 720,000 frames
+written, zero underruns and no factory crash. The relay counters cover the
+inner stock FMQ exchange, excluding the framework queue and sink. A stock
+queue error ends the relay. The harness has no live Xiaomi worker yet.
+
+For the independent Music model, pass `model` as the fourth argument to
+`framework/build_adapter.sh`. Use `loss` to stop its queue worker after
+one silent warm-up and 600 live 10 ms requests. Rebuild the disposable
+image for each variant. The fault is compiled out of ordinary builds.
+
+The model runs in a separate thread in the emulator effect factory. Its
+480-frame staging block and 1,440-frame response place the nominal front
+peak at 40 ms. The benchmark delays the stock return by 1,624 frames
+relative to its measured 296-frame peak. Both paths apply a −20 dB lab
+trim. The model's peak and energy are limited to the aligned stock block.
+After stock processing the alternate can wait up to 25 ms in total, with
+a deadline 42.666 ms from entry for this 4,096-frame benchmark. The
+earlier deadline wins. Neither interrupts a stalled stock exchange.
+Both are software deadlines and may be exceeded by scheduler delays.
+
+For a full 15-second loss run require 600 successful model hops, nonzero
+changed samples, a 96-frame fade and zero mismatches across a nonempty
+comparison. This checks the completed relay output against a separately
+delayed and trimmed stock buffer starting after the expected fade. A
+successful test does not establish process isolation or phone readiness.
+
+### Process isolation in RoomLab
+
+The fourth argument of `framework/build_adapter.sh` selects a build.
+Always use a fresh output directory. Keep generated binaries, tuning XML
+and images local. Only the disposable image uses the worker policy.
+
+| Mode | Renderer | Test |
+| --- | --- | --- |
+| `worker` | Independent Music model | Healthy separate process |
+| `worker-loss` | Independent Music model | Exit the process on live request 601 |
+| `native` | Xiaomi HyperOS 3 | Supply the ODM spatializer XML as argument five |
+| `native-dms` | Xiaomi with management service | Same XML, require Binder ping and check the callback |
+| `native-open-stall` | Xiaomi | Same XML, delay open by two seconds |
+| `worker-stop-stall` | Independent Music model | Delay stop by two seconds |
+
+Android init starts the worker in its own SELinux domain. The effect
+factory uses a private Binder interface to configure the worker and
+exchange FMQ descriptors. The worker runs without the audio group.
+The model and the native builds use the same lab attenuation. A missing
+worker leaves the stock effect active. A lost worker stays offline for
+the current playback. The next START looks up the new service.
+
+The native variant loads the original vendor effect with the emulator's
+device identity. It rejects the queues if the vendor's compatibility
+diagnostic is absent or negative. The earlier socketpair experiments
+used a different process configuration. The native variant requires
+its own positive validation, including the expected profile response.
+
+After running the framework benchmark, check the process and the logs.
+
+```sh
+lab shell getenforce
+lab shell ps -AZ | grep -E 'roomworker|dapfactory|audioserver$'
+lab logcat -d -s RoomLab:I RoomLabFx:I RoomLabWorker:I DlbGenClass2:I
+```
+
+Require a worker exit at request 601, a fresh registration from a new PID,
+and the same post-fade checks as the in-process loss test. Repeat playback
+to check the new worker attaches. The audio factory must survive. A
+playback run with zero underruns alone cannot establish renderer activation.
+
+The image builder compares staged libraries byte for byte with the supplied
+vendor tree. Use a matching factory stage and ODM XML. In the DMS variant
+the lab worker keeps its queues empty during the rejected-device diagnostic.
+Check for DMS reachability, actual ODM file selection, callback completion
+and the vendor compatibility result separately. A successful open or DMS
+callback alone cannot establish processing.
+
+One background control thread owns remote setup and teardown. START waits
+up to 75 ms for that thread, in addition to stock initialization. A late
+result is discarded. The next track stays on the trimmed stock path while
+the previous worker is busy. A permanently stalled control call leaves
+alternate rendering unavailable for the factory lifetime. Never deploy
+these test services, fault modes or policy changes on a phone.
