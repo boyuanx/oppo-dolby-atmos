@@ -6,7 +6,8 @@
 After a KernelSU soft reboot, Android registered both the Studio 0.21
 insert and lab Dolby spatializer. The recovery guard started automatically
 when absent. Studio 0.22.1 also started its playback monitor and root
-helper automatically with the EQ enabled. No panel launch was needed.
+helper automatically with the EQ enabled. The same helper followed live
+Apple Music playback across stereo and 7.1.4 without a panel launch.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -64,6 +65,35 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Apple Music after automatic Studio startup
+
+On the Oppo speaker route, the boot-started helper attached to “Go Easy”
+and reported 31 bands, two channels and 125 blocks. “Lucky” by Britney
+Spears opened the JOC decoder. Apple Music reported spatialized 48 kHz
+audio with mask `0x2d63f`. AudioFlinger showed an active spatializer track
+and an enabled, unsuspended Studio insert on the same session. Its
+controlling client was the original helper.
+
+A temporary command-line harness called the installed APK's
+`SpatialProfile.apply` without launching the Studio panel or creating
+another EQ insert. The following counts were logged after each matching
+HAL `setProfile` event on a continuous playback session.
+
+| Profile | HAL ID | Cumulative Dolby process calls |
+| --- | ---: | ---: |
+| Movie | 1 | 10,500 |
+| Music | 2 | 11,000–11,500 |
+| Voice | 3 | 12,000 |
+| Dynamic | 0 | 12,500–13,000 |
+
+Each processing report showed `ProcessingMode=1` and the 12-channel mask.
+The mixer reported zero partial and empty underruns. Pausing released
+Studio. On resume the same helper reported 10 bands, 12 channels and two
+blocks at first confirmation. Dolby reached 14,500 calls. Playback was
+paused again. The saved profile stayed at **Leave unchanged** and the
+last command was Dynamic. The test verifies delivery and ongoing DSP
+activity. It does not measure acoustic differences between profiles.
 
 ### 2026-12-16 · Companion startup after KernelSU soft reboot
 
