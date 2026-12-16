@@ -30,6 +30,10 @@ def inspect_route(uid, audio, resources, flinger):
     if len(outputs) != 1:
         return issues + ["No matching active spatializer track"]
     thread = outputs[0]
+    # Session effects precede the shared output spatializer. A second
+    # active track on this thread makes the output ambiguous.
+    if len(re.findall(r"(?m)^[ \t]*\d+[ \t]+yes[ \t]+\d+/[ \t]*\d+[ \t]+", thread)) != 1:
+        issues.append("Multiple active tracks share the spatializer output")
     device = re.search(r"Output devices: 0x[0-9a-fA-F]+ \(AUDIO_DEVICE_OUT_(\w+)\)", thread)
     if not device or device[1] not in {"BLUETOOTH_A2DP", "BLUETOOTH_A2DP_HEADPHONES", "BLE_HEADSET"}:
         issues.append("No Bluetooth headphone output on this track")

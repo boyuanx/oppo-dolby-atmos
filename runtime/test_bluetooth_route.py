@@ -28,6 +28,14 @@ OUTPUT = """Output thread 0x1234, type 7 (SPATIALIZER):
 
 
 class BluetoothRoute(unittest.TestCase):
+    def test_shared_output(self):
+        row = "  99 yes 444/ 555 666 83 A 0x400 00000001 00000003 48000\n"
+        for extra in (row, row.replace("444/ 555 666", "222/ 111 333")):
+            self.assertIn("Multiple active tracks share the spatializer output",
+                          inspect_route(111, PLAYER, CODEC, OUTPUT + extra))
+        for extra in (row.replace("yes", "no"), "Output thread 0x1235, type 0 (MIXER):\n" + row):
+            self.assertFalse(inspect_route(111, PLAYER, CODEC, OUTPUT + extra))
+
     def test_headphones(self):
         for device in ["BLUETOOTH_A2DP", "BLUETOOTH_A2DP_HEADPHONES", "BLE_HEADSET"]:
             self.assertFalse(inspect_route(111, PLAYER, CODEC, OUTPUT.replace("BLUETOOTH_A2DP", device)))
