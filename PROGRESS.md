@@ -32,6 +32,26 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Beo Grace after enabling spatial audio
+
+After the user enabled spatial audio, two read-only checks matched a
+live Apple Music JOC decoder and one 48 kHz 7.1.4 track to the Beo Grace
+A2DP route. Studio used 12-channel float input and output. Oplus Spatializer
+received 12 channels and returned stereo. Both effects used 960 frames
+(20 ms) and were enabled and unsuspended. The ordinary A2DP mixer was
+in standby. No OplusAudioX effect appeared on the active output.
+
+Audio policy reported MULTICHANNEL with head tracking disabled. The
+headphone spatial audio setting read 1. The visible A2DP inventory still
+showed userEnabled false, so that field alone cannot predict activation.
+ColorOS has separate speaker and headphone controls. Studio's Dolby
+Mobile stage only runs with two input channels.
+
+This verifies the stock headphone route. It does not establish individual
+speaker contributions, internal Oplus or earbud processing, acoustic delay
+or Xiaomi rendering. The experimental worker still accepts only analog
+headphones. No phone audio setting was changed by the diagnostic.
+
 ### 2026-12-15 · Beo Grace spatialization eligibility
 
 The [route probe](runtime/spatial_probe/) reported multichannel support,
