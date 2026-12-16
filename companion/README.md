@@ -40,10 +40,11 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to Â
 ## Spatializer profiles
 
 Tap **Dolby profile** in the channel bar to show **Dynamic**, **Movie**,
-**Music** and **Voice**. Selecting a profile collapses the chooser and
-shows its name in the bar. Tap the name for delivery status or to change
-the selection. The choice applies system-wide to
-spatialized audio on the matching Dolby effect. EQ presets and band modes
+**Music** and **Voice**. The popup stays open as you switch profiles,
+change Include LFE or clear the selection. Tap outside it or press Back
+to close it. The channel bar shows the selected name. The profile can affect
+other apps that use the same Dolby spatializer. Audio that bypasses it is
+unaffected. EQ presets and band modes
 have their own settings. The profile control is available in the main app.
 
 **Include LFE** starts off. With the matching Studio 0.25 adapter, leaving
@@ -59,9 +60,8 @@ setting on the effect. You can save a profile with the EQ off. Atmos EQ
 sends the command only while the EQ is on and a matching Dolby output is
 available.
 
-**Command sent** means Android accepted the command. The effect provides
-no reliable profile readback. The status also shows when a saved choice is
-waiting for a Dolby output or when the command failed. The helper checks
+The highlight shows the saved choice. The effect provides no reliable
+profile readback. The popup reports when the profile cannot be applied. The helper checks
 the effect type, implementation UUID, name, implementor and output. Stock
 Oplus receives no profile command. The [speaker tests](../evidence/oppo-live/speaker/README.md)
 show how the tuning file affects output and how closely Movie and Music can match.
