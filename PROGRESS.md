@@ -32,6 +32,26 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Mixed audio detection without a route notification
+
+The muted emulator now compares the synthetic Studio insert output
+against the shared 7.1.4 input before sending playback to the independent
+worker. With the lab's level notification response suppressed, a second
+app adding one quiet sample changed exactly one block. Processing stopped
+at 299 hops and stayed off when the inputs matched again.
+
+| Trial | Different blocks | Worker hops | Delayed stock samples checked |
+| --- | ---: | ---: | ---: |
+| Selected player, then insert release | 0 | 631 | 843,328 |
+| Second player with continuous tones | 50 | 205 | 1,269,312 |
+| Second player with one impulse | 1 | 299 | 1,178,560 |
+
+All three runs completed a 96-frame fade, with zero comparison errors,
+underruns or measured peak and energy excesses. These are synthetic
+sample checks. They cannot prove app identity, detect silent players
+or guarantee matching buffers on the Oppo. The native Xiaomi worker and
+Apple Music have yet to run with this check.
+
 ### 2026-12-15 · Session admission on the muted emulator
 
 The [session test](product/effect/spatial/README.md#session-admission-test)

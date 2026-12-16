@@ -423,9 +423,23 @@ helper to decline, zero playback hops and unchanged delayed stock.
 The worker still primes with silence. Start Overlap while Studio is
 enabled to check revocation as in the shared output test.
 
-The single-output lab checks consecutive insert callbacks before each
-framework reply. A session stamp cannot establish exclusive access to
-the mixed buffer. Keep this experiment off production routes.
+Before replying, the single-output lab compares the 12-channel mix
+with the selected insert's output. Two consecutive equal blocks admit
+the worker. Contention, missing callbacks or any sample difference
+after admission revoke processing until restart. The temporary block
+is cleared on comparison, replacement or insert teardown. This checks
+sample equality only. It cannot authenticate a player or distinguish
+another silent track. Keep this experiment off production routes.
+
+For a fault trial, rebuild the independent worker adapter with
+`ROOMLAB_MISSING_LEVEL=1` alongside the flags above. This suppresses
+the lab's response to repeated level notifications. Start the insert
+two seconds into playback, then start Overlap two seconds later while
+the helper runs in the background. Repeat with a single quiet impulse
+by replacing `--ez shortTrack true` on Overlap with
+`--ez isolated true --ei markerMs 1000 --ei divisor 100`. Check
+`different`, the hop count at revocation and the final hop count.
+The latter two must match even when subsequent blocks are identical.
 
 ### Stock level comparison
 
