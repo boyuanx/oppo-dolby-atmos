@@ -333,6 +333,25 @@ subsequent sample against the stock fingerprint. Require `activePrefix=1`,
 `fadeMatch=1`, 598 worker hops and zero mismatches in trials 2–4.
 The stock control has no worker hops.
 
+### Simulated A2DP channel check
+
+Set `ROOMLAB_A2DP=1` on the buffered reference `worker` session adapter
+and paced session factory. The factory sends a single `OUT_DEVICE` with
+connection `bt-a2dp`. This replaces the analog description in this
+test build only. Generic A2DP does not identify headphones. Never use
+this selection rule on a phone.
+
+The factory sends one impulse per Android 7.1.4 channel, 300 ms apart,
+before the continuous tones. For each ear the peak must exceed ten
+times the preceding block's peak and an absolute floor of 1e-9. Each
+left or right source must favor its own ear. Center and LFE must have
+a peak ratio below 2 in either direction. Trial 4 repeats the A2DP
+description to revoke the worker. Require the same fallback checks
+as in the analog trial. There is no Bluetooth encoder or headset in
+this test.
+
+### Late reply check
+
 Set `ROOMLAB_LATE_REPLY=1` on both the paced factory and the buffered
 reference `worker` adapter to add trial 5. The adapter delays reading
 the clock until the deadline after collecting the second worker reply
@@ -541,7 +560,7 @@ with the 85.33 ms period. This counter excludes the outer queue
 transfer and client scheduling. The 80 ms stock timeout leaves little
 margin if stock stalls. Keep the buffered trial for shorter periods.
 
-Both session modes require a single analog headphone description
+By default both session modes require a single analog headphone description
 accepted by the stock effect before START. Each start attempt consumes
 the selection. Any device update during playback revokes the worker,
 including a repeated wired description. The emulator can send that

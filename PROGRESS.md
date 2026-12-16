@@ -32,6 +32,23 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Simulated A2DP channel responses
+
+The muted emulator used the Oppo's 960-frame period and a synthetic
+A2DP device description. The Oplus stock control and the independent
+reference worker both returned all twelve isolated inputs to both ears.
+Two runs produced identical reported peaks. Oplus favored the expected
+ear by 9.7–14.1 dB for the four height impulses. Its center peaks
+differed by 0.7 dB and LFE peaks were equal. Peak balance alone cannot
+establish perceived elevation or distinguish front from rear.
+
+In the repeat all 3,755 replies met the 20 ms target. The slowest
+completion took 9.993 ms. A changed sample, missing insert and repeated
+A2DP selection each triggered a 96-frame fade with zero mismatches
+over 865,920 post-fade samples per trial. This checks the queues before
+encoding. It does not measure Bluetooth latency, the physical earbuds
+or native Xiaomi rendering. The A2DP switch is emulator-only.
+
 ### 2026-12-15 · Beo Grace after enabling spatial audio
 
 After the user enabled spatial audio, two read-only checks matched a
