@@ -85,8 +85,10 @@ calibration tools and Bluetooth route checker. Raw captures stay local.
   local fallback. The reference `--profiles` suite still passed.
 - The bridge accepts the vendor profile delay (1,216 frames) and full-scale
   trim; the vendor live test compares against an offline vendor session. The
-  Oppo private-service rerun, Apple Music routing and stock fallback remain
-  unverified.
+  same service and bridge runs passed on the Oppo: all eight offline vendor
+  profiles matched the Xiaomi fixture hashes and all 16 paced and
+  forced-disconnect runs reported exact output with the expected fallback.
+  Apple Music routing and stock fallback remain unverified.
 
 ## Profile checkpoint · 2026-12-15
 
@@ -126,9 +128,10 @@ The exact vendor path reproduces the captures without these errors.
 ### Integration limits and next checks
 
 1. The exact vendor path now runs through the private AIDL service and its
-   profile bridge on the emulator, with the identity shim linked into the worker.
-   Rerun on the Oppo and verify live routing, latency and stock fallback before
-   considering playback; the Xiaomi files are not redistributable.
+   profile bridge on the emulator and the Oppo, with the identity shim linked
+   into the worker. Wire live Apple Music routing and verify latency and stock
+   fallback before considering playback; the Xiaomi files are not
+   redistributable.
 2. For the independent model, use the existing captures to test gain recovery
    after loud passages and stereo width separately. Track level and octave
    errors alongside correlation. Reserve fresh Xiaomi material for a blind

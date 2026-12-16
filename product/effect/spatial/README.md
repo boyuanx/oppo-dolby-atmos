@@ -50,7 +50,7 @@ On the muted Android 17 emulator, both paced runs completed 300 remote blocks. N
 
 ## Oppo findings
 
-On the idle Find X9 Ultra, all 12 offline renders matched the emulator hashes. Stereo, all 12 channel impulses and worker lifecycle checks passed. The earlier vendor build, before the identity shim and ODM staging, reported a failed vendor check and no profile differences. The direct probe with the shim and ODM tuning reproduced the Xiaomi captures on the Oppo; the current shim-linked private service has emulator coverage and still needs an Oppo rerun.
+On the idle Find X9 Ultra, all 12 offline renders from the reference build matched the emulator hashes. Stereo, all 12 channel impulses and worker lifecycle checks passed. The earlier vendor build, before the identity shim and ODM staging, reported a failed vendor check and no profile differences. The current shim-linked build passed the check and matched the Xiaomi fixture hashes for all eight offline vendor profile requests. `--oppo --vendor-profiles` also completed all 16 paced and forced-disconnect runs with exact output and the expected local fallback.
 
 `run.sh "$OUT" --oppo --paced` completed 300 remote blocks per layout without fallback. Both disconnect tests switched after 80 remote blocks and verified 203,328 fallback samples each. The phone used an ordinary shell and temporary files. No physical stream opened. The runner rejects `--oppo --aaudio`.
 
