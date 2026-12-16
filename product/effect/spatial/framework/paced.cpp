@@ -35,7 +35,7 @@ struct Control {
 bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     Parameter::Common c;
     c.session = 1;
-    c.ioHandle = 1;
+    c.ioHandle = run == 5 ? 2 : 1;
     c.input.frameCount = frames;
     c.input.base.sampleRate = 48000;
     c.input.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f);
@@ -192,7 +192,9 @@ void runTrials() {
     auto factory = IFactory::fromBinder(ndk::SpAIBinder(
         AServiceManager_checkService("android.hardware.audio.effect.IFactory/default")));
     Control reference;
-#ifdef ROOMLAB_SESSION
+#ifdef ROOMLAB_LATE_REPLY
+    constexpr int first = 0, last = 5;
+#elif defined(ROOMLAB_SESSION)
     constexpr int first = 0, last = 4; // Delayed stock without the insert.
 #else
     constexpr int first = 1, last = 3;
