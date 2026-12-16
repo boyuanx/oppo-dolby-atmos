@@ -1,10 +1,15 @@
-// One private AIDL effect per worker. The parent supplies both FDs at exec.
+// One AIDL effect per worker. RoomLab uses Binder and the offline harness uses a socketpair.
 #include <aidl/android/hardware/audio/effect/IEffect.h>
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <aidl/local/audio/BnSpatializer.h>
 #include <android/log.h>
 #include <mutex>
+#ifdef ROOMLAB_WORKER
+#include <android/binder_manager.h>
+#include <android/binder_process.h>
+#else
 #include <binder_rpc_unstable.hpp>
+#endif
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +26,59 @@ using namespace aidl::android::media::audio::common;
 using Status = ndk::ScopedAStatus;
 #include "../dap/profile.h"
 
+#if defined(ROOMLAB_NATIVE) || !defined(ROOMLAB_WORKER)
+#ifdef ROOMLAB_NATIVE
+#include <atomic>
+// Reject missing or negative vendor diagnostics before exposing queues.
+static std::atomic<int> compatibility{0};
+#ifdef ROOMLAB_DMS
+static std::atomic<bool> updated{false};
+#endif
+static void diagnostic(const __android_log_message* log) {
+#ifdef ROOMLAB_DMS
+    if (log->message && log->tag && !strcmp(log->tag, "AHAL_DlbEffectContext") &&
+        strstr(log->message, "back from updateEffectParams")) updated = true;
+#endif
+    if (log->message && log->tag && !strcmp(log->tag, "DlbGenClass2") &&
+        strstr(log->message, "Security Check")) {
+        if (strstr(log->message, "Security Check is PASS.")) {
+            int unknown = 0;
+            compatibility.compare_exchange_strong(unknown, 1);
+        } else compatibility = -1;
+    }
+    __android_log_logd_logger(log);
+}
+#else
+static void diagnostic(const __android_log_message* log) {
+    if (log->message && log->tag && !strcmp(log->tag, "DlbGenClass2") &&
+        strstr(log->message, "Security Check"))
+        printf("vendor: %s\n", log->message);
+}
+
+#endif
+static Effect loadVendor(Destroy& destroy) {
+#ifdef ROOMLAB_NATIVE
+    constexpr auto path = "/vendor/lib64/libswspatializeraidl.so";
+#else
+    constexpr auto path = "./libswspatializeraidl.so";
+#endif
+    __android_log_set_logger(diagnostic);
+    void* lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!lib) {
+        fprintf(stderr, "%s\n", dlerror());
+        return {};
+    }
+    using Create = binder_exception_t (*)(const AudioUuid*, Effect*);
+    auto create = reinterpret_cast<Create>(dlsym(lib, "createEffect"));
+    destroy = reinterpret_cast<Destroy>(dlsym(lib, "destroyEffect"));
+    const AudioUuid id{int(0xccd4cf09), 0xa79d, 0x46c2, 0x9aae, {6, 0xa1, 0x69, 0x8d, 0x6c, 0x8f}};
+    Effect effect;
+    if (!create || !destroy || create(&id, &effect) != EX_NONE) return {};
+    return effect;
+}
+
+#endif
+
 class SpatializerService final : public aidl::local::audio::BnSpatializer {
     Effect effect;
     const bool vendor;
@@ -28,6 +86,13 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     bool opened = false;
     bool running = false;
 
+    static bool authorized() {
+#ifdef ROOMLAB_WORKER
+        return AIBinder_getCallingUid() == getuid();
+#else
+        return true; // Private socketpair only.
+#endif
+    }
     static Status invalid() { return Status::fromExceptionCode(EX_ILLEGAL_ARGUMENT); }
     static Status wrongState() { return Status::fromExceptionCode(EX_ILLEGAL_STATE); }
 
@@ -39,6 +104,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status getName(std::string* name) override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         Descriptor d;
         auto rc = effect->getDescriptor(&d);
@@ -47,8 +113,13 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status open(int rate, int nc, IEffect::OpenEffectReturn* out) override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (opened) return wrongState();
+#ifdef ROOMLAB_OPEN_STALL
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "stalling open");
+        usleep(2000000);
+#endif
         if (rate != 48000 || (nc != 2 && nc != 12)) return invalid();
         Parameter::Common c;
         c.session = c.ioHandle = 1;
@@ -59,7 +130,44 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
         c.input.base.format.pcm = PcmType::FLOAT_32_BIT;
         c.output = c.input;
         c.output.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+#ifdef ROOMLAB_NATIVE
+#ifdef ROOMLAB_DMS
+        ndk::SpAIBinder dms(AServiceManager_checkService("vendor.dolby.dms.IDms/default"));
+        bool available = dms.get() && AIBinder_ping(dms.get()) == STATUS_OK;
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "DMS reachable=%d", available);
+        if (!available) return wrongState();
+        updated = false;
+#endif
+        compatibility = 0;
+#endif
         auto rc = effect->open(c, std::nullopt, out);
+#ifdef ROOMLAB_NATIVE
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "vendor open=%d compatibility=%d",
+                            rc.isOk(), compatibility.load());
+        if (rc.isOk() && compatibility != 1) {
+#ifdef ROOMLAB_DMS
+            // AVD-only connectivity check. Keep all FMQs private and empty.
+            AudioDeviceDescription headphone;
+            headphone.type = AudioDeviceType::OUT_HEADPHONE;
+            headphone.connection = "analog";
+            bool selected = effect->setParameter(Parameter::make<Parameter::deviceDescription>(
+                std::vector<AudioDeviceDescription>{headphone})).isOk();
+            bool enabled = selected && effect->setParameter(Parameter::make<Parameter::specific>(
+                Parameter::Specific::make<Parameter::Specific::spatializer>(
+                    Spatializer::make<Spatializer::spatializationLevel>(
+                        Spatialization::Level::MULTICHANNEL)))).isOk();
+            bool started = enabled && effect->command(CommandId::START).isOk();
+            for (int i = 0; started && i < 100 && !updated; ++i) usleep(10000);
+            if (started) effect->command(CommandId::STOP);
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker",
+                "empty queues selected=%d enabled=%d started=%d callback=%d compatibility=%d",
+                selected, enabled, started, updated.load(), compatibility.load());
+#endif
+            effect->close();
+            *out = {};
+            return Status::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+        }
+#endif
         if (!rc.isOk()) return rc;
         AudioDeviceDescription hp;
         hp.type = AudioDeviceType::OUT_HEADPHONE;
@@ -72,6 +180,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status setEnabled(bool enabled) override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!opened) return wrongState();
         auto value = enabled ? Spatialization::Level::MULTICHANNEL : Spatialization::Level::NONE;
@@ -89,6 +198,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status setProfile(int profile) override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!opened) return wrongState();
         if (!vendor && running) return wrongState();
@@ -96,6 +206,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status start() override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!opened || running) return wrongState();
         auto rc = effect->command(CommandId::START);
@@ -104,8 +215,14 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status stop() override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!running) return wrongState();
+#ifdef ROOMLAB_STOP_STALL
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "stalling stop");
+        usleep(2000000);
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "stop resumed");
+#endif
         auto rc = effect->command(CommandId::STOP);
         if (rc.isOk()) {
             running = false;
@@ -118,6 +235,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 
     Status close() override {
+        if (!authorized()) return Status::fromExceptionCode(EX_SECURITY);
         std::lock_guard lock(mutex);
         if (!opened || running) return wrongState();
         auto rc = effect->close();
@@ -126,30 +244,30 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
     }
 };
 
-static void diagnostic(const __android_log_message* log) {
-    if (log->message && log->tag && !strcmp(log->tag, "DlbGenClass2") &&
-        strstr(log->message, "Security Check"))
-        printf("vendor: %s\n", log->message);
-}
-
-static Effect loadVendor(Destroy& destroy) {
-    // Local lab copy only. The build links the process-local identity shim and
-    // the library still runs its own compatibility checks.
-    __android_log_set_logger(diagnostic);
-    void* lib = dlopen("./libswspatializeraidl.so", RTLD_NOW | RTLD_LOCAL);
-    if (!lib) {
-        fprintf(stderr, "%s\n", dlerror());
-        return {};
+#ifdef ROOMLAB_WORKER
+int main() {
+    ABinderProcess_setThreadPoolMaxThreadCount(2);
+    // The management service can post a callback during a synchronous open.
+    ABinderProcess_startThreadPool();
+#ifdef ROOMLAB_NATIVE
+    Destroy destroy = nullptr;
+    auto effect = loadVendor(destroy);
+    if (!effect) {
+        __android_log_print(ANDROID_LOG_ERROR, "RoomLabWorker", "vendor unavailable");
+        return 3;
     }
-    using Create = binder_exception_t (*)(const AudioUuid*, Effect*);
-    auto create = reinterpret_cast<Create>(dlsym(lib, "createEffect"));
-    destroy = reinterpret_cast<Destroy>(dlsym(lib, "destroyEffect"));
-    const AudioUuid id{int(0xccd4cf09), 0xa79d, 0x46c2, 0x9aae, {6, 0xa1, 0x69, 0x8d, 0x6c, 0x8f}};
-    Effect effect;
-    if (!create || !destroy || create(&id, &effect) != EX_NONE) return {};
-    return effect;
+    auto service = ndk::SharedRefBase::make<SpatializerService>(effect, true);
+#else
+    auto service = ndk::SharedRefBase::make<SpatializerService>(makeReference(), false);
+#endif
+    auto binder = service->asBinder();
+    auto rc = AServiceManager_addService(binder.get(), "local.audio.ISpatializer/roomlab");
+    __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "registration=%d", int(rc));
+    if (rc != STATUS_OK) return 1;
+    ABinderProcess_joinThreadPool();
+    return 0;
 }
-
+#else
 int main(int argc, char** argv) {
     if (argc != 2 || (strcmp(argv[1], "reference") && strcmp(argv[1], "vendor"))) return 2;
     setbuf(stdout, nullptr);
@@ -172,3 +290,4 @@ int main(int argc, char** argv) {
     service.reset();
     return destroy && destroy(effect) != EX_NONE ? 5 : 0;
 }
+#endif

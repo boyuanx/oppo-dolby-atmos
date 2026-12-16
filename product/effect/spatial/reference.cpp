@@ -9,6 +9,10 @@
 #include <cmath>
 #include <mutex>
 #include <thread>
+#ifdef ROOMLAB_WORKER
+#include <android/log.h>
+#include <unistd.h>
+#endif
 
 using namespace aidl::android::hardware::audio::effect;
 using namespace aidl::android::media::audio::common;
@@ -78,6 +82,9 @@ struct Stream {
     bool active = false;
     std::atomic<bool> exit{false};
     std::thread worker;
+#ifdef ROOMLAB_LOSS
+    unsigned requests = 0;
+#endif
 
     explicit Stream(size_t samples) : input(samples), buffer(samples) {}
     bool start(IEffect::OpenEffectReturn& mq) {
@@ -96,6 +103,17 @@ struct Stream {
                 if (exit.load()) break;
                 size_t n = input.availableToRead();
                 if (!n) continue;
+#ifdef ROOMLAB_LOSS
+                // One silent warmup, then leave the 601st live request unanswered.
+                if (++requests == 602) {
+#ifdef ROOMLAB_WORKER
+                    __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "exiting at live request 601");
+                    _exit(0);
+#else
+                    break;
+#endif
+                }
+#endif
                 IEffect::Status result{.status = -EINVAL};
                 if (n <= buffer.size() && input.read(buffer.data(), n) && n == buffer.size() &&
                     output.availableToWrite() >= stereo.size() &&

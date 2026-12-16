@@ -1,0 +1,182 @@
+// Disposable AVD only. Fixed-position headphone path, no tracking sensor.
+#include <aidl/android/hardware/audio/effect/BnEffect.h>
+#include <aidl/android/hardware/audio/effect/BpEffect.h>
+#include <aidl/android/hardware/audio/effect/DefaultExtension.h>
+#include <android/log.h>
+#include <dlfcn.h>
+#include <cstring>
+
+using namespace aidl::android::hardware::audio::effect;
+using namespace aidl::android::media::audio::common;
+using Effect = std::shared_ptr<IEffect>;
+using Result = ndk::ScopedAStatus;
+#include "relay.h"
+
+namespace {
+const AudioUuid stock{int(0xde4d6aaf), 0x4e9d, 0x473d, 0x8168, {0x4c, 0xe9, 0x2d, 0x50, 0xa6, 0x37}};
+const AudioUuid route{0x779c2e03,0xbefa,0x4cd6,0xaa01,{0x41,0xef,0xab,0x51,0xc9,0x31}};
+
+struct Library {
+    void* handle = dlopen("libOplusSpatializerAidl.so", RTLD_NOW | RTLD_LOCAL);
+    template<class T> T load(const char* name) {
+        return handle ? reinterpret_cast<T>(dlsym(handle, name)) : nullptr;
+    }
+    binder_exception_t (*create)(const AudioUuid*, Effect*) =
+        load<decltype(create)>("createEffect");
+    binder_exception_t (*destroy)(const Effect&) = load<decltype(destroy)>("destroyEffect");
+    binder_exception_t (*query)(const AudioUuid*, Descriptor*) =
+        load<decltype(query)>("queryEffect");
+};
+
+Library& library() {
+    static Library instance;
+    return instance;
+}
+
+bool describe(Descriptor* d) {
+    if (!library().query || library().query(&stock, d) != EX_NONE) return false;
+    d->common.id.uuid = route;
+    d->common.name = "RoomLab headphone endpoint";
+    d->common.implementor = "Atmos EQ Lab";
+    auto off = Spatializer::make<Spatializer::headTrackingMode>(HeadTracking::Mode::DISABLED);
+    auto mode = Spatializer::make<Spatializer::spatializationMode>(Spatialization::Mode::BINAURAL);
+    auto none = Spatializer::make<Spatializer::spatializationLevel>(Spatialization::Level::NONE);
+    auto multi = Spatializer::make<Spatializer::spatializationLevel>(Spatialization::Level::MULTICHANNEL);
+    d->capability.range = Range::make<Range::spatializer>(
+        std::vector<Range::SpatializerRange>{{none,multi},{mode,mode},{off,off}});
+    return true;
+}
+
+// Hold the original implementation for destruction. Marshal all control
+// calls through Binder, since the stock effect uses a different C++ ABI.
+class Adapter final : public BnEffect {
+    Effect local;
+    std::shared_ptr<BpEffect> original;
+    bool twelve = false;
+    std::mutex lock;
+    std::unique_ptr<Relay> relay;
+    static Result unsupported() { return Result::fromExceptionCode(EX_UNSUPPORTED_OPERATION); }
+  public:
+    explicit Adapter(Effect instance) : local(std::move(instance)),
+        original(ndk::SharedRefBase::make<BpEffect>(local->asBinder())) {}
+    ~Adapter() override {
+        relay.reset();
+        original.reset();
+        library().destroy(local);
+    }
+    Result getDescriptor(Descriptor* out) override {
+        return describe(out) ? Result::ok() : unsupported();
+    }
+    Result open(const Parameter::Common& c, const std::optional<Parameter::Specific>& specific,
+                OpenEffectReturn* out) override {
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "open session=%d frames=%lld rate=%d",
+                            c.session, (long long)c.input.frameCount, c.input.base.sampleRate);
+        if (specific) return unsupported();
+        std::lock_guard guard(lock);
+        if (relay) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        twelve = c.input.base.channelMask ==
+                AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f);
+        auto result = original->open(c, std::nullopt, out);
+        auto expected = c.input;
+        expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+        if (result.isOk() && twelve && c.output == expected && c.input.frameCount == 4096 &&
+            c.input.base.sampleRate == 48000 && c.input.base.format.type == AudioFormatType::PCM &&
+            c.input.base.format.pcm == PcmType::FLOAT_32_BIT && !out->statusMQ.grantors.empty()) {
+            auto next = std::make_unique<Relay>(*out);
+            OpenEffectReturn queues;
+            if (next->bind(c, queues)) {
+                *out = std::move(queues);
+                relay = std::move(next);
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "relay ready");
+            }
+        }
+#ifdef ROOMLAB_MODEL
+        // The original queues have no lab attenuation. Never substitute them
+        // for the trimmed relay if a format or queue negotiation fails.
+        if (result.isOk() && !relay) {
+            *out = {};
+            original->close();
+            return unsupported();
+        }
+#endif
+        return result;
+    }
+    Result reopen(OpenEffectReturn* out) override {
+        std::lock_guard guard(lock);
+#ifdef ROOMLAB_MODEL
+        // This benchmark supports only the fixed 4096-frame configuration.
+        // A route change must open a fresh instance.
+        return unsupported();
+#else
+        relay.reset();
+        return original->reopen(out);
+#endif
+    }
+    Result close() override {
+        std::lock_guard guard(lock);
+        relay.reset();
+        return original->close();
+    }
+    Result command(CommandId cmd) override {
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "command=%d", int(cmd));
+        std::lock_guard guard(lock);
+        if (relay) return relay->command(*original, cmd);
+        return original->command(cmd);
+    }
+    Result getState(State* out) override { return original->getState(out); }
+    Result setParameter(const Parameter& p) override {
+        std::lock_guard guard(lock);
+#ifdef ROOMLAB_MODEL
+        if (relay && p.getTag() == Parameter::common) return unsupported();
+#endif
+        if (p.getTag() == Parameter::specific) {
+            const auto& s = p.get<Parameter::specific>();
+            if (s.getTag() != Parameter::Specific::spatializer) return unsupported();
+            const auto& v = s.get<Parameter::Specific::spatializer>();
+            if (v.getTag() != Spatializer::spatializationLevel) return unsupported();
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "level=%d",
+                                int(v.get<Spatializer::spatializationLevel>()));
+            // RoomLab has one synthetic 7.1.4 source. A phone cannot infer the
+            // active track count from the mixer layout alone.
+            if (twelve && v.get<Spatializer::spatializationLevel>() == Spatialization::Level::MULTICHANNEL) {
+                auto result = original->setParameter(p);
+                if (!result.isOk()) return result;
+                constexpr int32_t words[] = {0, 4, 4, 0x100100ba, 12};
+                DefaultExtension ext;
+                ext.bytes.resize(sizeof(words));
+                memcpy(ext.bytes.data(), words, sizeof(words));
+                VendorExtension vendor;
+                if (vendor.extension.setParcelable(ext)) return unsupported();
+                return original->setParameter(Parameter::make<Parameter::specific>(
+                    Parameter::Specific::make<Parameter::Specific::spatializer>(
+                        Spatializer::make<Spatializer::vendor>(vendor))));
+            }
+        }
+        return original->setParameter(p);
+    }
+    Result getParameter(const Parameter::Id& id, Parameter* out) override {
+        if (id.getTag() == Parameter::Id::spatializerTag) {
+            const auto& tag = id.get<Parameter::Id::spatializerTag>();
+            if (tag.getTag() != Spatializer::Id::commonTag) return unsupported();
+            auto key = tag.get<Spatializer::Id::commonTag>();
+            if (key != Spatializer::spatializationLevel && key != Spatializer::supportedChannelLayout)
+                return unsupported();
+        }
+        return original->getParameter(id, out);
+    }
+};
+}
+
+extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) {
+    return id && *id == route && out && describe(out) ? EX_NONE : EX_ILLEGAL_ARGUMENT;
+}
+extern "C" binder_exception_t createEffect(const AudioUuid* id, Effect* out) {
+    if (!id || !out || *id != route || !library().create || !library().destroy) return EX_ILLEGAL_ARGUMENT;
+    Effect instance;
+    if (library().create(&stock, &instance) != EX_NONE || !instance) return EX_ILLEGAL_STATE;
+    *out = ndk::SharedRefBase::make<Adapter>(std::move(instance));
+    return EX_NONE;
+}
+extern "C" binder_exception_t destroyEffect(const Effect& effect) {
+    return effect && effect->close().isOk() ? EX_NONE : EX_ILLEGAL_STATE;
+}

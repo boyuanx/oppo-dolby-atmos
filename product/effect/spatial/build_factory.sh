@@ -1,0 +1,19 @@
+#!/bin/bash
+# RoomLab only. Use an existing DAP_FACTORY stage and frozen Android 17 APIs.
+set -euo pipefail
+core=${1:?Generated audio core headers}
+eq=${2:?Effect build directory}
+common=${3:?Cross lab directory}
+factory=${4:?Private factory stage}
+out=${5:?New private output directory}
+src=$(dirname "$0")
+ndk=${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/30.0.14904198}
+bin="$ndk/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-darwin-x86_64}/bin"
+mkdir "$out"
+ln -s "$(cd "$factory/stage" && pwd)" "$out/stage"
+"$bin/aarch64-linux-android36-clang++" -std=c++20 -O2 -fno-exceptions -nostdlib++ \
+    -Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384 \
+    -fPIE -pie -DROOMLAB_HEADPHONES -isystem "$core/include" -isystem "$eq/include" \
+    -isystem "$common/include" -include "$common/include/__config_site" \
+    "$src/../dap/dms/factory.cpp" "$out/stage/android.hardware.audio.core-V3-ndk.so" \
+    "$eq/sys/libbinder_ndk.so" "$eq/sys/libc++.so" -ldl -llog -o "$out/dapfactory"

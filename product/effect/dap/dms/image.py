@@ -6,6 +6,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from service_policy import service_domain
+
 base = Path(__file__).resolve().parent
 avbtool, sdk, v, out = [Path(x).resolve() for x in sys.argv[1:]]
 repo = base.parents[3]
@@ -52,23 +54,7 @@ for name, exe, folder in [
     ("hal_lab_probe", "daptest", "daptest"),
 ]:
     labels += f"/vendor/bin/hw/{exe} u:object_r:{name}_exec:s0\n/data/vendor/{folder}(/.*)? u:object_r:{name}_data:s0\n"
-    for t, attrs in [
-        (name, ["domain"]),
-        (name + "_exec", ["file_type", "exec_type", "vendor_file_type"]),
-        (name + "_data", ["file_type", "data_file_type"]),
-    ]:
-        cil += f"(type {t})\n(roletype object_r {t})\n"
-        for attr in attrs:
-            cil += f"(typeattributeset {attr} ({t}))\n"
-    cil += f"""(allow init_202604 {name}_exec (file (read getattr map execute open)))
-(allow init_202604 {name} (process (transition siginh rlimitinh)))
-(allow {name} {name}_exec (file (read getattr map execute open entrypoint)))
-(typetransition init_202604 {name}_exec process {name})
-(allow {name} servicemanager_202604 (binder (call transfer)))
-(allow servicemanager_202604 {name} (binder (call transfer)))
-(allow {name} {name}_data (dir (search read write open getattr add_name remove_name)))
-(allow {name} {name}_data (file (read write create getattr setattr lock append map unlink rename open ioctl)))
-"""
+    cil += service_domain(name)
 cil += (base / "policy.cil").read_text()
 factory = (out / "dapfactory").is_file()
 replacements = {"lib64/libtinyxml2.so", "lib64/libaudioutils.so", "lib64/libbluetooth_audio_session_aidl.so", "lib64/android.hardware.bluetooth.audio-impl.so"} if factory else set()
