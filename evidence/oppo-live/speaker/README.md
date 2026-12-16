@@ -1,5 +1,37 @@
 # Speaker profile measurements · 2026-12-16
 
+## Studio 0.26.0 after KernelSU soft reboot
+
+The kernel boot ID was unchanged. Android, the audio services, Studio
+and its root helper all had new processes. Android logged the Studio
+boot receiver and foreground service start with reason `BOOT_COMPLETED`
+before Apple Music opened. The existing module monitor and guard survived.
+No Studio panel or manual module action was used.
+
+Apple Music played the 2L navigation track at volume 10/160. All five
+active samples showed spatialized 48 kHz 7.1.4 JOC, the boot-started
+helper controlling the Studio insert and Dolby enabled. The spatializer
+output wrote 432,000 frames including the playback tail. The ordinary
+mixer stayed in standby with zero frames written and OPPO retained
+control of its enabled effect. Both mixers reported zero partial and
+empty underruns.
+
+With Apple Music Spatial Audio temporarily off, the same helper attached
+to “Left front channel” in 48 kHz stereo. The OPPO effect ID had changed
+at reboot. Studio found the new instance, bypassed it, released it on
+pause, reacquired it on resume and restored it again. Both mixer underrun
+counters stayed zero. In a separate play/stop check sampled about every
+100 ms, the first disabled reading was 300 ms after the first play sample.
+One earlier sample showed Studio attached with OPPO still enabled. The
+first restored reading was 207 ms after the first stop sample. These
+are sampled state transitions, not measurements of audio latency.
+
+After turning Spatial Audio back on, resuming the buffered stereo track
+and switching directly to the navigation track returned control to OPPO
+while Studio followed the live 7.1.4 JOC stream. The original track was
+left paused at 1.234 s. The same boot-started helper remained active
+and Android recorded zero Studio panel launches throughout the test.
+
 ## Studio 0.26.0 automatic stereo bypass
 
 Tested on the OPPO built-in speakers with the 2L channel identification
