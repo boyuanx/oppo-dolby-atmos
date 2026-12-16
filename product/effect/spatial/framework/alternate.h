@@ -128,6 +128,12 @@ class Alternate {
         }
         if (pulseAge < 0) return;
         pulseFailed |= failed;
+#ifdef ROOMLAB_SESSION
+        // Delayed stock can peak at exactly the same offset as the worker.
+        // Require a settled worker throughout the marker observation.
+        pulseFailed |= !admitted || revoked || good < warmHops ||
+                       (good == warmHops && pos < 96);
+#endif
         for (int ear = 0; ear < 2; ++ear) {
             // Use the same source interval for stock and delayed returns.
             if (pulseAge < 4096-shift) pulseStock += double(stock[ear])*stock[ear];
@@ -338,8 +344,13 @@ class Alternate {
             "model hops=%u changed=%u failed=%d fadeFrames=%u",
             good, changed, failed, blended);
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
-        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "compared=%llu mismatches=%llu",
-                            (unsigned long long)compared, (unsigned long long)mismatches);
+        // Session trials also compare the stock prefix before admission.
+        // Count post-fade samples separately so a prefix cannot prove recovery.
+        uint64_t recovered = frames > compareFrom ? (frames-compareFrom)*2 : 0;
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                            "compared=%llu mismatches=%llu postFade=%llu",
+                            (unsigned long long)compared, (unsigned long long)mismatches,
+                            (unsigned long long)recovered);
 #endif
     }
 };
