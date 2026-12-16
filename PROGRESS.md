@@ -76,6 +76,14 @@ phone.
 
 ## Milestones
 
+### 2026-12-16 · Studio 0.26.0 soft reboot
+
+After a KernelSU soft reboot, Android started the companion from its
+boot receiver. The same helper passed [live stereo and Atmos tests](evidence/oppo-live/speaker/README.md)
+without a Studio panel launch. Automatic OPPO bypass and restoration
+worked across pause, resume, stop and a direct stereo-to-Atmos switch.
+The existing recovery guard survived the reboot.
+
 ### 2026-12-16 · Automatic stereo bypass
 
 Studio 0.26.0 bypasses the shared OPPO effect for ordinary stereo on a
