@@ -1,0 +1,103 @@
+# Speaker profile measurements · 2026-12-16
+
+## Dolby Atmos reference clip
+
+The phone decoded Dolby’s [Channel ID 5.1 Atmos, 25 fps H.264](https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/MP4_Muxed_Streams.html)
+using `c2.dolby.eac3.decoder.eac3-joc`. The source has a 5.1 core.
+MediaCodec returned 12 channels at 48 kHz, mask 743676 (native mask
+`0x2d63f`). The byte count and duration indicated signed 16-bit PCM.
+We converted decoded seconds 44–60 to float by dividing by 32768.
+All twelve channels had nonzero energy. The input SHA-256 was
+`790ccf7690dc06c1280fc1ea9ab04921c1794dd98f6c4c91d0dcc33710e4bfbf`.
+
+The phone ran the module’s software spatializer in an isolated process
+with the speaker device, multichannel level and the probe's file-input
+mode. Each render started fresh and produced 768,000 stereo frames.
+The measurements cover the renderer output before downstream hardware.
+We held gain and timing fixed and used the same spectrum method as the
+synthetic test below. See [third-octave levels](demo-bands.csv).
+
+| Profile | RMS (dBFS) | Output SHA-256 prefix |
+| --- | ---: | --- |
+| Dynamic | −17.78 | c38b192bee6048c7 |
+| Movie | −23.66 | 8130a44938eaeb77 |
+| Music | −23.57 | 53ed6260f55af841 |
+| Voice | −19.33 | cc415dadea939ea6 |
+
+| Pair | Pearson r | RMS sample error | Spectral shape difference (dB) |
+| --- | ---: | ---: | ---: |
+| Dynamic / Movie | 0.981979 | 0.065809 | 0.536 |
+| Dynamic / Music | 0.981709 | 0.065202 | 0.572 |
+| Dynamic / Voice | 0.960132 | 0.039425 | 0.761 |
+| Movie / Music | 0.999739 | 0.001660 | 0.097 |
+| Movie / Voice | 0.961110 | 0.048490 | 0.699 |
+| Music / Voice | 0.962510 | 0.047736 | 0.679 |
+
+All four renders repeated byte for byte in reverse order. With the test
+process's XML reader returning no document for the tuning path, the
+renderer returned to mode 1. All four then produced the same bytes
+(`8ec4d989a9aa43ca`) and therefore identical frequency spectra.
+
+## Apple Music on the phone
+
+The Find X9 Ultra played 1:00–1:10 of Britney Spears’ “Lucky” on the
+speaker route at volume 10/160. Studio attached automatically. Each
+selection reached the Dolby parameter cache. The renderer reported
+mode 15, mask `0x2d63f`, and zero partial or empty normal mixer underruns.
+Android's Visualizer returned silence on mixer 0x25 while playback used
+spatializer 0x5D. We discarded that meter and left the microphone off.
+
+The [live measurements](../apple-music/profile-levels-fixed.csv) contain
+AudioFlinger's digital output power in dB for 120 consecutive 50 ms bins
+from each replay. Each profile was selected before playback. Take the
+last 137 complete readings and discard the final 17 to skip the tail.
+The timestamp is relative to the first scored bin. The meter's window
+boundaries varied between runs. Compare each run to Music within its
+own group, where the meter windows align. Calculate each level as
+`10 * log10(mean(10 ** (dB / 10)))`.
+
+| Group | Profile | Level (dB) | Difference from Music (dB) |
+| --- | --- | ---: | ---: |
+| A | Music | −81.48 | 0 |
+| A | Movie | −81.48 | 0.00 |
+| A | Voice | −77.02 | +4.46 |
+| B | Music | −81.49 | 0 |
+| B | Dynamic | −74.49 | +7.01 |
+
+Movie and Music matched to 0.1 dB in every window. Their speaker settings
+share the same maximum-volume boost and use different surround boost
+values. Whether their waveforms or spectra differ on this passage remains
+unknown. These readings measure neither phase nor frequency content.
+
+## Separate synthetic renderer check
+
+In a shell process on the phone, the module's software spatializer rendered
+the [test signal](../../../product/effect/dap/fixture.h) at 48 kHz, using
+the multichannel probe with OUT_SPEAKER and an empty connection. The
+first second was discarded. Each output contained 288,000 stereo float
+frames. Without the tuning XML, Dynamic and Voice both rendered in mode 1
+with SHA-256 prefix `05d7e2e0c2ca34fe`. With tuning, all four rendered in
+mode 15 with distinct output hashes.
+
+| Profile | SHA-256 prefix |
+| --- | --- |
+| Dynamic | b864070ed0999f24 |
+| Movie | 88bfb08d78639463 |
+| Music | e881c5814cf9adde |
+| Voice | 73bb587f827a4a6f |
+
+The [spectrum table](synthetic-bands.csv) uses 8,192-frame Hann windows,
+50% overlap and power averaged over windows and channels. Each band sums
+one-sided FFT power within ±1/6 octave of its center in Hz, referenced to
+unit mean square. The waveform comparisons use both channels at their
+original gain and timing. The final column is the standard deviation of
+the band differences in dB, which removes constant gain differences.
+
+| Pair | Pearson r | RMS sample error | Spectral shape difference (dB) |
+| --- | ---: | ---: | ---: |
+| Dynamic / Movie | 0.996673 | 0.097751 | 0.930 |
+| Dynamic / Music | 0.996553 | 0.100635 | 1.210 |
+| Dynamic / Voice | 0.985463 | 0.050174 | 1.380 |
+| Movie / Music | 0.999797 | 0.003385 | 0.295 |
+| Movie / Voice | 0.988063 | 0.058100 | 0.916 |
+| Music / Voice | 0.988287 | 0.060746 | 0.906 |
