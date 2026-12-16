@@ -2,6 +2,12 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Studio and companion 0.21
+
+The muted emulator matched the final stereo block bit for bit for all 16 Surround and Bass settings with the same signal in the front pair of a 12-channel insert. A marker in any of the ten other channels bypassed the whole block and subsequent blocks until reset, including a marker received while both controls were off. Volume tracking, mute and all 372 EQ centers passed.
+
+Host preset tests passed. In the emulator, **+** opened the naming dialog and saving selected the new preset. The idle Oppo verified the one-boot effect and launched the updated app.
+
 ## Companion 0.20
 
 Host tests covered all 16 Surround and Bass combinations, invalid imports, legacy presets and 7.1.4 isolation. The emulator restored the updated slider positions after a restart with no audio processing. The Oppo accepted the in-place update and launched the panel.

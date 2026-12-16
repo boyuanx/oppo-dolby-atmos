@@ -355,12 +355,20 @@ this test.
 Use the same session settings with the `native-verified` adapter and
 matching ODM tuning file. This variant uses the emulator's unchanged
 platform identity and closes immediately on a missing or negative
-compatibility result. For the rejection test set `ROOMLAB_EXPECT_STOCK=1`
-on the A2DP factory. Compare against an image containing only the same
-adapter library and `with-session` marker in the plugin directory.
-Require matching digests with and without the insert, peak frame 1,256
-and no active worker. Confirm the DMS and compatibility diagnostics
-separately to distinguish a rejection from an absent service.
+compatibility result. Build the A2DP factory with `ROOMLAB_EXPECT_STOCK=1`
+and `ROOMLAB_REJECT_DIRECT=1` for a confirmed rejection. Require DMS
+reachability, an explicit negative result and zero worker hops. The first
+open keeps the negotiated staging block. The next open must report
+`stock queues after vendor rejection`, skip the worker and move the
+impulse peak from frame 1,256 to 296. The adapter remembers a rejection
+until the factory exits. It never switches queues midstream.
+
+For the missing-worker control, keep `ROOMLAB_EXPECT_STOCK=1` and omit
+`ROOMLAB_REJECT_DIRECT`. Include only the same adapter library and
+`with-session` marker in the plugin directory. Both opens must attempt
+connection and retain the peak at frame 1,256. Compare the full payload
+digests for all four runs after excluding staging silence. Prefix and tail
+windows use absolute reply numbers and shift when queue depth changes.
 
 ### Late reply check
 

@@ -1,6 +1,6 @@
 # Project progress
 
-## Current state · 2026-12-15
+## Current state · 2026-12-16
 
 **Apple Music plays Atmos on the tested Find X9 Ultra.** The decoder feeds
 48 kHz 7.1.4 audio to the stock Oplus spatializer. Atmos EQ Studio adjusts
@@ -30,6 +30,27 @@ Deploying the disposable test factory, policy or vendor worker on the phone
 remains untested and is not part of this checkpoint.
 
 ## Milestones
+
+### 2026-12-16 · Direct stock queues after native rejection
+
+On the muted A2DP emulator the verified worker reached DMS and received
+an explicit vendor rejection. It exported no rendering queues. The first
+open retained its 960-frame staging block. The next open with Studio used
+the original Oplus queues directly. The impulse peak moved from frame
+1,256 to 296, removing 20 ms at 48 kHz. Both 750-block payloads had the
+same digest. Open to start took 34.900 and 3.429 ms respectively, and
+the slowest reply finished in 7.526 ms with no missed deadlines.
+With the worker absent, both opens retried the connection and retained
+the peak at frame 1,256. All four payloads matched and all deadlines
+were met. These measurements exclude Bluetooth encoding and earbud latency.
+
+### 2026-12-16 · Studio 0.21
+
+The Oppo verified the temporary Studio effect and launched companion
+0.21.0. The [silent tests](product/effect/LAB.md) cover Dolby Mobile on
+stereo carried in the front pair of a 12-channel insert. The phone was
+paused at verification. Live Beo Grace slider response remains unverified.
+This change leaves the Oplus spatializer in place.
 
 ### 2026-12-15 · Stereo through the ColorOS spatializer
 
