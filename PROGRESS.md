@@ -32,6 +32,18 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Late worker replies
+
+The adapter now checks the deadline again after reading the worker
+output. In the muted reference emulator, the sixth trial delayed the
+consumer past the deadline by 1.033 ms. The adapter rejected the
+reply after 595 successful hops. The client verified the active prefix,
+96-frame transition and stock tail. All 4,506 client deadlines across
+six trials were met. All 9,000 delivered windows stayed within the
+stock peak and energy limits. The wired update trial passed at 598
+hops. Earlier runs did not record the exchange failure reason, so the
+previous early fallback remains unexplained.
+
 ### 2026-12-15 · Worker queue ownership
 
 The registered worker now watches the audio HAL's Binder handle. The

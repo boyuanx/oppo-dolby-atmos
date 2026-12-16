@@ -333,6 +333,15 @@ subsequent sample against the stock fingerprint. Require `activePrefix=1`,
 `fadeMatch=1`, 598 worker hops and zero mismatches in trials 2–4.
 The stock control has no worker hops.
 
+Set `ROOMLAB_LATE_REPLY=1` on both the paced factory and the buffered
+reference `worker` adapter to add trial 5. The adapter delays reading
+the clock until the deadline after collecting the second worker reply
+for input 298. Require `exchange failed=late-reply hops=595` and a
+nonpositive `marginUs`. Reply 300 must pass the same prefix, fade and
+stock tail checks as trials 2–4. A successful fade alone cannot identify
+the failed exchange. The measured adapter reports its failure reason
+at teardown to keep logging out of the queue exchange.
+
 ### Missing worker and buffering
 
 For a missing-worker control, compare two fresh paced images. Build the
