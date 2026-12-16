@@ -33,6 +33,10 @@ int main() {
         __android_log_print(ANDROID_LOG_ERROR, "DapFactory", "Headphone simulation unavailable");
     }
 #endif
+#ifdef ROOMLAB_PACED
+    extern void startRoomPace();
+    startRoomPace();
+#endif
     ABinderProcess_joinThreadPool();
     return 0;
 }
