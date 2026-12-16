@@ -32,6 +32,36 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Native relay timing and recovery
+
+Muted RoomLab playback at 48 kHz used a synthetic 7.1.4 track and a
+virtual wired headset. The stock front-left peak moved by 480 frames
+between transaction sizes. Aligning the limiter to each stock peak
+moved the 4,096-frame relay peak from frame 2,387 to 1,696. Both pulse
+positions (offsets 0 and 1,379) then gave the same raw and limited peak.
+
+| Frames per transaction | Stock peak | Native peak | Added delay | Healthy mean / max ms | Samples matched after loss |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 776 | 1,696 | 19.17 ms | 2.183 / 8.432 | 793,664 |
+| 960 | 296 | 1,696 | 29.17 ms | 0.532 / 2.819 | 801,408 |
+
+Stopping the worker about seven seconds in triggered a 96-frame fade.
+All samples checked after the fade matched separately delayed stock at
+the lab's −20 dB trim. The next plays completed 1,527 and 1,526 native
+hops respectively. Each run wrote 720,000 frames with zero reported
+underruns. One cold 960-frame run missed its 10 ms deadline after 38
+hops and stayed on stock. The repeat passed. The timing probe now
+requires a raw worker peak to exclude this case. Stopping the worker
+before the pulse confirmed the probe rejected delayed stock despite
+its peak at 1,696. All 1,423,488 samples checked after the fade matched.
+The next play passed with 1,518 native hops and a valid pulse.
+
+The [960-frame benchmark](product/effect/spatial/README.md#measuring-the-relay)
+uses a 4,096-frame emulator sink. The table excludes 20 ms of test
+staging and downstream latency. The Oppo's idle speaker configuration
+showed 960 frames. Headphone configuration, sustained timing, playback
+volume and Apple Music through the new worker remain unverified.
+
 ### 2026-12-14 · Decoder and activation
 
 - [A separate default9 service](product/isolated/DEFAULT9.md) worked in a

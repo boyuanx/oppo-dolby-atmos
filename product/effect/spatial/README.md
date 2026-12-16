@@ -240,7 +240,7 @@ lab logcat -d -s RoomLab:I RoomLabFx:I
 Require relay ready, input mask fff, nonzero active blocks, 720,000 frames
 written, zero underruns and no factory crash. The relay counters cover the
 inner stock FMQ exchange, excluding the framework queue and sink. A stock
-queue error ends the relay. The harness has no live Xiaomi worker yet.
+queue error ends the relay. The stock build runs without a worker.
 
 For the independent Music model, pass `model` as the fourth argument to
 `framework/build_adapter.sh`. Use `loss` to stop its queue worker after
@@ -249,8 +249,8 @@ image for each variant. The fault is compiled out of ordinary builds.
 
 The model runs in a separate thread in the emulator effect factory. Its
 480-frame staging block and 1,440-frame response place the nominal front
-peak at 40 ms. The benchmark delays the stock return by 1,624 frames
-relative to its measured 296-frame peak. Both paths apply a −20 dB lab
+peak at 40 ms. The benchmark delays the stock return by 1,144 frames
+at 4,096 frames per block or 1,624 at 960. Both paths apply a −20 dB lab
 trim. The model's peak and energy are limited to the aligned stock block.
 After stock processing the alternate can wait up to 25 ms in total, with
 a deadline 42.666 ms from entry for this 4,096-frame benchmark. The
@@ -260,8 +260,29 @@ Both are software deadlines and may be exceeded by scheduler delays.
 For a full 15-second loss run require 600 successful model hops, nonzero
 changed samples, a 96-frame fade and zero mismatches across a nonempty
 comparison. This checks the completed relay output against a separately
-delayed and trimmed stock buffer starting after the expected fade. A
+delayed and trimmed stock buffer starting after the observed failure and fade. A
 successful test does not establish process isolation or phone readiness.
+
+### Measuring the relay
+
+Set `ROOMLAB_MEASURE=1` when building the model or worker adapter in a
+disposable, muted image. Append `--ez impulse true` to the RoomLab Playback
+launch. Repeat with `--ei offset 1379` to move the pulse across block
+boundaries. The first two seconds contain one front-left impulse near
+one second. The remaining 13 seconds exercise all twelve channels.
+
+Require `pulse valid=1` and compare the stock, raw worker and limited
+relay peak positions relative to the input pulse. At 48 kHz, divide
+frame differences by 48 for milliseconds. Check worker hops, changed
+samples and failures separately. A zero underrun count alone can also
+mean stock handled the entire signal. After worker loss require a
+96-frame fade, a positive comparison count and zero mismatches.
+
+Setting `ROOMLAB_SMALL_BLOCKS=1` also repacks the emulator's 4,096-frame
+calls into 960-frame transactions with a 10 ms deadline per transaction.
+The peak counters exclude the extra 960-frame staging buffer (20 ms).
+The emulator delivers these transactions in bursts. This measures relay
+timing without reproducing a hardware sink paced every 20 ms.
 
 ### Process isolation in RoomLab
 
