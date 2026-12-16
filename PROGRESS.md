@@ -2,16 +2,15 @@
 
 ## Current state · 2026-12-16
 
-**The combined Studio module is installed on the Find X9 Ultra.** KernelSU
-staged the update. Running its installed boot hook from stock audio loaded
-the Studio 0.21 insert, the lab Dolby system spatializer and the recovery
-monitor. The route remained active at the end of the test. Studio 0.22
-controls Dynamic, Movie, Music and Voice. The saved preference was returned
-to **Leave unchanged**. The independent headphone model remains separate.
+**KernelSU promoted the combined Studio module on the Find X9 Ultra.**
+After a KernelSU soft reboot, Android registered both the Studio 0.21
+insert and lab Dolby spatializer. The recovery guard started automatically
+when absent. Studio 0.22.1 also started its playback monitor and root
+helper automatically with the EQ enabled. No panel launch was needed.
 
-**Still unverified** — actual KernelSU promotion and automatic startup
-after reboot, listening through physical headphones, Apple Music latency
-and audible profile differences. The phone has temporary root. Rebooting
+**Still unverified** — cold boot, automatic creation of both overlays
+from bare stock at boot, listening through physical headphones, Apple
+Music latency and audible profile differences. The phone has temporary root. Rebooting
 can require restoring root. The local effect uses the earlier compatibility
 change and remains experimental.
 
@@ -66,6 +65,41 @@ phone.
 
 ## Milestones
 
+### 2026-12-16 · Companion startup after KernelSU soft reboot
+
+Updated the installed companion from 0.22.0 to 0.22.1 in place. Before
+reboot the EQ preference was enabled and the service was absent. Android
+registered the new receiver and granted `RECEIVE_BOOT_COMPLETED`.
+
+After the soft reboot, Android recorded a process start for `BootReceiver`
+and a foreground service start for `.Monitor` with reason `BOOT_COMPLETED`.
+The companion owned a running RootEngine helper. Neither the panel nor a
+module Action was launched. The existing recovery guard retained its lock
+and continued polling. Android listed exactly one Studio and one Dolby
+implementation. The decoder reported `ready`. No playback was active, so
+the test did not measure live EQ processing. Cold boot remains untested.
+
+### 2026-12-16 · Two live KernelSU soft reboots with Studio 0.22.0
+
+The kernel boot ID stayed the same across both runs. Android reported
+boot completion, the user was unlocked and SELinux remained enforcing.
+The Studio and spatializer mount IDs survived. Both fresh audio HALs
+mapped the two libraries. No module Action or manual boot hook was used.
+
+- First reboot promoted the staged update. The original recovery monitor
+  and guard survived and continued polling. The old status timestamp
+  alone could not demonstrate a fresh monitor start.
+- Before the second reboot, stopped only the original monitor pair and
+  confirmed its lock was free. KernelSU logged execution of the promoted
+  module's boot hook. A new monitor and guard started after audioserver,
+  acquired the lock and wrote a fresh `spatial-active` status. Android's
+  effect registry reported exactly one Atmos EQ Studio implementation
+  and one Dolby Laboratories Spatializer. Decoder status was `ready`.
+- The companion was running before the first reboot. It remained enabled
+  but had no running foreground service after either reboot. Android
+  reported no boot receiver for the installed app. Effect registration
+  does not establish attachment to an Apple Music session.
+
 ### 2026-12-16 · Phone recovery, boot installation and Studio profiles
 
 - **Live recovery.** Detached the temporary ODM tuning bind while audio was
@@ -82,8 +116,8 @@ phone.
   installed the combined ZIP in its update directory. The scripts, Studio
   library and eight spatializer input hashes matched. After removing the
   one-boot Studio overlay, running the staged boot hook loaded both layers
-  from stock. The monitor reported `spatial-active`. The current module
-  directory still held the update marker. No phone reboot was performed.
+  from stock. The monitor reported `spatial-active`. The module update was pending
+  at that point. The subsequent soft reboot results are recorded above.
 - **[Studio 0.22](companion/README.md#spatializer-profiles).** The installed
   helper returned unavailable for all four profiles on Oplus. With the
   Dolby system effect active, the phone logged `setProfile` for IDs 2, 1,

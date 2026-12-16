@@ -7,7 +7,13 @@ bash companion/build.sh
 adb install -r build/AtmosEQ.apk
 ```
 
-Open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
+For initial setup, open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
+
+Studio 0.22.1 resumes playback monitoring after Android sends
+`BOOT_COMPLETED` if the EQ switch is on. It starts the foreground service
+without opening the panel or reusing a previous audio session. Switching
+the EQ off also disables automatic startup. This was verified with the
+EQ enabled during a KernelSU soft reboot on the Find X9 Ultra.
 
 ## Release build
 
@@ -46,8 +52,8 @@ the effect type, implementation UUID, name, implementor and output. Stock
 Oplus receives no profile command. The independent model is separate.
 
 The [combined module](../product/effect/studio_module/README.md) can
-restore the tested effect after KernelSU startup. Open Studio after
-restoring root to resume the saved setting. No new app permission is needed.
+restore the tested effect after KernelSU startup. The companion resumes
+the saved setting when monitoring starts and the effect is available.
 
 ## Stereo room
 
