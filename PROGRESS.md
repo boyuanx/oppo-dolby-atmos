@@ -32,6 +32,21 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Beo Grace spatialization eligibility
+
+The [route probe](runtime/spatial_probe/) reported multichannel support,
+availability true and enabled false before and after the Oppo check.
+At 48 kHz, Android accepted 5.1, 7.1 and 7.1.4 for both music and movie
+attributes in PCM16 and float. Stereo returned false. The head tracker
+was unavailable. The probe was removed after testing on the muted
+emulator and the Oppo.
+
+Audio policy listed an A2DP spatializer profile but reported level NONE
+and zero active spatializer tracks. All visible A2DP inventory entries
+were enabled. Redacted addresses prevented a unique device match.
+The mechanism disabling the active route remains unresolved. A positive
+format query does not demonstrate actual processing or latency.
+
 ### 2026-12-15 · Beo Grace over Bluetooth
 
 With Beo Grace connected and Apple Music playing, the JOC decoder fed
