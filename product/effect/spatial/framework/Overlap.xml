@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.audio.overlap">
+    <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36" />
+    <application android:label="RoomLab Overlap" android:allowBackup="false">
+        <activity android:name="local.audio.roomlab.Playback" android:exported="true"
+                  android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

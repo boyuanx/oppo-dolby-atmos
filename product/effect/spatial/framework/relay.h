@@ -190,6 +190,12 @@ class Relay {
   public:
     explicit Relay(const IEffect::OpenEffectReturn& mq)
         : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false) {}
+#ifdef ROOMLAB_ROUTE_GUARD
+    void routeChanged() {
+        std::lock_guard guard(state);
+        if (alternate) alternate->revoke();
+    }
+#endif
     Result command(IEffect& effect, CommandId cmd) {
         std::lock_guard guard(state);
         if ((retired || port->stop) && cmd == CommandId::START)

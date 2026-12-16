@@ -81,6 +81,7 @@ public final class Playback extends Activity {
         track.play();
         long start = System.nanoTime();
         int blocks = boundary ? 500 + index*100 : 1500;
+        if (options.getBooleanExtra("shortTrack", false)) blocks = 500;
         if (isolated >= 0) blocks = isolated/480+200;
         for (int block = 0; block < blocks; block++) {
             long remaining;

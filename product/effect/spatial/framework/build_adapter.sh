@@ -44,6 +44,10 @@ esac
 if [[ ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then extra+=(-DROOMLAB_SMALL_BLOCKS); fi
 if [[ ${ROOMLAB_MEASURE:-0} == 1 ]]; then extra+=(-DROOMLAB_MEASURE); fi
 if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 ]]; then extra+=(-DROOMLAB_STOCK_LEVEL); fi
+if [[ ${ROOMLAB_ROUTE_GUARD:-0} == 1 ]]; then
+    [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 ]] || exit 2
+    extra+=(-DROOMLAB_ROUTE_GUARD)
+fi
 if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
 if [[ ${ROOMLAB_STOCK_ERROR:-0} == 1 ]]; then
     [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2

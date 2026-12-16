@@ -38,6 +38,9 @@ bool describe(Descriptor* d) {
     d->common.id.uuid = route;
     d->common.name = "RoomLab headphone endpoint";
     d->common.implementor = "Atmos EQ Lab";
+#ifdef ROOMLAB_MEASURE
+    d->common.flags.sourceMetadataIndication = true;
+#endif
     auto off = Spatializer::make<Spatializer::headTrackingMode>(HeadTracking::Mode::DISABLED);
     auto mode = Spatializer::make<Spatializer::spatializationMode>(Spatialization::Mode::BINAURAL);
     auto none = Spatializer::make<Spatializer::spatializationLevel>(Spatialization::Level::NONE);
@@ -130,6 +133,22 @@ class Adapter final : public BnEffect {
     Result getState(State* out) override { return original->getState(out); }
     Result setParameter(const Parameter& p) override {
         std::lock_guard guard(lock);
+#ifdef ROOMLAB_MEASURE
+        if (p.getTag() == Parameter::sourceMetadata) {
+            const auto& tracks = p.get<Parameter::sourceMetadata>().tracks;
+            int music = 0;
+            for (const auto& track : tracks)
+                if (track.usage == AudioUsage::MEDIA && track.contentType == AudioContentType::MUSIC &&
+                    track.channelMask == AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f))
+                    ++music;
+            __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
+                "metadata tracks=%zu music714=%d", tracks.size(), music);
+#ifdef ROOMLAB_ROUTE_GUARD
+            if (relay && (tracks.size() != 1 || music != 1)) relay->routeChanged();
+#endif
+            return Result::ok();
+        }
+#endif
 #ifdef ROOMLAB_MODEL
         if (relay && p.getTag() == Parameter::common) return unsupported();
 #endif
@@ -143,6 +162,11 @@ class Adapter final : public BnEffect {
             // RoomLab has one synthetic 7.1.4 source. A phone cannot infer the
             // active track count from the mixer layout alone.
             if (twelve && v.get<Spatializer::spatializationLevel>() == Spatialization::Level::MULTICHANNEL) {
+#ifdef ROOMLAB_ROUTE_GUARD
+                // A level update during playback may mean the shared mix
+                // changed. It cannot establish the identity of any player.
+                if (relay) relay->routeChanged();
+#endif
                 auto result = original->setParameter(p);
                 if (!result.isOk()) return result;
                 constexpr int32_t words[] = {0, 4, 4, 0x100100ba, 12};

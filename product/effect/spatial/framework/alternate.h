@@ -44,6 +44,7 @@ class Alternate {
     int pos = 0, at = 0, fade = 0;
     float last[2]{};
     bool failed = false;
+    bool revoked = false;
     unsigned good = 0, changed = 0, blended = 0;
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
     // Compare the completed relay buffer to a separately shifted stock block.
@@ -194,6 +195,11 @@ class Alternate {
             !EventFlag::createEventFlag(status->getEventFlagWord(), &event) &&
             exchange(Clock::now() + std::chrono::milliseconds(100));
     }
+    void revoke() {
+        if (failed || revoked) return;
+        revoked = true;
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "route revoked hops=%u", good);
+    }
     void mix(const float* in, float* out, int n, Clock::time_point deadline) {
 #if defined(ROOMLAB_LOSS) || defined(ROOMLAB_MEASURE)
         std::copy_n(out, n*2, check.data()+shift*2);
@@ -217,12 +223,12 @@ class Alternate {
             if (fade) { --fade; ++blended; }
             at = (at+1)%shift;
             if (failed) continue;
-            std::copy_n(in + i*12, 12, pending.data()+pos*12);
+            if (!revoked) std::copy_n(in + i*12, 12, pending.data()+pos*12);
             if (++pos == hop) {
                 pos = 0;
                 // The next full stock block already exists in delayed history.
                 for (int j = 0; j < hop*2; ++j) dry[j] = history[(at*2+j)%(shift*2)];
-                if (exchange(deadline)) ++good;
+                if (!revoked && exchange(deadline)) ++good;
                 else {
                     failed = true;
                     fade = 96;

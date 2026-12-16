@@ -14,13 +14,17 @@ trap 'rm -rf "$tmp"' EXIT
 javac --release 11 -classpath "$jar" -d "$tmp" Playback.java ../WiredLab.java
 d8 --lib "$jar" --min-api 35 --output "$out/wired.jar" "$tmp/WiredLab.class"
 d8 --lib "$jar" --min-api 35 --output "$tmp" "$tmp"/local/audio/roomlab/*.class
-aapt2 link -I "$jar" --manifest AndroidManifest.xml -o "$tmp/base.apk"
-zip -qj "$tmp/base.apk" "$tmp/classes.dex"
-zipalign -f 4 "$tmp/base.apk" "$tmp/aligned.apk"
 if [[ ! -f "$out/lab.jks" ]]; then
     keytool -genkeypair -keystore "$out/lab.jks" -storepass android -alias lab \
         -keyalg RSA -validity 365 -dname 'CN=Disposable RoomLab'
 fi
-apksigner sign --ks "$out/lab.jks" --ks-pass pass:android --v4-signing-enabled false \
-    --out "$out/RoomLab.apk" "$tmp/aligned.apk"
-apksigner verify "$out/RoomLab.apk"
+package_app() {
+    aapt2 link -I "$jar" --manifest "$1" -o "$tmp/base.apk"
+    zip -qj "$tmp/base.apk" "$tmp/classes.dex"
+    zipalign -f 4 "$tmp/base.apk" "$tmp/aligned.apk"
+    apksigner sign --ks "$out/lab.jks" --ks-pass pass:android --v4-signing-enabled false \
+        --out "$out/$2.apk" "$tmp/aligned.apk"
+    apksigner verify "$out/$2.apk"
+}
+package_app AndroidManifest.xml RoomLab
+package_app Overlap.xml Overlap
