@@ -7,12 +7,12 @@ mode=${3:---offline}
 case "$mode" in
     --offline|--paced) ;;
     --aaudio|--profiles) [[ "$target" != --oppo ]] || exit 2 ;;
-    --vendor-profiles|--parallel|--stock-return|--limited-return|--dual-return|--endpoint-return) ;;
+    --vendor-profiles|--vendor-live|--model-live|--parallel|--stock-return|--limited-return|--dual-return|--endpoint-return) ;;
     --two-bursts) [[ "$target" != --oppo ]] || exit 2 ;;
     *) exit 2 ;;
 esac
 experiment=$mode
-if [[ "$mode" == --two-bursts || "$mode" == --parallel || "$mode" == --*-return ]]; then
+if [[ "$mode" == --two-bursts || "$mode" == --parallel || "$mode" == --*-return || "$mode" == --vendor-live ]]; then
     mode=--vendor-profiles
 fi
 if [[ "$target" == --oppo ]]; then
@@ -94,7 +94,9 @@ XML
             exit 0
         fi
         modes='aaudio aaudio-disconnect'
-        if test "$2" = --oppo; then modes='paced disconnect'; fi
+        if test "$2" = --oppo; then
+            if test "$3" = --vendor-live; then modes='aaudio'; else modes='paced disconnect'; fi
+        fi
         layouts='stereo multichannel'
         if test -n "${SPATIAL_PARALLEL:-}" && test "$SPATIAL_PARALLEL" != 1; then layouts=multichannel; fi
         for layout in $layouts; do
@@ -103,6 +105,15 @@ XML
                     echo "layout=$layout profile=$id mode=$testmode backend=vendor"
                     env SPATIAL_BACKEND=vendor timeout 15 ./spatial-live "$layout" "$testmode" "$id"
                 done
+            done
+        done
+        exit 0
+    fi
+    if test "$1" = --model-live; then
+        for layout in stereo multichannel; do
+            for id in 0 1 2 3; do
+                echo "layout=$layout profile=$id mode=aaudio backend=reference"
+                env SPATIAL_BACKEND=reference timeout 15 ./spatial-live "$layout" aaudio "$id"
             done
         done
         exit 0
