@@ -17,7 +17,11 @@ produce distinct digital outputs on the Dolby reference clip. The boot-started
 helper also attached to “Lucky” in Apple Music with all four profiles.
 “Lucky” yielded no measurable LFE-only signal in the tested excerpts.
 The 2L Atmos navigation track confirmed Apple Music delivers LFE to Studio.
-Studio 0.26.0 and the matching module are installed. **Include LFE** is
+Studio 0.26.1 is installed with the existing module. On ten Apple Music
+stereo starts the median first OReality disabled reading was 62.5 ms.
+Studio waited for idle on the shared single-track mixer and OReality
+returned on all ten pauses. See the [speaker tests](evidence/oppo-live/speaker/README.md).
+The last soft reboot test used 0.26.0. **Include LFE** is
 off by default and was left off after testing.
 
 **Still unverified** — cold boot, automatic creation of both overlays
