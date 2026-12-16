@@ -1,5 +1,39 @@
 # Speaker profile measurements · 2026-12-16
 
+## Xiaomi DAP speaker transfer
+
+We repeated the reference test below with the same 16 seconds of 7.1.4
+PCM. The DAP build copies only the speaker endpoint for each profile by
+name, including Voice (DAP ID 8 to spatializer ID 3). The two referenced
+IEQ presets match across the source files. Global controls, including
+Dynamic steering, remain those of the software spatializer. This tests
+the OPPO renderer. Xiaomi hardware DSP output was unavailable for comparison.
+
+| Profile | Original RMS (dBFS) | DAP RMS (dBFS) | DAP SHA-256 prefix |
+| --- | ---: | ---: | --- |
+| Dynamic | −17.78 | −21.55 | f02254e8b7d99e09 |
+| Movie | −23.66 | −21.47 | 6f8ac618e111d1a1 |
+| Music | −23.57 | −25.24 | e7f5dbc5634229a4 |
+| Voice | −19.33 | −24.55 | 1032069d0aba7ed9 |
+
+The isolated phone renders repeated byte for byte in reverse order using
+the installed ODM file directly. Movie minus Music went from −0.09 to
++3.77 dB. Their waveform correlation fell from 0.999739 to 0.872227.
+The standard deviation of third-octave differences rose from 0.097 to
+1.239 dB, so the change extends beyond gain.
+
+On a separate channel test, each input received a 300 ms Hann-windowed
+tone in its own second (80 Hz for LFE, 997 Hz otherwise). Movie passed all
+12. Dynamic, Music and Voice disabled virtualization, reported mode 1 and
+omitted LFE while retaining the other inputs. Mode 1 alone cannot diagnose
+a missing XML file. The alternative with virtualization retained passed all
+channels but reduced Movie minus Music to +0.95 dB.
+
+The [pairwise results](speaker-comparison.csv) use `demo` for the original,
+`dap` for the [installed transfer](dap-bands.csv) and `hyb` for the
+[alternative](hyb-bands.csv). Level differences are first minus second.
+Band statistics use the exported dB values rounded to four decimal places.
+
 ## Dolby Atmos reference clip
 
 The phone decoded Dolby’s [Channel ID 5.1 Atmos, 25 fps H.264](https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/MP4_Muxed_Streams.html)
