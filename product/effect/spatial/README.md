@@ -311,6 +311,21 @@ These 64-bit regression fingerprints cover all output samples without
 saving audio. The `openToStartUs` counter includes queue setup, level
 selection and START, excluding factory creation and the first block.
 
+For the 960-frame buffering experiment, set `ROOMLAB_PIPELINE=1` on
+both the paced factory and worker adapter builds. This variant requires
+fixed 960-frame calls. It returns one silent block, then prepares each
+return after acknowledging the previous output. The client drains with
+one extra silent input and fingerprints the 750 real returns. Require
+751 on-time replies, a front peak 960 frames later than the unbuffered
+control and a matching output fingerprint for the same renderer.
+
+Set `ROOMLAB_STOCK_STALL=1` on the adapter to insert a single 24 ms
+delay before stock request 171. In a separate buffered build use
+`ROOMLAB_STOCK_ERROR=1` to simulate a failed request instead. Expect
+the next request (zero-based block 171) to fail promptly, then verify
+close and destruction. A lost stock processor ends the test stream.
+Neither option belongs in a phone build.
+
 ### Process isolation in RoomLab
 
 The fourth argument of `framework/build_adapter.sh` selects a build.

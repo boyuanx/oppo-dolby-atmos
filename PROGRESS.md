@@ -32,6 +32,31 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Buffered stock delay test
+
+The opt-in paced relay returned the previous 960-frame block and
+prepared the next one after replying. Each trial injected a single
+24 ms pause before stock processing. All 2,253 client requests met
+the 20 ms deadline, including one drain request per trial.
+
+| Trial | Slowest internal call | Worst client completion | Result |
+| --- | ---: | ---: | --- |
+| Native | 27.025 ms | 12.562 ms | Matched unbuffered native fingerprint |
+| Worker terminated | 28.932 ms | 10.969 ms | 96-frame fade, zero mismatches in 855,168 internal sample comparisons |
+| Restarted worker | 28.706 ms | 9.377 ms | Matched unbuffered native fingerprint |
+
+The client peak moved from frame 1,696 to 2,656. This adds 20 ms,
+bringing the delay relative to unbuffered stock to 49.17 ms. The
+fingerprints exclude the initial silent block and include the drained
+tail. A separate simulated stock failure returned an error on the next
+request in 0.473–0.673 ms across three trials. All effects closed and
+were destroyed. The failure ends the stream because stock is unavailable.
+
+This experiment covers isolated stalls with fixed-size effect queues.
+It cannot absorb sustained overload. Framework playback with this
+buffer, track boundaries without an explicit drain, phone gain and
+headphone latency remain unverified.
+
 ### 2026-12-15 · Startup without a renderer
 
 Three paced stock controls produced identical stereo output fingerprints.
