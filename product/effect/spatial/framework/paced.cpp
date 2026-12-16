@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cmath>
 #include <cstring>
 #include <linux/futex.h>
@@ -36,11 +37,22 @@ bool play(IEffect& effect) {
     auto level = Parameter::make<Parameter::specific>(Parameter::Specific::make<
         Parameter::Specific::spatializer>(Spatializer::make<Spatializer::spatializationLevel>(
             Spatialization::Level::MULTICHANNEL)));
+    const auto opening = Clock::now();
     if (!ok(effect.open(c, std::nullopt, &mq), "open") ||
         !stream.bind(mq, samples, frames*2) || !ok(effect.setParameter(level), "level") ||
         !ok(effect.command(CommandId::START), "start")) return false;
 
+    auto startup = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-opening);
     float block[samples];
+    // Compare separate stock and missing-worker images without storing any PCM.
+    uint64_t digest = 14695981039346656037ULL, trimmed = digest;
+    auto update = [](uint64_t& value, float sample) {
+        uint32_t bits;
+        memcpy(&bits, &sample, sizeof(bits));
+        value = (value ^ bits) * 1099511628211ULL;
+    };
+    float peak = 0;
+    int peakFrame = -1;
     int late = 0, active = 0;
     long long worst = 0, wake = 0;
     auto due = Clock::now() + 20ms;
@@ -65,6 +77,12 @@ bool play(IEffect& effect) {
         bool signal = false;
         for (int i = 0; i < frames*2; ++i) {
             if (!std::isfinite(block[i]) || std::abs(block[i]) > .1f) return false;
+            update(digest, block[i]);
+            update(trimmed, .1f * block[i]);
+            if (n >= 50 && n < 100 && std::abs(block[i]) > peak) {
+                peak = std::abs(block[i]);
+                peakFrame = (n-50)*frames + i/2;
+            }
             signal |= block[i] != 0;
         }
         if (n >= 100 && signal) ++active;
@@ -72,7 +90,11 @@ bool play(IEffect& effect) {
     __android_log_print(ANDROID_LOG_INFO, "RoomPace",
         "blocks=750 activeTones=%d wakeMaxUs=%lld finishMaxUs=%lld late=%d",
         active, wake, worst, late);
-    return ok(effect.command(CommandId::STOP), "stop") && !late && active >= 648;
+    __android_log_print(ANDROID_LOG_INFO, "RoomPace",
+        "openToStartUs=%lld peakFrame=%d peak=%.9g digest=%016llx trimmed=%016llx",
+        (long long)startup.count(), peakFrame, peak, (unsigned long long)digest,
+        (unsigned long long)trimmed);
+    return ok(effect.command(CommandId::STOP), "stop") && !late && active >= 648 && peakFrame >= 0;
 }
 
 void runTrials() {
