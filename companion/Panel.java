@@ -30,7 +30,7 @@ public final class Panel extends Activity {
     private int viewportHeight;
     private LinearLayout presets;
     private PresetLibrary savedPresets;
-    private Button mode, library;
+    private Button mode, library, profile;
     private Dialog presetDialog;
     private SharedPreferences boundBank;
     private boolean documentSpatial;
@@ -209,6 +209,10 @@ public final class Panel extends Activity {
         library.setTextSize(13);
         style(library, false);
         library.setOnClickListener(v -> showPresets());
+        profile = chip(title, "Profile", 44);
+        profile.setTextSize(12);
+        style(profile, false);
+        profile.setOnClickListener(v -> showProfiles());
         mode = chip(title, "", 44);
         mode.setTextSize(12);
         mode.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -418,6 +422,28 @@ public final class Panel extends Activity {
             curve.bass = Monitor.txValue(this, "txBass");
         }
         return curve;
+    }
+
+    private void showProfiles() {
+        if (manual || direct != 0) return;
+        LinearLayout card = sheet("Spatializer profile");
+        label(card, "Applies to all spatialized audio on the Dolby system effect. "
+                + "Oplus and the stereo EQ stay unchanged.", 14, MUTED)
+                .setPadding(dp(6), dp(4), dp(6), dp(12));
+        int selectedProfile = Monitor.profile(this);
+        for (int i = -1; i < SpatialProfile.NAMES.length; i++) {
+            final int choice = i;
+            String name = i < 0 ? "Leave unchanged" : SpatialProfile.NAMES[i];
+            Button option = action(row(card), name, () -> {
+                Monitor.selectProfile(this, choice);
+                presetDialog.dismiss();
+                showStatus();
+            });
+            option.setSelected(i == selectedProfile);
+        }
+        label(card, "Leave unchanged stops sending commands. It keeps the current effect setting.",
+                12, MUTED).setPadding(dp(6), dp(10), dp(6), dp(6));
+        presetDialog.show();
     }
 
     private void showPresets() {
@@ -935,6 +961,15 @@ public final class Panel extends Activity {
         }
         mode.setEnabled(!manual);
         library.setEnabled(!manual);
+        profile.setEnabled(!manual && direct == 0);
+        int choice = Monitor.profile(this);
+        boolean sent = choice >= 0 && Monitor.enabled(this) && Monitor.sentProfile() == choice;
+        String name = choice < 0 ? "Profile" : SpatialProfile.NAMES[choice];
+        String profileState = sent ? "sent" : Monitor.sentProfile() == SpatialProfile.FAILED
+                ? "failed" : "saved";
+        profile.setText(choice < 0 ? "Profile  ▾" : name + " · " + profileState);
+        profile.setContentDescription(choice < 0 ? "Spatializer profile" : "Spatializer profile, " + name + ", " + profileState);
+        style(profile, sent);
         boolean on = Monitor.enabled(this) && !manual;
         power.setChecked(on);
         slider.setEnabled(!manual);

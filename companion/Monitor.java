@@ -31,6 +31,23 @@ public final class Monitor extends Service {
     private RootBridge bridge;
 
     private String codec = "";
+    private int sentProfile = SpatialProfile.UNSET;
+    static int sentProfile() { return running == null ? SpatialProfile.UNSET : running.sentProfile; }
+    static int profile(Context context) {
+        int value = global(context).getInt("spatialProfile", SpatialProfile.UNSET);
+        return SpatialProfile.valid(value) ? value : SpatialProfile.UNSET;
+    }
+
+    static void selectProfile(Context context, int value) {
+        if (value != SpatialProfile.UNSET && !SpatialProfile.valid(value)) return;
+        global(context).edit().putInt("spatialProfile", value).apply();
+        if (running != null) {
+            running.sentProfile = SpatialProfile.UNSET;
+            running.generation++;
+            running.schedule(0);
+        }
+    }
+
     private boolean adjustable;
     static boolean txAdjustable() {
         return running != null && running.status > 0 && running.channels == 2 && running.adjustable;
@@ -158,7 +175,7 @@ public final class Monitor extends Service {
     }
 
     private void schedule(long delay) {
-        if (status == DENIED || (status == MISSING && delay > 0)) return;
+        if (status == DENIED || (status == MISSING && delay > 0 && profile(this) < 0)) return;
         if (busy) {
             pending = true;
             return;
@@ -181,50 +198,58 @@ public final class Monitor extends Service {
         CurveSettings atmos = new CurveSettings(bank(this, true));
         int width = txValue(this, "txWidth");
         int bass = txValue(this, "txBass");
+        int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
-            int next, count = 0;
+            int next, count = 0, sent = SpatialProfile.UNSET;
             boolean supported = false, applied = false;
             String format = "";
             try {
                 if (bridge == null) bridge = RootBridge.launch(getPackageCodePath());
-                if (target == null) throw new PackageManager.NameNotFoundException();
-                int uid = getPackageManager().getPackageUid(target, 0);
-                if (uid < 10000) throw new PackageManager.NameNotFoundException();
-                RootBridge.Reply response = bridge.sync(uid, requested, stereo, atmos, width, bass);
+                int uid = -1;
+                if (target != null) {
+                    try {
+                        uid = getPackageManager().getPackageUid(target, 0);
+                    } catch (PackageManager.NameNotFoundException missing) {
+                        // The global profile remains available without a session EQ owner.
+                    }
+                }
+                RootBridge.Reply response = uid >= 10000
+                        ? bridge.sync(uid, requested, stereo, atmos, width, bass, profile)
+                        : bridge.profileOnly(profile);
+                sent = response.profile;
                 next = response.status;
                 count = response.channels;
                 applied = response.txActive;
                 supported = response.txAdjustable;
                 format = response.codec;
-            } catch (PackageManager.NameNotFoundException missing) {
-                disconnect();
-                next = MISSING;
             } catch (IOException | RuntimeException denied) {
                 disconnect();
                 next = DENIED;
             }
-            final int result = next, layout = count;
+            final int result = next, layout = count, profileResult = sent;
             final boolean canAdjust = supported, tx = applied;
             final String activeCodec = format;
             handler.post(() -> {
                 busy = false;
                 if (running != this || !enabled(this)) return;
-                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust);
-                if (token != generation || (pending && result != MISSING)) schedule(0);
+                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust, profileResult);
+                if (token != generation || (pending && (result != MISSING || profile >= 0))) schedule(0);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
                     schedule(result < 0 ? 2500 : 5000);
+                else if (profile >= 0) schedule(30000);
                 pending = false;
             });
         });
     }
 
     private void report(int value, int count) {
-        report(value, count, "", false, false);
+        report(value, count, "", false, false, SpatialProfile.UNSET);
     }
 
-    private void report(int value, int count, String format, boolean tx, boolean canAdjust) {
+    private void report(int value, int count, String format, boolean tx, boolean canAdjust, int profileResult) {
         if (status == value && channels == count && activeTx == tx
-                && adjustable == canAdjust && codec.equals(format)) return;
+                && adjustable == canAdjust && codec.equals(format) && sentProfile == profileResult) return;
+        sentProfile = profileResult;
         // Session gaps during skips must not switch the editor or overwrite its last layout.
         if (value > 0 && (count == 2 || count == ChannelMix.CHANNELS)
                 && spatial(this) != (count == ChannelMix.CHANNELS))

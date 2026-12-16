@@ -4,7 +4,9 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x45510008;
+    static final int VERSION = 0x4551000a;
+    static final int PROFILE_ONLY = 1;
+    private final SpatialProfile spatial = new SpatialProfile();
     private int session, count, bands, owner;
     private int codecPid;
     private long codecTime;
@@ -30,8 +32,17 @@ public final class RootEngine implements AutoCloseable {
         while (true) {
             int mode = in.read();
             if (mode == -1 || mode == 0) return;
+            if (mode == PROFILE_ONLY) {
+                close();
+                int profile = in.readByte();
+                if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
+                out.writeByte(spatial.apply(profile));
+                out.flush();
+                continue;
+            }
             int uid = in.readInt(), direct = in.readInt();
-            int width = in.readByte(), bass = in.readByte();
+            int width = in.readByte(), bass = in.readByte(), profile = in.readByte();
+            if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
             if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)) throw new IOException();
             CurveSettings stereo = readCurve(in, mode);
             CurveSettings atmos = readCurve(in, in.readUnsignedByte());
@@ -58,6 +69,8 @@ public final class RootEngine implements AutoCloseable {
             out.writeBoolean(dedicated != null && dedicated.txActive());
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeUTF(result > 0 ? codec : "");
+            // The spatializer belongs to the output, independent of this player's insert.
+            out.writeByte(spatial.apply(direct == 0 ? profile : SpatialProfile.UNSET));
             out.flush();
         }
     }
