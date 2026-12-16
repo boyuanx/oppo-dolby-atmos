@@ -384,6 +384,21 @@ more than one part per million). The last queued return can be discarded
 on stop. The counters exclude partial windows and do not measure the
 speaker path, perceived loudness or device volume.
 
+To isolate the reconnect marker without a route change, use the same
+muted wired route and launch Playback with `--ez isolated true`. The
+front-left pulse follows three seconds of silence and precedes two
+more. Use `--ei markerMs 1000` to vary its position or `--ei divisor 10`
+to reduce its amplitude tenfold. For valid pulses compare the stock,
+raw worker and limited peaks. The energy ratios `rawToStock` and `kept`
+use corresponding intervals within the first 4,096 frames after
+alignment. They measure raw versus stock and limited versus raw.
+
+The silence counters cover uninterrupted zero input starting one second
+after the aligned marker. `lateSilence` and `lateMean` give the fractions
+of all prepared stock energy attributable to that interval and its mean
+respectively. They include the final partial window. A persistent DC
+offset can dominate this measure when a track contains a single pulse.
+
 The 96-frame transition uses a common gain for both ears. If stock is
 silent it mutes immediately. Check this case and the peak and energy
 limits on the host from the repository root.

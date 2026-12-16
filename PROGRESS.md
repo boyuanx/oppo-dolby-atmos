@@ -32,6 +32,27 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Reconnect marker levels
+
+The low whole-segment energy ratio also occurred without a route change.
+At the default marker amplitude, stock and limited peaks both measured
+0.000016093254 with and without reconnect. After reconnect the raw
+worker peak was 0.000027777924. The limiter retained 37.05% of raw
+energy in the aligned marker interval. Playback completed with zero
+reported underruns and the expected 5,792-frame output peak.
+
+After one second of silence, the delayed stock signal had identical
+mean, RMS and peak (0.0000017881393) across 148,520 frames. This DC
+offset alone accounted for 76.10% of all prepared stock energy.
+The worker RMS over that interval was about 1e−19. The isolated
+control also showed the offset. At one tenth amplitude the late
+offset disappeared and the limiter retained 98.95% of raw marker
+energy. The renderer responses differ even before limiting.
+
+The 0.0268% whole-segment ratio in this trial cannot establish an
+audible volume drop. No gain compensation was applied. Actual music
+levels and physical headphone behavior remain unverified.
+
 ### 2026-12-15 · Stock level and fallback
 
 The opt-in [stock level experiment](product/effect/spatial/README.md#stock-level-comparison)
