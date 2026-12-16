@@ -49,7 +49,7 @@ if [[ ${ROOMLAB_ROUTE_GUARD:-0} == 1 ]]; then
     extra+=(-DROOMLAB_ROUTE_GUARD)
 fi
 if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
-    [[ ${ROOMLAB_ROUTE_GUARD:-0} == 1 && ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
+    [[ ${ROOMLAB_ROUTE_GUARD:-0} == 1 && ${ROOMLAB_SMALL_BLOCKS:-0} != 1 ]] || exit 2
     extra+=(-DROOMLAB_SESSION "$(dirname "$0")/../../dedicated.cpp")
     if [[ ${ROOMLAB_MISSING_LEVEL:-0} == 1 ]]; then
         [[ $4 == worker ]] || exit 2

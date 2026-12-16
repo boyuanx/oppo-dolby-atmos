@@ -42,7 +42,8 @@ class Relay {
     // One negotiated block, fixed for the lifetime of this instance.
     std::vector<float> nextOutput;
     bool pending = false;
-#ifdef ROOMLAB_MEASURE
+#endif
+#if defined(ROOMLAB_MEASURE) && (defined(ROOMLAB_PIPELINE) || defined(ROOMLAB_SESSION))
     // Synthetic end marker, isolated by at least one second of silence.
     int64_t frame = 0, lastInput = -1, lastPeak = -1;
     int64_t silentInput = 0, unexpectedOutput = 0;
@@ -73,17 +74,31 @@ class Relay {
     }
     void reportTail() {
         if (!frame) return;
+        bool queued = false;
+#ifdef ROOMLAB_PIPELINE
+        queued = std::any_of(nextOutput.begin(), nextOutput.end(), [](float v) { return v != 0; });
+#endif
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
             "tail frames=%lld lastInput=%lld peakOffset=%lld silentInput=%lld unexpectedOutput=%lld queued=%d",
             (long long)frame, (long long)lastInput, (long long)lastPeak,
             (long long)silentInput, (long long)unexpectedOutput,
-            int(std::any_of(nextOutput.begin(), nextOutput.end(), [](float v) { return v != 0; })));
+            int(queued));
         frame = 0;
         silentInput = unexpectedOutput = 0;
         lastInput = lastPeak = -1;
         peak = 0;
     }
 #endif
+#ifdef ROOMLAB_SESSION
+    void checkSession(const float* in, int n) {
+        // Sample before acknowledging this buffer. The next insert may run
+        // as soon as the framework receives the reply.
+        bool match = gate.accept(config.ioHandle, in, n*12);
+        matched += match;
+        if (alternate) alternate->session(match);
+    }
+#endif
+#ifdef ROOMLAB_PIPELINE
     bool deliver(const float* in, float* out, int n) {
         std::lock_guard guard(state);
         if (retired || n != config.input.frameCount) return false;
@@ -92,11 +107,7 @@ class Relay {
         observe(in, out, n);
 #endif
 #ifdef ROOMLAB_SESSION
-        // Sample before acknowledging this buffer. The next insert may run
-        // as soon as the framework receives the reply.
-        bool match = gate.accept(config.ioHandle, in, n*12);
-        matched += match;
-        if (alternate) alternate->session(match);
+        checkSession(in, n);
 #endif
         pending = true;
         return true;
@@ -162,8 +173,21 @@ class Relay {
         using Clock = std::chrono::steady_clock;
         auto locked = Clock::now();
         if (retired) return false;
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        if (n != config.input.frameCount) return false;
+        checkSession(in, n);
+        auto stockStart = Clock::now();
+#else
+        auto stockStart = locked;
+#endif
 #ifdef ROOMLAB_STOCK_STALL
-        if (blocks == 170) std::this_thread::sleep_for(std::chrono::milliseconds(24));
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        // Exercise the 6.5-second insert while it is still attached.
+        constexpr unsigned stallBlock = 55;
+#else
+        constexpr unsigned stallBlock = 170;
+#endif
+        if (blocks == stallBlock) std::this_thread::sleep_for(std::chrono::milliseconds(24));
 #endif
         if (!stock(in, out, n)) return false;
         auto rendered = Clock::now();
@@ -186,6 +210,9 @@ class Relay {
             for (int i = 0; i < n*2; ++i) out[i] *= stockGain;
         }
 #endif
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        observe(in, out, n);
+#endif
         auto end = Clock::now();
         auto micros = [](Clock::duration d) {
             return std::chrono::duration_cast<std::chrono::microseconds>(d).count();
@@ -193,8 +220,8 @@ class Relay {
         auto us = micros(end-start);
         if (us > worstUs) {
             lockUs = micros(locked-start);
-            stockUs = micros(rendered-locked);
-            otherUs = micros(end-rendered);
+            stockUs = micros(rendered-stockStart);
+            otherUs = micros(end-rendered + (stockStart-locked));
         }
         totalUs += us;
         worstUs = std::max<int64_t>(worstUs, us);
@@ -214,15 +241,15 @@ class Relay {
         std::lock_guard guard(state);
         if ((retired || port->stop) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
-#ifdef ROOMLAB_PIPELINE
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
-            pending = false;
-#ifdef ROOMLAB_MEASURE
+#if defined(ROOMLAB_MEASURE) && (defined(ROOMLAB_PIPELINE) || defined(ROOMLAB_SESSION))
             reportTail();
 #endif
+#ifdef ROOMLAB_PIPELINE
+            pending = false;
             std::fill(nextOutput.begin(), nextOutput.end(), 0.f);
-        }
 #endif
+        }
 #ifdef ROOMLAB_SMALL_BLOCKS
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
             filled = 0;
@@ -274,6 +301,10 @@ class Relay {
         return result;
     }
     bool bind(const Parameter::Common& c, IEffect::OpenEffectReturn& out) {
+#if defined(ROOMLAB_SESSION) && !defined(ROOMLAB_PIPELINE)
+        // Only the 85.33 ms emulator period covers the stock queue timeout.
+        if (c.input.frameCount != 4096) return false;
+#endif
         config = c;
         if (!status.isValid() || !input.isValid() || !output.isValid() ||
             !status.getEventFlagWord() ||
@@ -299,7 +330,7 @@ class Relay {
 #ifdef ROOMLAB_SESSION
         __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "gate matched=%u blocks=%u different=%u", matched, blocks, gate.different);
 #endif
-#if defined(ROOMLAB_PIPELINE) && defined(ROOMLAB_MEASURE)
+#if defined(ROOMLAB_MEASURE) && (defined(ROOMLAB_PIPELINE) || defined(ROOMLAB_SESSION))
         reportTail();
 #endif
         if (event) EventFlag::deleteEventFlag(&event);
