@@ -1,5 +1,44 @@
 # Speaker profile measurements · 2026-12-16
 
+## Checking the LFE path on Apple Music
+
+On the Find X9 Ultra, Studio's live status reports layout and processed
+blocks. The meter used below is downstream of the spatializer. It cannot
+identify the point where a silent channel became silent.
+
+* Rechecking the phone-decoded Dolby reference below, lane 3 contained
+  494,430 nonzero samples out of 768,000 (−31.57 dBFS RMS). The float
+  excerpt matched decoded seconds 44–60 sample for sample after scaling.
+* A local 48 kHz 7.1.4 AudioTrack played 80 Hz on either front-left or
+  LFE through the installed Studio insert. In Music and Dynamic, the
+  output meter registered the two matching solos and went quiet when
+  the other channel was selected. Repeating the test with an explicit
+  stop reproduced the readings with zero reported underruns.
+* “Lucky” used JOC and 7.1.4. LFE solos near 1:03 and 1:41 showed no
+  measurable output in any profile. A further Dynamic check near 0:31
+  also registered front-left but no LFE.
+* Morten Lindberg’s “LFE (low frequency effect) channel” played as AAC
+  stereo on this device. Android reported a non-spatialized 48 kHz
+  track with mask `0x3`, and Studio processed two channels. This stream
+  cannot test discrete LFE delivery in Atmos.
+* On the same album, “Voice navigation 7.1.4 immersive audio” played
+  as E-AC-3 JOC, 48 kHz, spatialized mask `0x2d63f`. Starting at 8.1 s,
+  the test muted all Studio channels, opened only LFE for 950 ms, muted
+  it for 450 ms, then opened only LFE again for 740 ms. The meter showed
+  two distinct bursts separated by silence in all four profiles. The
+  steady readings were approximately −86.0 (Dynamic), −76.3 (Movie),
+  −90.0 (Music) and −88.1 (Voice) dB on the AudioFlinger power meter
+  at volume 10/160. These are downstream digital readings, not acoustic
+  levels. Movie used native LFE. The adapter ran on every block in
+  the other profiles.
+
+A longer preliminary solo overlapped the helper's control check and
+triggered a temporary EQ update warning. The shorter interrupted-tone
+passes returned control to the boot-started helper before that check.
+All four showed zero mixer underruns. Playback was left paused at the
+original 1.234 s. This confirms that Apple Music can deliver LFE to Studio
+on this route. It cannot establish the content of the “Lucky” master.
+
 ## Speaker LFE adapter
 
 The adapter was installed after the DAP comparison below. The same
