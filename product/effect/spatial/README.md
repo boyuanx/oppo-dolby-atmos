@@ -396,6 +396,37 @@ The lab uses the existing failure path, so expect `failed=1` after
 `route revoked`. A level change can have other causes and may arrive
 late. This test cannot authorize the initial player or isolate apps.
 
+### Session admission test
+
+Build the muted framework image with the independent `worker` adapter.
+Set `ROOMLAB_MEASURE`, `ROOMLAB_STOCK_LEVEL`, `ROOMLAB_PIPELINE`,
+`ROOMLAB_ROUTE_GUARD` and `ROOMLAB_SESSION` to `1`. Install both test
+apps and stage the matching wired.jar as above.
+
+```sh
+jack connect
+sleep 2
+lab shell am start -W -n local.audio.roomlab/.Playback --ez impulse true
+sleep 3
+lab shell CLASSPATH=/data/local/tmp/wired.jar app_process /system/bin SessionLab
+sleep 7
+jack disconnect
+sleep 2
+lab logcat -d -s RoomLab:I RoomLabFx:I
+```
+
+The emulator shell helper accepts one active 48 kHz 7.1.4 track owned
+by RoomLab and holds Studio for 6.5 seconds. Check for positive
+`gate matched`, a 96-frame fade after release and zero stock mismatches.
+Repeat with Overlap alone or both players already active. Expect the
+helper to decline, zero playback hops and unchanged delayed stock.
+The worker still primes with silence. Start Overlap while Studio is
+enabled to check revocation as in the shared output test.
+
+The single-output lab checks consecutive insert callbacks before each
+framework reply. A session stamp cannot establish exclusive access to
+the mixed buffer. Keep this experiment off production routes.
+
 ### Stock level comparison
 
 The default relay keeps its −20 dB trim. For a muted synthetic trial,

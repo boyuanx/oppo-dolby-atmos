@@ -32,6 +32,31 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Session admission on the muted emulator
+
+The [session test](product/effect/spatial/README.md#session-admission-test)
+used synthetic 48 kHz 7.1.4 tracks and the independent AIDL renderer.
+The insert and spatializer shared an output handle. Two consecutive
+insert blocks enabled processing. Losing the insert or receiving a route
+change stopped submissions until the next start.
+
+| Trial | Worker hops | Samples checked against delayed stock |
+| --- | ---: | ---: |
+| Unrelated app alone | 0 | 491,520 |
+| Attach with two players active | 0 | 1,466,368 |
+| Attach then release Studio | 632 | 859,264 |
+| Another app joins during processing | 179 | 1,293,760 |
+
+All comparisons matched. Playback reported zero underruns and no measured
+window exceeded stock peak or energy. Both active trials faded back over
+96 frames. A fresh single-player run after rejection repeated the 632 hops.
+
+The shared output can contain another app before a route event arrives.
+The insert proves the selected session contributed to the mix, leaving
+exclusive ownership unproven. The next test needs a per-session boundary
+before mixing. Native Xiaomi processing with this gate, Apple Music and
+physical headphones remain untested.
+
 ### 2026-12-15 · Shared spatializer output
 
 Two synthetic 7.1.4 players with different Android UIDs shared one
