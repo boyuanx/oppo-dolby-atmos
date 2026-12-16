@@ -10,8 +10,9 @@ settings remain experimental. Apple Music and Studio do not use them.
 On the Oppo, the unmodified Xiaomi software spatializer now reproduces all 24
 headphone-profile captures byte for byte in the offline lab when its ODM tuning
 file is staged and a process-local property shim satisfies the vendor check.
-The independent model remains a 98–99% fallback and is still what the private
-profile tests use.
+The private spatializer service links that shim and its vendor profile backend
+passes the profile bridge tests on the emulator. The independent model remains
+a 98–99% fallback. Apple Music and Studio still do not use this route.
 
 The Studio baseline is `c0ec48d`. This checkpoint adds the renderer,
 calibration tools and Bluetooth route checker. Raw captures stay local.
@@ -68,8 +69,23 @@ calibration tools and Bluetooth route checker. Raw captures stay local.
   changing device properties. With both, the Oppo reproduced all 24 `cal1`–`cal3`
   captures byte for byte: correlation 1.000000, RMSE 0 and zero rejected
   parameters. The six-second fixture matched all six Xiaomi hashes.
-- The independent model and the private playback route are unchanged. The exact
-  path needs the user's Xiaomi vendor and ODM files; live Oppo playback remains
+- The independent model remains the fallback. The exact path needs the user's
+  Xiaomi vendor and ODM files; live Oppo playback remains unverified.
+
+### 2026-12-15 · Vendor-backed private service
+
+- The private spatializer service now links the process-local identity shim and
+  stages the ODM spatializer tuning. The unmodified Xiaomi effect therefore
+  passes its check inside the worker, and `stage.py` / `build.sh` carry the
+  tuning and shim from user-supplied firmware files.
+- On the muted Android 17 ARM64 emulator, the vendor backend matched all six
+  Xiaomi fixture hashes across the two layouts and four profiles. All 16
+  vendor-profile live runs (four profiles, two layouts, normal AAudio and forced
+  worker disconnect) reported exact output, zero underruns and the expected
+  local fallback. The reference `--profiles` suite still passed.
+- The bridge accepts the vendor profile delay (1,216 frames) and full-scale
+  trim; the vendor live test compares against an offline vendor session. The
+  Oppo private-service rerun, Apple Music routing and stock fallback remain
   unverified.
 
 ## Profile checkpoint · 2026-12-15
@@ -109,10 +125,10 @@ The exact vendor path reproduces the captures without these errors.
 
 ### Integration limits and next checks
 
-1. The exact vendor reproduction is an offline shell probe. Test the private
-   service and bridge with the ODM tuning and property shim before considering
-   playback; live Oppo routing, latency and stock fallback remain unverified,
-   and the Xiaomi files are not redistributable.
+1. The exact vendor path now runs through the private AIDL service and its
+   profile bridge on the emulator, with the identity shim linked into the worker.
+   Rerun on the Oppo and verify live routing, latency and stock fallback before
+   considering playback; the Xiaomi files are not redistributable.
 2. For the independent model, use the existing captures to test gain recovery
    after loud passages and stereo width separately. Track level and octave
    errors alongside correlation. Reserve fresh Xiaomi material for a blind

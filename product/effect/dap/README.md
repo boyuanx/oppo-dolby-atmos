@@ -30,7 +30,7 @@ Values are SHA-256 prefixes. Each phone ran all eight cases while idle. The dono
 
 The stock Xiaomi 17 Ultra matches brand and manufacturer. The Oppo matches none. The boolean result is passed to `dolby::Dap2Process`; when it is false, `Dap2Process::init()` disables complex equalizer, surround decoder, dialogue enhancer, volume modeler, volume leveler, IEQ, regulator, GEQ, bass enhancer, virtual bass, audio optimizer, process optimizer and bass extraction. That is why the failed check produced output identical across profiles.
 
-For offline verification only, `identity.c` implements `property_get` for the probe process and reports `Xiaomi` for `ro.product.brand` and `ro.product.manufacturer`. `run.sh` builds it when `DAP_IDENTITY_SHIM=1` and loads it with `LD_PRELOAD`. It changes no device property, library file or system setting. The private AIDL service, audio bridge and Apple Music route do not use it.
+For process-local verification, `identity.c` implements `property_get` and reports `Xiaomi` for `ro.product.brand` and `ro.product.manufacturer`. `run.sh` builds it when `DAP_IDENTITY_SHIM=1` and loads it with `LD_PRELOAD`; the private vendor AIDL service links the same source into its executable. It changes no device property, library file or system setting. Apple Music does not yet route through that service.
 
 ## Tuning file
 
