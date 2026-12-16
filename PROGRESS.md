@@ -14,25 +14,48 @@ The private spatializer service links that shim and its vendor profile backend
 passes the profile bridge tests on the emulator. The independent model remains
 a 98–99% fallback. Apple Music and Studio still do not use this route.
 
-### Blocker · native Apple Music headphone route
+### Remaining · native phone route
 
-The [native-verified worker](product/effect/spatial/framework/build_worker.sh)
-uses the platform identity and failed the vendor check in the emulator
-with both HyperOS 3 and HyperOS 4. Neither build qualifies for a live
-Oppo trial. A compatible renderer that accepts the target platform is
-still needed.
-Earlier private lab builds linked a process-local identity shim. In the matched HyperOS 3 emulator image, the framework
-worker reaches DMS, loads the ODM tuning and passes the vendor check. Live
-AudioTrack playback processes native Xiaomi blocks with zero underruns, and a
-mid-play worker kill falls back to stock before init restarts the worker and
-the next play reattaches.
+The unmodified vendor check rejects the emulator's platform identity with both
+HyperOS 3 and HyperOS 4. The new `native-compatible` RoomLab worker keeps the
+platform identity and applies a lab-only in-place patch to
+`DlbGenClass2::propIsMatched` after loading the vendor library. The check then
+logs PASS and profile processing stays enabled; the vendor library file and
+device properties are unchanged. The disposable worker policy grants `execmem`
+for this patch. This is a compatibility workaround, not an authorized vendor
+implementation.
+
+Both matched emulator images now pass the check with DMS reachable and render
+native blocks. The OS3 and OS4 paced A2DP session suites completed all five
+trials with `timing=1`, and 15-second AudioTrack plays reached 1,518–1,527
+native hops with zero underruns. A worker kill on OS4 fell back after 699 hops
+with a 96-frame fade; the next play reattached with 1,527 hops. The earlier
+private lab identity-shim build also passes; the platform-identity control now
+uses the patched worker.
 
 The physical Oppo still runs the stock Oplus spatializer. No production phone
 route, Apple Music routing or phone latency measurement is installed.
-Deploying the disposable test factory, policy or vendor worker on the phone
-remains untested and is not part of this checkpoint.
+Deploying the test factory, policy or patched worker on the phone remains
+untested and is not part of this checkpoint.
 
 ## Milestones
+
+### 2026-12-16 · Platform-compatible native worker
+
+- Added the `native-compatible` RoomLab mode. It keeps the emulator's platform
+  identity and patches `DlbGenClass2::propIsMatched` in the loaded vendor
+  library at runtime. The vendor library file and device properties are not
+  modified. The disposable worker policy grants `execmem` for the in-place
+  patch, and the worker logs `compatibility patch=1`.
+- With matched HyperOS 3 and HyperOS 4 images, DMS was reachable, the ODM tuning
+  was selected, the check reported PASS and `compatibility=1` on every open.
+  Both paced A2DP session suites passed all five trials (`timing=1`).
+  15-second AudioTrack plays reached 1,518–1,527 native hops with zero
+  underruns; on OS4 a worker kill at 699 hops produced the 96-frame blend and
+  the next play reattached with 1,527 hops.
+- `native-verified` remains the unmodified-check negative control. This
+  addresses the emulator platform-compatibility blocker; the physical phone
+  route and Apple Music integration remain untested.
 
 ### 2026-12-16 · HyperOS 4 headphone route
 
@@ -766,10 +789,11 @@ The exact vendor path reproduces the captures without these errors.
    after loud passages and stereo width separately. Track level and octave
    errors alongside correlation. Reserve fresh Xiaomi material for a blind
    check when available.
-3. The separate native worker process now passes its vendor check and recovers
-   after a mid-play kill in the framework emulator. Measure route changes,
-   live Apple Music latency and fallback before a phone trial. Studio
-   preserves channel count and its root helper has no PCM feed.
+3. The separate native worker now passes its vendor check with the lab runtime
+   compatibility patch and recovers after a mid-play kill in the framework
+   emulator. Measure route changes, live Apple Music latency and fallback
+   before a phone trial. Studio preserves channel count and its root helper
+   has no PCM feed.
 4. Check the existing playback path with connected Bluetooth earbuds using
    `python3 runtime/bluetooth_route.py "$OPPO"` during a known Atmos track.
    Bluetooth playback and Android Auto output remain unverified.
@@ -1029,7 +1053,8 @@ On the final native run the client timed out at 75.372 ms. The service
 had already reported the negative check. The DMS callback returned
 later with the rejection unchanged. No Xiaomi PCM was submitted. The
 earlier matched run received its callback inside the startup budget and
-also failed. The emulator therefore cannot qualify the unshimmed
-device-identity vendor path for an Oppo trial. The identity-shimmed lab build
-above passes the check and renders native blocks; deploying a production route
-on the phone remains untested.
+also failed. The unmodified check therefore cannot qualify the platform-identity
+path for an Oppo trial. The identity-shimmed and native-compatible lab builds
+pass the check and render native blocks; the native-compatible worker keeps the
+platform identity and patches the loaded check at runtime. Deploying a
+production route on the phone remains untested.

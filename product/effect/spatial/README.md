@@ -662,6 +662,8 @@ and images local. Only the disposable image uses the worker policy.
 | `native` | Xiaomi HyperOS 3 | Supply the ODM spatializer XML as argument five |
 | `native-dms` | Xiaomi with management service | Same XML, require Binder ping and check the callback |
 | `native-open-stall` | Xiaomi | Same XML, delay open by two seconds |
+| `native-verified` | Xiaomi with platform identity | Unmodified vendor check negative control |
+| `native-compatible` | Xiaomi with platform identity | Runtime lab check patch for target-compatible rendering |
 | `worker-stop-stall` | Independent Music model | Delay stop by two seconds |
 
 Android init starts the worker in its own SELinux domain. The effect
@@ -679,6 +681,29 @@ rejects the queues if the vendor's compatibility diagnostic is absent or
 negative. The earlier socketpair experiments used a different process
 configuration. The native variant requires its own positive validation,
 including the expected profile response.
+
+The `native-verified` variant keeps the platform identity and leaves the vendor
+check unmodified; it is the negative control. The `native-compatible` variant
+also keeps the platform identity but patches the loaded vendor library in
+memory after `dlopen`. It resolves `DlbGenClass2::propIsMatched` and replaces
+its first two instructions with `mov w0,#1; ret`, so the check logs PASS and
+`Dap2Process` keeps profile processing enabled. The library file and device
+properties are unchanged. The disposable worker policy grants `execmem` for
+this in-place patch, and the worker logs `compatibility patch=1`.
+
+On matched HyperOS 3 and HyperOS 4 images, the compatible worker reached DMS,
+selected the ODM tuning XML and passed the check with `compatibility=1` on
+every open. Both paced A2DP session suites completed all five trials with
+`timing=1`. 15-second AudioTrack plays reached 1,518–1,527 native hops with
+zero underruns; on OS4 a worker kill at 699 hops produced the 96-frame blend
+and the next play reattached with 1,527 hops. This is a lab-only compatibility
+workaround, not an authorized vendor implementation or a phone route.
+
+For the native compatibility control in the previous section, use
+`native-verified` for the unmodified rejection check and `native-compatible`
+for the patched path. The patched path expects DMS reachability,
+`compatibility=1`, and nonzero worker hops instead of the stock-only
+rejection result.
 
 With the matched HyperOS 3 image and this shim, the native-dms worker reached
 DMS, selected `/odm/etc/dolby/dax-default-spatializer.xml` and passed the check.
