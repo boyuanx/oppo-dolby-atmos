@@ -1,5 +1,27 @@
 # Speaker profile measurements · 2026-12-16
 
+## OplusAudioX during Apple Music Atmos playback
+
+ColorOS showed OReality in Smart mode for the speaker. The sound effect
+selector was disabled. During 2L “Voice navigation 7.1.4 immersive audio”
+in Apple Music, the normal mixer hosting the enabled OplusAudioX insert
+stayed in standby with no tracks and zero frames written. Across three
+snapshots the separate spatializer output wrote another 157,440 frames.
+It had one active Apple Music track, Studio and Dolby Laboratories’
+spatializer. The decoder was E-AC-3 JOC at 48 kHz with 7.1.4 playback.
+
+A second pass temporarily disabled the existing OplusAudioX insert for
+4.5 seconds through Android AudioEffect. Before, during and after the
+test the spatializer stayed at level 1 with the same output and active
+track. During three disabled snapshots its frame counter advanced by
+158,400. The normal mixer still wrote no frames. The original OPPO
+client regained control and the enabled state was restored.
+
+This rules out a second pass through that insert on the tested route.
+It does not establish which other processing OReality controls, rule
+out speaker DSP, or establish a persistent bypass. Stereo and headphones
+can use different paths.
+
 ## Studio 0.25.0 switch comparison
 
 The updated adapter starts with Xiaomi’s native behavior. The companion
