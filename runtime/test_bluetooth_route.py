@@ -1,6 +1,6 @@
 import unittest
 
-from bluetooth_route import inspect_route
+from bluetooth_route import analyze, inspect_route
 
 PLAYER = """  players:
   AudioPlaybackConfiguration piid:12 deviceIds:[3] type:android.media.AudioTrack u/pid:111/222 state:started attr:AudioAttributes: usage=USAGE_MEDIA flags=0x800 sessionId:333 mutedState:none FormatInfo{isSpatialized=true, channelMask=0x2d63f, sampleRate=48000}
@@ -27,7 +27,42 @@ OUTPUT = """Output thread 0x1234, type 7 (SPATIALIZER):
 """
 
 
+def configured(frames="04096", device="BLUETOOTH_A2DP"):
+    def port(direction, mask):
+        return (f"\t\t- {direction} configuration:\n"
+                "\t\t\tBuffer     Frames  Smp rate Channels Format\n"
+                f"\t\t\t0x1234 {frames}   48000    {mask}      5 (AUDIO_FORMAT_PCM_FLOAT)\n")
+
+    source = port("Input", "0002d63f")
+    studio = source + port("Output", "0002d63f")
+    spatializer = source + port("Output", "00000003")
+    return OUTPUT.replace("BLUETOOTH_A2DP", device).replace(
+        "  Effect ID 2:", spatializer + "  Effect ID 2:") + studio
+
+
 class BluetoothRoute(unittest.TestCase):
+    def test_effect_period(self):
+        for frames, period in [("04096", "85.33"), ("00960", "20.00"), ("00480", "10.00")]:
+            for device in ("BLUETOOTH_A2DP", "BLE_HEADSET", "WIRED_HEADPHONE", "USB_HEADSET"):
+                output = configured(frames, device) + "- " + OUTPUT
+                issues, report = analyze(111, PLAYER, CODEC, output, True)
+                self.assertEqual(issues, [])
+                self.assertEqual(report, f"{device} / {int(frames)} frames at 48 kHz / {period} ms per block")
+        self.assertTrue(inspect_route(111, PLAYER, CODEC, configured(device="USB_HEADSET")))
+
+    def test_no_inferred_period(self):
+        full = configured()
+        for output in (OUTPUT + "  HAL frame count: 4096\n", configured("00000"),
+                       full.replace("04096", "00960", 1), configured(device="SPEAKER"),
+                       full.replace("00000003", "0002d63f"), full.replace("   48000", "   44100", 1),
+                       full.replace("PCM_FLOAT", "PCM_16_BIT", 1),
+                       full.replace("A2DP)", "A2DP), 0x2 (AUDIO_DEVICE_OUT_SPEAKER)"),
+                       full + full[full.index("  Effect ID 2:"):],
+                       OUTPUT + "- " + full):
+            issues, report = analyze(111, PLAYER, CODEC, output, True)
+            self.assertTrue(issues)
+            self.assertIsNone(report)
+
     def test_shared_output(self):
         row = "  99 yes 444/ 555 666 83 A 0x400 00000001 00000003 48000\n"
         for extra in (row, row.replace("444/ 555 666", "222/ 111 333")):
