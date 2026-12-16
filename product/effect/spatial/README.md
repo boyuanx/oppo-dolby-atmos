@@ -301,6 +301,16 @@ runs. For a worker stop during the second run, verify the fade and
 comparison counters above and full worker recovery on the third run.
 This client does not exercise AudioFlinger routing or the hardware sink.
 
+For a missing-worker control, compare two fresh paced images. Build the
+first adapter in `stock` mode. For the second, stage only the worker
+adapter's `libroomlab.so` in a new directory without a worker or tuning
+files. Require `alternate active=0` for each second-image trial. Compare
+its `digest` with the first image's `trimmed` fingerprint of the same
+synthetic stereo samples scaled by 0.1. Both should peak at frame 296.
+These 64-bit regression fingerprints cover all output samples without
+saving audio. The `openToStartUs` counter includes queue setup, level
+selection and START, excluding factory creation and the first block.
+
 ### Process isolation in RoomLab
 
 The fourth argument of `framework/build_adapter.sh` selects a build.

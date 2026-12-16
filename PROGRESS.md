@@ -32,6 +32,40 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Startup without a renderer
+
+Three paced stock controls produced identical stereo output fingerprints.
+With the worker absent, the relay stayed on stock from the first block.
+All three runs matched the control fingerprint after applying the lab's
+−20 dB trim to the control. The front peak stayed at frame 296. The
+midstream failure path keeps the active delay to avoid skipping audio.
+These controls confirm the intentional attenuation, leaving normal
+phone volume unverified.
+
+Three deadlines were missed in one missing-worker trial during a
+concurrent host build. The client woke up to 39.497 ms late and finished
+up to 59.305 ms after the scheduled start. The longest internal relay
+transaction was 3.231 ms. The output fingerprint still matched.
+An isolated repeat matched the same control in all three trials with
+zero missed deadlines across 2,250 blocks.
+
+| Effect open through START (ms) | First | Second | Third |
+| --- | ---: | ---: | ---: |
+| Stock control | 12.684 | 6.070 | 5.969 |
+| Missing worker, isolated repeat | 12.191 | 10.719 | 4.816 |
+| Native worker | 84.455 | 13.217 | 12.163 |
+
+These are separate emulator boots. The first native connection took
+68.899 ms within the 75 ms control budget. The first two native runs
+each completed 1,500 hops with identical fingerprints and no late blocks.
+In the third run one block finished at 26.859 ms. The longest stock
+queue exchange took 23.922 ms of a 23.932 ms relay call, already beyond
+the 20 ms period. The relay fell back after 340 hops with zero mismatches
+across 1,112,448 samples after the fade. The synchronous stock call can
+exhaust the period before the optional renderer runs. Test a bounded
+stock queue stall before considering a live trial. No acoustic or
+Apple Music latency is measured here.
+
 ### 2026-12-15 · Paced headphone effect test
 
 The [RoomLab client](product/effect/spatial/framework/paced.cpp) opened
