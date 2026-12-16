@@ -441,6 +441,28 @@ by replacing `--ez shortTrack true` on Overlap with
 `different`, the hop count at revocation and the final hop count.
 The latter two must match even when subsequent blocks are identical.
 
+### Session latency and recovery
+
+For the native session trial, use the measured `native-dms` adapter with
+the session flags above and leave `ROOMLAB_MISSING_LEVEL` unset. Keep
+the virtual headphones connected during each play. Launch Playback with
+`--ez isolated true --ei markerMs 5000` and start SessionLab two seconds
+later. Repeat with `--ei markerMs 1000` before attachment and
+`--ei markerMs 11000` after release. Let each track finish before
+disconnecting the virtual headphones.
+
+Check the same playback interval for a successful worker open, positive
+hop count and `pulse valid=1` with a raw peak. A marker before admission,
+during warmup or during the entry fade is invalid. Both delayed stock
+and the active worker can produce the same `peakOffset`. Subtract
+`stockPeak` from the valid return offset and divide by 48 for the added
+effect latency in milliseconds at 48 kHz.
+
+For worker loss or a second player joining, require a completed fade,
+positive `postFade`, zero `mismatches`, zero level `excess` and zero
+player underruns. The total `compared` includes the stock prefix before
+admission. Run a fresh marker trial to verify reattachment.
+
 ### Stock level comparison
 
 The default relay keeps its −20 dB trim. For a muted synthetic trial,

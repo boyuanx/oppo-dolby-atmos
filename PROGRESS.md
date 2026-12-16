@@ -32,6 +32,33 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Native session timing and recovery
+
+The [session trial](product/effect/spatial/README.md#session-latency-and-recovery)
+used synthetic 48 kHz 7.1.4 AudioTracks and the existing Xiaomi lab worker.
+The muted emulator negotiated 4,096 frames. After attachment the stock
+peak was at frame 776 and the raw and limited worker peaks were at 1,696.
+The framework returned the peak at 5,792 frames (120.67 ms), adding
+104.50 ms over stock. Markers before attachment and after release
+produced the same return offset with no raw peak. The marker check now
+rejects both controls.
+
+| Event | Hops before fallback | Post-fade samples matching delayed stock |
+| --- | ---: | ---: |
+| Worker terminated during playback | 264 | 990,976 |
+| Second app joined with one quiet impulse | 179 | 1,072,576 |
+| Studio released before the marker | 632 | 449,728 |
+
+All three runs completed a 96-frame fade with zero mismatches, measured
+level excesses or reported underruns. The worker restarted without
+replacing the audio server. A fresh track completed 504 worker hops.
+The second app trial saw a route notification and one differing block,
+so it does not isolate the cause of fallback.
+
+These measurements cover the effect return only. Fallback keeps the
+buffering delay. Physical headphone latency, Apple Music session
+selection and protected playback through this route remain unverified.
+
 ### 2026-12-15 · Mixed audio detection without a route notification
 
 The muted emulator now compares the synthetic Studio insert output
