@@ -188,6 +188,37 @@ class Activation(unittest.TestCase):
 
 
 class Combined(unittest.TestCase):
+    def test_speaker_transfer(self):
+        speaker = build_zip.speaker
+
+        def fixture(value, voice):
+            profiles = "".join(
+                f'<profile id="{voice if name == "Voice" else i}" name="{name}">'
+                '<endpoint_type id="speaker">'
+                f'<level value="{value}"/><virtualizer-enable value="false"/>'
+                '</endpoint_type>'
+                f'<endpoint_type id="headphone">{voice}</endpoint_type></profile>'
+                for i, name in enumerate(speaker.NAMES))
+            return f"<data>{profiles}</data>".encode()
+
+        base, dap = fixture(1, 3), fixture(2, 8)
+        with patch.object(speaker, "BASE", build_zip.sha(base)), \
+             patch.object(speaker, "DAP", build_zip.sha(dap)):
+            expected = fixture(2, 3)
+            self.assertEqual(speaker.transfer(base, dap), expected)
+            self.assertEqual(speaker.transfer(base, dap, True), expected.replace(b"false", b"true"))
+            for old, new in ((base + b" ", dap), (base, dap + b" ")):
+                with self.assertRaises(ValueError):
+                    speaker.transfer(old, new)
+
+    def test_speaker_options_require_inputs(self):
+        with self.assertRaisesRegex(ValueError, "requires --spatial"):
+            build_zip.build(None, None, speaker_dap=Path("dap.xml"))
+        with self.assertRaisesRegex(ValueError, "requires --speaker-dap"):
+            build_zip.build(None, None, keep_virtualizer=True)
+        with self.assertRaisesRegex(ValueError, "single original"):
+            build_zip.repin(b"pin pin", "pin", "replacement")
+
     def test_combined_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

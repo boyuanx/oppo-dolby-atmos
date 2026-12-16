@@ -7,6 +7,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "module"))
 
 from package import archive, sha
+if __package__:
+    from . import speaker
+else:
+    import speaker
 
 LIB = "libatmoseqlab.so"
 PIN = "cfc48b01de730d3e3dfabd0b02f717a7336bd3035b4d243d14ca6368be06f4c7"
@@ -16,7 +20,17 @@ FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
 
 
-def build(library, output, spatial=None):
+def repin(script, old, new):
+    if script.count(old.encode()) != 1:
+        raise ValueError("Expected a single original payload digest")
+    return script.replace(old.encode(), new.encode())
+
+
+def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=False):
+    if speaker_dap is not None and spatial is None:
+        raise ValueError("--speaker-dap requires --spatial")
+    if keep_virtualizer and speaker_dap is None:
+        raise ValueError("--keep-virtualizer requires --speaker-dap")
     data = library.read_bytes()
     if sha(data) != PIN:
         raise ValueError("Supply the pinned Atmos EQ Studio 0.21 arm64 library")
@@ -26,11 +40,18 @@ def build(library, output, spatial=None):
         script = (HERE.parent / "spatial/oppo_spatializer_trial.sh").read_bytes()
         names = sorted(script.decode().split('needed="', 1)[1].split('"', 1)[0].split())
         files = {name: (spatial / name).read_bytes() for name in names}
-        manifest = "".join(f"{sha(data)}  {name}\n" for name, data in files.items()).encode()
-        if sha(manifest) != SPATIAL_PIN:
+        def manifest():
+            return "".join(f"{sha(data)}  {name}\n" for name, data in files.items()).encode()
+
+        if sha(manifest()) != SPATIAL_PIN:
             raise ValueError("Spatializer files differ from the tested local kit")
+        if speaker_dap is not None:
+            name = "dax-default-spatializer.xml"
+            files[name] = speaker.transfer(files[name], speaker_dap.read_bytes(), keep_virtualizer)
+            script = repin(script, speaker.BASE, sha(files[name]))
+            entries["common.sh"] = repin(entries["common.sh"], SPATIAL_PIN, sha(manifest()))
         entries.update({"spatial/" + name: data for name, data in files.items()})
-        entries["spatial/SHA256SUMS"] = manifest
+        entries["spatial/SHA256SUMS"] = manifest()
         entries["spatial.sh"] = script
         for hook in ("route.sh", "monitor.sh"):
             entries[hook] = (HERE / hook).read_bytes()
@@ -44,8 +65,11 @@ if __name__ == "__main__":
     cli.add_argument("library", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--spatial", type=Path, help="Optional verified local spatializer kit")
+    cli.add_argument("--speaker-dap", type=Path, help="Matching Xiaomi ODM dax-default.xml")
+    cli.add_argument("--keep-virtualizer", action="store_true",
+                     help="Retain spatialization and LFE in all transferred speaker profiles")
     args = cli.parse_args()
     try:
-        build(args.library, args.output, args.spatial)
+        build(args.library, args.output, args.spatial, args.speaker_dap, args.keep_virtualizer)
     except (OSError, ValueError) as error:
         cli.error(str(error))
