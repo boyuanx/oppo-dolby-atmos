@@ -301,6 +301,29 @@ runs. For a worker stop during the second run, verify the fade and
 comparison counters above and full worker recovery on the third run.
 This client does not exercise AudioFlinger routing or the hardware sink.
 
+### Paced session comparison
+
+Set `ROOMLAB_SESSION=1` and `ROOMLAB_PIPELINE=1` on both the paced
+factory and measured stock-level adapter. Enable the route guard on
+the adapter. The client runs four 960-frame trials. It includes both
+Studio and spatializer queue exchanges in the same 20 ms deadline.
+
+| Trial | Input | Expected stock prefix | Expected stock tail |
+| --- | --- | --- | --- |
+| 0 | Delayed stock without Studio | 1 | 1 |
+| 1 | Studio on every block | 0 | 0 |
+| 2 | One changed insert sample at block 300 | 0 | 1 |
+| 3 | No insert callback at block 300 | 0 | 1 |
+
+The spatializer receives identical synthetic input in every run. The
+client fingerprints the first 300 returned blocks and the final 449
+blocks separately, excluding the transition block and startup silence.
+Check `stockPrefix` and `stockTail` against the table. Require 598 worker
+hops in both interrupted runs, no readmission, positive `postFade`
+counts and zero mismatches. The stock control has no worker hops.
+
+### Missing worker and buffering
+
 For a missing-worker control, compare two fresh paced images. Build the
 first adapter in `stock` mode. For the second, stage only the worker
 adapter's `libroomlab.so` in a new directory without a worker or tuning

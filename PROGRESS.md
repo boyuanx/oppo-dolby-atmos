@@ -32,6 +32,29 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Session fallback at a 20 ms cadence
+
+The muted emulator's [paced session test](product/effect/spatial/README.md#paced-session-comparison)
+sent 960-frame blocks through Studio and the buffered native relay.
+All 3,004 spatializer replies met the 20 ms deadline across four trials.
+The slowest client completion was 8.665 ms from the scheduled start.
+The active marker returned at frame 2,656, adding 49.17 ms over the
+296-frame unbuffered stock peak. This includes one block of staging.
+
+| Trial | Worker hops | Final 449 blocks matched delayed stock |
+| --- | ---: | --- |
+| Stock control | 0 | Reference |
+| Continuous Studio | 1,500 | No |
+| One changed sample | 598 | Yes |
+| One missed callback | 598 | Yes |
+
+Both interruptions at block 300 latched fallback through the end of
+playback. Each 96-frame fade was followed by 864,768 matching samples
+inside the relay. The client independently verified the final output
+fingerprint against the stock control. No complete level window exceeded
+stock. This synthetic queue test excludes AudioFlinger, real headphones
+and Apple Music. It does not establish the Oppo's audio period.
+
 ### 2026-12-15 · Direct native session on the muted emulator
 
 The [direct trial](product/effect/spatial/README.md#session-latency-and-recovery)
