@@ -438,7 +438,7 @@ jack connect
 sleep 2
 lab shell am start -W -n local.audio.roomlab/.Playback --ez impulse true
 sleep 3
-lab shell CLASSPATH=/data/local/tmp/wired.jar app_process /system/bin SessionLab
+lab shell CLASSPATH=/data/local/tmp/wired.jar app_process /system/bin local.audio.atmos.SessionLab
 sleep 7
 jack disconnect
 sleep 2
@@ -452,6 +452,14 @@ Repeat with Overlap alone or both players already active. Expect the
 helper to decline, zero playback hops and unchanged delayed stock.
 The worker still primes with silence. Start Overlap while Studio is
 enabled to check revocation as in the shared output test.
+
+The helper uses the companion's `DedicatedEffect` controller. Append
+`--edits` to switch from 5 to 10 to 31 bands and back to flat on the same
+session. The 10-band pass cuts the front-left 250 Hz band by 3 dB.
+The 31-band pass cuts the front-right 250 Hz band by 6 dB and trims
+front left by 6 dB. Compare the five-second marker below with and
+without edits. Check the gain at `marker input` before spatialization.
+Repeat with continuous tones to check session continuity and fallback.
 
 Before replying, the single-output lab compares the 12-channel mix
 with the selected insert's output. Two consecutive equal blocks admit

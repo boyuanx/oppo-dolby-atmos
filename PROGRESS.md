@@ -32,6 +32,23 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Live Studio edits with the native worker
+
+The muted 4,096-frame emulator used the companion's controller to switch
+5 → 10 → 31 → 5 bands on one synthetic playback session. During the
+31-band pass a −6 dB front-left trim changed the marker at the
+spatializer input from 0.000023645773 to 0.000011850960 (−6.00 dB).
+Both returns peaked at frame 1,696. The limited output peak changed
+by −5.11 dB. This measures one impulse and does not establish the
+frequency response or perceived loudness.
+
+Continuous tones completed 640 native hops before Studio release.
+Worker loss during a separate edit sequence produced a 96-frame fade
+and 990,464 matching post-fade stock samples. The next flat trial
+reattached and restored the original input peak. No trial reported
+underruns, mismatched session blocks or excess level windows.
+These trials used the controller without the app UI or Apple Music.
+
 ### 2026-12-15 · Headphone period diagnostic
 
 `python3 runtime/bluetooth_route.py "$OPPO" --timing` now checks the
