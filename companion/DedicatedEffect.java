@@ -12,7 +12,7 @@ final class DedicatedEffect implements AutoCloseable {
     private static final UUID TYPE = UUID.fromString("779c2e00-befa-4cd6-aa01-41efab51c931");
     private static final UUID IMPL = UUID.fromString("779c2e01-befa-4cd6-aa01-41efab51c931");
 
-    private final int channels;
+    private int channels;
     private final Method get, set;
     private AudioEffect effect;
     private int[][] levels;
@@ -34,6 +34,10 @@ final class DedicatedEffect implements AutoCloseable {
     }
 
     DedicatedEffect(int session, int channels) throws Exception {
+        this(session, channels, false);
+    }
+
+    DedicatedEffect(int session, int channels, boolean routedStereo) throws Exception {
         if (session <= 0 || (channels != 2 && channels != 12))
             throw new IllegalArgumentException("Unsupported session or layout");
         this.channels = channels;
@@ -43,8 +47,8 @@ final class DedicatedEffect implements AutoCloseable {
                 .newInstance(TYPE, IMPL, 0, session);
         try {
             if (!matches(effect.getDescriptor())) throw new IllegalStateException("Unexpected effect");
-            boolean txSupported = channels == 2 && TX.equals(effect.getDescriptor().implementor);
-            verify(false);
+            verify(false, routedStereo);
+            boolean txSupported = this.channels == 2 && TX.equals(effect.getDescriptor().implementor);
             adjustable = txSupported && supportsAdjustments();
         } catch (Exception e) {
             close();
@@ -58,7 +62,13 @@ final class DedicatedEffect implements AutoCloseable {
         return b.array();
     }
 
+    int effectChannels() { return channels; }
+
     private int verify(boolean active) throws Exception {
+        return verify(active, false);
+    }
+
+    private int verify(boolean active, boolean routedStereo) throws Exception {
         if (effect == null || !effect.hasControl() || effect.getEnabled() != active)
             throw new IllegalStateException("Unexpected control state");
         // AudioFlinger can acknowledge enable before the next mixer cycle starts the HAL.
@@ -67,7 +77,9 @@ final class DedicatedEffect implements AutoCloseable {
             if ((int) get.invoke(effect, ints(3), info) != info.length)
                 throw new IllegalStateException("Missing stream metadata");
             ByteBuffer b = ByteBuffer.wrap(info).order(ByteOrder.nativeOrder());
-            if (b.getInt() != 48000 || b.getInt() != (channels == 2 ? 3 : 0x2d63f))
+            int rate = b.getInt(), mask = b.getInt();
+            if (routedStereo && channels == 2 && mask == 0x2d63f) channels = 12;
+            if (rate != 48000 || mask != (channels == 2 ? 3 : 0x2d63f))
                 throw new IllegalStateException("Unexpected stream configuration");
             int state = b.getInt();
             if (state == (active ? 1 : 0)) return b.getInt();

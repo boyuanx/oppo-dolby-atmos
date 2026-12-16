@@ -53,7 +53,7 @@ After editing a saved or loaded preset, choose **Presets → Update · [name]** 
 
 ## Playback
 
-The room crossfades when playback switches between stereo and 7.1.4. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
+The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Dolby Mobile needs a two-channel insert. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
 

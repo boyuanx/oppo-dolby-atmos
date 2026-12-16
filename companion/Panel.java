@@ -954,14 +954,15 @@ public final class Panel extends Activity {
         naturalBass.setEnabled(adjustable);
         mobileSurround.setProgress(Monitor.txValue(this, "txWidth"));
         naturalBass.setProgress(Monitor.txValue(this, "txBass"));
-        stereoRoom.setControls(mobileSurround.getProgress(), naturalBass.getProgress());
+        stereoRoom.setControls(stereo && !adjustable ? 0 : mobileSurround.getProgress(),
+                stereo && !adjustable ? 0 : naturalBass.getProgress());
         if (on && id > 0) {
             if (spatial) {
                 text += "  ·  7.1.4";
                 if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
                 text += "  ·  Stereo";
-                if (!adjustable) text += "  ·  Update effect";
+                if (!adjustable) text += "  ·  EQ only";
                 else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
             }
         }

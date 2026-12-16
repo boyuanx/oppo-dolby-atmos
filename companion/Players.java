@@ -15,19 +15,20 @@ final class Players {
 
     static final class Result {
         final int session, pid;
-        final boolean stereo, atmos;
+        final boolean stereo, atmos, routedStereo;
         int nativeChannels() {
             return atmos ? ChannelMix.CHANNELS : stereo ? 2 : 0;
         }
 
         Result(int id, boolean stereo) {
-            this(id, stereo, false, 0);
+            this(id, stereo, false, 0, false);
         }
-        Result(int id, boolean stereo, boolean atmos, int pid) {
+        Result(int id, boolean stereo, boolean atmos, int pid, boolean routedStereo) {
             this.pid = id > 0 ? pid : 0;
             this.session = id;
             this.atmos = id > 0 && atmos && !stereo;
             this.stereo = id > 0 && stereo;
+            this.routedStereo = this.stereo && routedStereo;
         }
     }
 
@@ -63,7 +64,7 @@ final class Players {
     }
 
     static Result inspect(BufferedReader reader, int uid) throws IOException {
-        boolean stereo = true, atmos = true;
+        boolean stereo = true, atmos = true, routedStereo = true;
         boolean players = false;
         int found = 0, pid = 0;
         Set<Integer> other = new HashSet<>();
@@ -75,7 +76,7 @@ final class Players {
             }
             if (line.startsWith("(not logged)")) line = line.substring(12).trim();
             if (line.isEmpty() || line.startsWith("ducked players piids:"))
-                return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid);
+                return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid, routedStereo);
             if (!line.startsWith("AudioPlaybackConfiguration piid:")) return new Result(UNAVAILABLE, false);
             Matcher m = TRACK.matcher(line);
             if (!m.find()) continue;
@@ -92,7 +93,11 @@ final class Players {
                 continue;
             }
             if (found != 0 && found != id) return new Result(MULTIPLE, false);
-            stereo &= line.contains("FormatInfo{isSpatialized=false, channelMask=0x3,");
+            // ColorOS can route stereo through the shared spatializer thread.
+            // The player mask selects the preset. The insert can be wider.
+            boolean routed = line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=48000}");
+            routedStereo &= routed;
+            stereo &= routed || line.contains("FormatInfo{isSpatialized=false, channelMask=0x3,");
             atmos &= line.contains("FormatInfo{isSpatialized=true, channelMask=0x2d63f, sampleRate=48000}");
             pid = found == 0 || pid == process ? process : 0;
             found = id;

@@ -10,7 +10,7 @@ public final class RootEngine implements AutoCloseable {
     private long codecTime;
     private String codec = "";
     private DedicatedEffect dedicated;
-    private boolean confirmed;
+    private boolean confirmed, routedStereo;
 
     public static void main(String[] args) {
         if (android.os.Process.myUid() != 0 || args.length != 0) System.exit(1);
@@ -76,10 +76,11 @@ public final class RootEngine implements AutoCloseable {
         if (direct != 0 && direct != id) return Players.UNAVAILABLE;
         int n = player.nativeChannels();
         if (n == 0) return Monitor.FAILED;
-        if (session != id || owner != uid || count != n) {
+        if (session != id || owner != uid || count != n || routedStereo != player.routedStereo) {
             close();
             if (!DedicatedEffect.available()) return Monitor.NO_ENGINE;
-            dedicated = new DedicatedEffect(id, n);
+            dedicated = new DedicatedEffect(id, n, player.routedStereo);
+            routedStereo = player.routedStereo;
             session = id;
             owner = uid;
             count = n;
@@ -90,11 +91,12 @@ public final class RootEngine implements AutoCloseable {
             bands = curve.hz.length;
             confirmed = false;
         }
-        int[][] levels = new int[n][];
-        int[] trims = new int[n];
-        boolean[] mute = new boolean[n];
+        int ports = dedicated.effectChannels();
+        int[][] levels = new int[ports][];
+        int[] trims = new int[ports];
+        boolean[] mute = new boolean[ports];
         ChannelMix.Effective mix = n == 12 ? curve.mix.effective(curve.levels, curve.preamp) : null;
-        for (int ch = 0; ch < n; ch++) {
+        for (int ch = 0; ch < ports; ch++) {
             levels[ch] = mix == null ? curve.levels : mix.levels(ch);
             trims[ch] = mix == null ? curve.trim() : mix.trim(ch);
             mute[ch] = mix != null && mix.muted(ch);

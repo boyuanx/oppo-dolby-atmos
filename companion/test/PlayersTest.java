@@ -51,7 +51,16 @@ public final class PlayersTest {
         route(stereo + spatial, false);
         route(stereo + track(10158, 17), false);
         route(stereo.replace("0x3", "0x3f"), false);
-        route(stereo.replace("false", "true"), false);
+        String routedStereo = stereo.replace("false", "true");
+        route(routedStereo, true);
+        if (!Players.inspect(new BufferedReader(new StringReader("players:\n" + routedStereo + "\n")),
+                10157).routedStereo) throw new AssertionError("Expected spatializer route");
+        route(routedStereo.replace("48000", "44100"), false);
+        route(routedStereo + stereo, true);
+        route(routedStereo + spatial, false);
+        route(routedStereo + track(10158, 17), false);
+        route(routedStereo.replace("started", "paused"), false);
+        route(routedStereo.replace("0x3", "0x3f"), false);
         route(song, false);
         route(spatial, false, true);
         route(spatial + spatial, false, true);
