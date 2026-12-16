@@ -1,5 +1,24 @@
 # Speaker profile measurements · 2026-12-16
 
+## Studio 0.26.0 automatic stereo bypass
+
+Tested on the OPPO built-in speakers with the 2L channel identification
+album in Apple Music at 10/160. The playback controller did not set the
+OPPO effect during the normal playback, pause, resume, stop or route tests.
+
+| Live check | Observed result |
+| --- | --- |
+| “Left front channel”, Spatial Audio off | 48 kHz stereo. Studio processed 31 bands and held OplusAudioX disabled on the same mixer. |
+| Pause, resume, pause | OPPO regained control with the effect enabled on both pauses. Studio bypassed it again on resume. |
+| Explicit stop | Apple Music reported no playback. OPPO had control and the effect was enabled at the one-second check. |
+| Stereo directly to “Voice navigation 7.1.4 immersive audio” | With Spatial Audio back on, playback changed to 48 kHz 7.1.4 JOC. Studio followed the track and returned control to OPPO. |
+| Atmos alone | Studio processed 12 channels. The OPPO mixer stayed idle and its effect remained enabled. |
+| Separate initially-off control | A test client disabled OplusAudioX before playback. It stayed off through the pause. The client then restored it. |
+
+The original queue position and Spatial Audio setting were restored.
+The checks cover normal transitions on this firmware. Forced helper
+termination, Bluetooth and wired headphones were not tested.
+
 ## Stereo with Studio 0.25.2 and OplusAudioX
 
 With Apple Music Spatial Audio temporarily off, “Center front channel”
