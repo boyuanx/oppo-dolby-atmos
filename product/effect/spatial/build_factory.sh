@@ -17,6 +17,7 @@ if [[ ${ROOMLAB_PACED:-0} == 1 ]]; then
     if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
         [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
         extra+=(-DROOMLAB_SESSION)
+        if [[ ${ROOMLAB_A2DP:-0} == 1 ]]; then extra+=(-DROOMLAB_A2DP); fi
         if [[ ${ROOMLAB_LATE_REPLY:-0} == 1 ]]; then extra+=(-DROOMLAB_LATE_REPLY); fi
     fi
 fi

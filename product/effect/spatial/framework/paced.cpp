@@ -65,8 +65,13 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
         !stream.bind(mq, samples, frames*2)) return false;
 #ifdef ROOMLAB_SESSION
     AudioDeviceDescription hp;
+#ifdef ROOMLAB_A2DP
+    hp.type = AudioDeviceType::OUT_DEVICE;
+    hp.connection = "bt-a2dp";
+#else
     hp.type = AudioDeviceType::OUT_HEADPHONE;
     hp.connection = "analog";
+#endif
     auto device = Parameter::make<Parameter::deviceDescription>(
         std::vector<AudioDeviceDescription>{hp});
     if (!ok(effect.setParameter(device), "device")) return false;
@@ -92,11 +97,23 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     int peakFrame = -1;
     int late = 0, active = 0;
     long long worst = 0, wake = 0;
+#ifdef ROOMLAB_A2DP
+    // One impulse per channel every 300 ms. Track both ears and the noise
+    // floor immediately before each response, without retaining output PCM.
+    float ears[12][2]{}, floor[12]{};
+    constexpr int toneStart = 280;
+#else
+    constexpr int toneStart = 100;
+#endif
     auto due = Clock::now() + 20ms;
     for (int n = 0; n < 750+staging; ++n, due += 20ms) {
-        if (n < 100 || n == 750) {
+        if (n < toneStart || n == 750) {
             std::fill_n(block, samples, 0.f);
             if (n == 50) block[0] = .001f;
+#ifdef ROOMLAB_A2DP
+            if (n >= 100 && n < toneStart && (n-100)%15 == 0)
+                block[(n-100)/15] = .001f;
+#endif
         } else {
             for (int i = 0; i < samples; ++i)
                 block[i] = .0001f * std::sin(2*M_PI*(n*frames+i/12)*(220+20*(i%12))/48000);
@@ -158,9 +175,17 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
                 peak = std::abs(block[i]);
                 peakFrame = (n-50)*frames + i/2;
             }
+#ifdef ROOMLAB_A2DP
+            int offset = n - (100 + staging) + 1;
+            if (offset >= 0 && offset < 180) {
+                int channel = offset / 15;
+                float& value = offset%15 == 0 ? floor[channel] : ears[channel][i%2];
+                value = std::max(value, std::abs(block[i]));
+            }
+#endif
             signal |= block[i] != 0;
         }
-        if (n >= 100+staging && signal) ++active;
+        if (n >= toneStart+staging && signal) ++active;
     }
     __android_log_print(ANDROID_LOG_INFO, "RoomPace",
         "blocks=%d activeTones=%d wakeMaxUs=%lld finishMaxUs=%lld late=%d",
@@ -185,7 +210,20 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     if (run && (!activePrefix || !transition)) return false;
     if (stockPrefix != (run == 0) || stockTail != (run != 1) || innerPeak == 296) return false;
 #endif
-    return !late && active >= 648 &&
+#ifdef ROOMLAB_A2DP
+    bool complete = true;
+    for (int ch = 0; ch < 12; ++ch) {
+        if (run <= 1) __android_log_print(ANDROID_LOG_INFO, "RoomPace",
+            "channel=%d left=%.7g right=%.7g prior=%.7g", ch, ears[ch][0], ears[ch][1], floor[ch]);
+        float left = ears[ch][0], right = ears[ch][1];
+        complete &= std::min(left, right) > std::max(1e-9f, 10*floor[ch]);
+        // Android 7.1.4 pairs are left then right, except center and LFE.
+        if (ch == 2 || ch == 3) complete &= std::max(left, right) < 2*std::min(left, right);
+        else complete &= ch%2 == 0 ? left > right : right > left;
+    }
+    if (!complete) return false;
+#endif
+    return !late && active >= 750 - toneStart - 2 &&
         (innerPeak == 296 || innerPeak == 1696 || innerPeak == 1920);
 }
 
