@@ -284,6 +284,23 @@ The peak counters exclude the extra 960-frame staging buffer (20 ms).
 The emulator delivers these transactions in bursts. This measures relay
 timing without reproducing a hardware sink paced every 20 ms.
 
+For fixed cadence, build a separate disposable factory with
+`ROOMLAB_PACED=1` on `build_factory.sh` and use a measured worker adapter.
+Leave the virtual jack disconnected and do not start Playback. After a
+15-second startup delay the factory opens three fresh effects two seconds
+apart between trials. Each receives 750 synthetic 960-frame blocks at
+absolute 20 ms intervals through the effect queues. The client uses a
+4 MiB thread stack for the stock room model and discards all output.
+
+Check `RoomPace` alongside `RoomLabFx` and `RoomLabWorker`. Completion
+time includes wakeup jitter, queue polling and processing from the
+scheduled start. Require zero late blocks, at least 648 active tone
+blocks out of 650 (allowing for the delayed onset), and successful close
+and destruction. Verify 1,500 worker hops and a valid pulse on healthy
+runs. For a worker stop during the second run, verify the fade and
+comparison counters above and full worker recovery on the third run.
+This client does not exercise AudioFlinger routing or the hardware sink.
+
 ### Process isolation in RoomLab
 
 The fourth argument of `framework/build_adapter.sh` selects a build.

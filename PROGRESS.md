@@ -32,6 +32,27 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Paced headphone effect test
+
+The [RoomLab client](product/effect/spatial/framework/paced.cpp) opened
+the effect directly at 48 kHz and delivered 960 frames every 20 ms.
+The first test thread overflowed its default stack during Oplus room
+model initialization. A fresh emulator using a 4 MiB client stack
+completed all three trials. Each effect closed and was destroyed.
+
+| Trial | Native hops | Worst completion from scheduled start | Late blocks |
+| --- | ---: | ---: | ---: |
+| First open | 1,500 | 5.141 ms | 0/750 |
+| Worker stopped after six seconds | 604 | 10.494 ms | 0/750 |
+| Reopened with restarted worker | 1,500 | 6.277 ms | 0/750 |
+
+After the 96-frame fade, 859,008 samples matched delayed stock at the
+lab trim with zero mismatches. Each run measured stock and native peaks
+at 296 and 1,696 frames respectively, consistent with 29.17 ms added
+delay without repacking. The trial covers effect queues, scheduling
+and recovery. It excludes stream startup, AudioFlinger and any device
+sink. The earlier cold-start deadline miss remains a risk.
+
 ### 2026-12-15 · Native relay timing and recovery
 
 Muted RoomLab playback at 48 kHz used a synthetic 7.1.4 track and a
