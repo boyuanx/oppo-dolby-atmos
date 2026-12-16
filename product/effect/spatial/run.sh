@@ -65,6 +65,9 @@ if [[ "$mode" != --offline ]]; then
 elif [[ -f "$stage/libswspatializeraidl.so" ]]; then
     files+=("$stage/dax-default-spatializer.xml")
 fi
+if [[ "$target" == --oppo && "$experiment" == --*-live ]]; then
+    files+=("$(dirname "$0")/live_idle.sh")
+fi
 "${adb_cmd[@]}" push "${files[@]}" "$remote/" >/dev/null
 "${adb_cmd[@]}" shell "cd $remote && sh -s -- $mode $target $experiment" <<'ANDROID'
 set -eu
@@ -73,6 +76,15 @@ if test "$3" = --parallel; then export SPATIAL_PARALLEL=1; fi
 if test "$3" = --stock-return; then export SPATIAL_PARALLEL=stock; fi
 if test "$3" = --limited-return; then export SPATIAL_PARALLEL=limited; fi
 if test "$3" = --dual-return; then export SPATIAL_PARALLEL=dual; fi
+check_live() {
+    if test "$1" = --oppo; then
+        # Run platform diagnostics without any libraries from the test stage.
+        env -u LD_LIBRARY_PATH -u XML_CATALOG_FILES sh ./live_idle.sh || {
+            echo 'Need an idle Oppo with the speaker selected at media volume zero' >&2
+            exit 3
+        }
+    fi
+}
 export LD_LIBRARY_PATH=$PWD
 if test "$1" != --offline; then
     chmod 755 spatial-live spatial-service
@@ -95,13 +107,14 @@ XML
         fi
         modes='aaudio aaudio-disconnect'
         if test "$2" = --oppo; then
-            if test "$3" = --vendor-live; then modes='aaudio'; else modes='paced disconnect'; fi
+            if test "$3" = --vendor-live; then modes='aaudio-silent'; else modes='paced disconnect'; fi
         fi
         layouts='stereo multichannel'
         if test -n "${SPATIAL_PARALLEL:-}" && test "$SPATIAL_PARALLEL" != 1; then layouts=multichannel; fi
         for layout in $layouts; do
             for id in 0 1 2 3; do
                 for testmode in $modes; do
+                    if test "$3" = --vendor-live; then check_live "$2"; fi
                     echo "layout=$layout profile=$id mode=$testmode backend=vendor"
                     env SPATIAL_BACKEND=vendor timeout 15 ./spatial-live "$layout" "$testmode" "$id"
                 done
@@ -112,8 +125,9 @@ XML
     if test "$1" = --model-live; then
         for layout in stereo multichannel; do
             for id in 0 1 2 3; do
-                echo "layout=$layout profile=$id mode=aaudio backend=reference"
-                env SPATIAL_BACKEND=reference timeout 15 ./spatial-live "$layout" aaudio "$id"
+                check_live "$2"
+                echo "layout=$layout profile=$id mode=aaudio-silent backend=reference"
+                env SPATIAL_BACKEND=reference timeout 15 ./spatial-live "$layout" aaudio-silent "$id"
             done
         done
         exit 0

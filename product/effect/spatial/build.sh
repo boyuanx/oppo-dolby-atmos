@@ -28,9 +28,13 @@ args=(-I"$gen" "$gen/local/audio/ISpatializer.cpp" -std=c++20 -O2 -Wall -Werror 
       -Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384)
 libs=("$out/android.hardware.audio.effect-V3-ndk.so" "$eq/sys/libc++.so"
       "$eq/sys/libbinder_ndk.so" "$common/libbinder_rpc_17.so" -ldl -llog)
-aarch64-linux-android36-clang -c -fPIC -O2 "$src/../dap/identity.c" -o "$gen/identity.o"
+service_objects=()
+if [[ "$vendor" != --reference ]]; then
+    aarch64-linux-android36-clang -c -fPIC -O2 "$src/../dap/identity.c" -o "$gen/identity.o"
+    service_objects+=("$gen/identity.o")
+fi
 aarch64-linux-android36-clang++ "${args[@]}" -Wl,--export-dynamic -isystem "$eq/fmq" \
-    "$src/service.cpp" "$src/reference.cpp" "$gen/identity.o" \
+    "$src/service.cpp" "$src/reference.cpp" ${service_objects[@]+"${service_objects[@]}"} \
     "${libs[@]}" "$eq/fmq"/lib{fmq,utils,cutils,base}.so -o "$out/spatial-service"
 aarch64-linux-android36-clang++ "${args[@]}" "$src/client.cpp" "${libs[@]}" -o "$out/spatial-client"
 aarch64-linux-android36-clang++ "${args[@]}" "$src/live.cpp" "${libs[@]}" -laaudio -o "$out/spatial-live"

@@ -1,4 +1,4 @@
-// Emulator playback harness. Only low-level synthetic PCM enters AAudio.
+// Synthetic playback harness. Phone timing tests send silence to AAudio.
 #include <aidl/local/audio/ISpatializer.h>
 #include <algorithm>
 #include <chrono>
@@ -154,6 +154,13 @@ struct Source {
         }
         progress.store(position);
     }
+    // Keep the measured signal out of the sink even if Android reroutes it.
+    std::array<float, 480 * 2> scratch{};
+    static void silentCallback(void* cookie, float* output, int count) {
+        auto& src = *static_cast<Source*>(cookie);
+        std::fill_n(output, count * 2, 0.f);
+        callback(cookie, src.scratch.data(), count);
+    }
     static void callback(void* cookie, float* output, int count) {
         auto& src = *static_cast<Source*>(cookie);
         if (!src.primed.load()) {
@@ -217,7 +224,8 @@ int main(int argc, char** argv) {
     const bool profiled = argc == 4;
     int nc = !strcmp(argv[1], "stereo") ? 2 : !strcmp(argv[1], "multichannel") ? 12 : 0;
     bool liveFault = !strcmp(argv[2], "aaudio-disconnect");
-    bool playback = liveFault || !strcmp(argv[2], "aaudio");
+    const bool silent = !strcmp(argv[2], "aaudio-silent");
+    bool playback = silent || liveFault || !strcmp(argv[2], "aaudio");
     bool fault = liveFault || !strcmp(argv[2], "disconnect");
     if (!nc || (!playback && !fault && strcmp(argv[2], "paced"))) return 2;
     const char* backend = getenv("SPATIAL_BACKEND");
@@ -281,9 +289,9 @@ int main(int argc, char** argv) {
             queue.reserve(800);
             const char* compact = getenv("SPATIAL_TWO_BURSTS");
             const bool twoBursts = compact && !strcmp(compact, "1");
-            if (!sink.start(&source, Source::callback, twoBursts)) return 4;
+            if (!sink.start(&source, silent ? Source::silentCallback : Source::callback, twoBursts)) return 4;
             const int buffer = sink.bufferFrames(), burst = sink.burstFrames();
-            printf("buffer_frames=%d burst_frames=%d\n", buffer, burst);
+            printf("buffer_frames=%d burst_frames=%d silent=%d\n", buffer, burst, silent);
             // The sink can request its entire hardware buffer before the first clock tick.
             usleep(150000);
             source.primed = true;
