@@ -31,7 +31,7 @@ constexpr int staging = 0;
 #include "../../offline_fmq.h"
 
 struct Control {
-    uint64_t prefix = 0, tail = 0, activePrefix = 0, prior = 0;
+    uint64_t prefix = 0, tail = 0, activePrefix = 0, prior = 0, stockDigest = 0;
     float stock[96*2]{};
 };
 
@@ -207,8 +207,14 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     __android_log_print(ANDROID_LOG_INFO, "RoomPace",
         "trial=%d stockPrefix=%d stockTail=%d activePrefix=%d fadeMatch=%d",
         run, stockPrefix, stockTail, activePrefix, transition);
+#ifdef ROOMLAB_EXPECT_STOCK
+    // No additional alignment delay or fade when the worker never opened.
+    if (!run) reference.stockDigest = digest;
+    if (innerPeak != 296 || digest != reference.stockDigest) return false;
+#else
     if (run && (!activePrefix || !transition)) return false;
     if (stockPrefix != (run == 0) || stockTail != (run != 1) || innerPeak == 296) return false;
+#endif
 #endif
 #ifdef ROOMLAB_A2DP
     bool complete = true;
@@ -301,7 +307,9 @@ void runTrials() {
     return;
 #endif
     Control reference;
-#ifdef ROOMLAB_LATE_REPLY
+#ifdef ROOMLAB_EXPECT_STOCK
+    constexpr int first = 0, last = 1;
+#elif defined(ROOMLAB_LATE_REPLY)
     constexpr int first = 0, last = 5;
 #elif defined(ROOMLAB_SESSION)
     constexpr int first = 0, last = 4; // Delayed stock without the insert.
