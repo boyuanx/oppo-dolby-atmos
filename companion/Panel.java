@@ -243,7 +243,7 @@ public final class Panel extends Activity {
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setFillViewport(true);
         card.addView(strip, -1, -2);
-        profileChoices = new RadioGroup(this);
+        profileChoices = new ProfileChoices();
         profileChoices.setOrientation(RadioGroup.HORIZONTAL);
         profileChoices.setMotionEventSplittingEnabled(false);
         GradientDrawable track = new GradientDrawable();
@@ -291,6 +291,70 @@ public final class Panel extends Activity {
             refresh();
         });
         card.addView(includeLfe, -1, -2);
+    }
+
+    // Draw a single selection behind the radio buttons so their hit areas and focus never move.
+    private final class ProfileChoices extends RadioGroup {
+        private final GradientDrawable pill = new GradientDrawable();
+        private final ValueAnimator motion = ValueAnimator.ofFloat(0, 1);
+        private int fromLeft, fromRight, fromAlpha;
+
+        ProfileChoices() {
+            super(Panel.this);
+            pill.setColor(0xff392d25);
+            pill.setStroke(dp(1), 0xff825c40);
+            pill.setCornerRadius(dp(7));
+            pill.setAlpha(0);
+            motion.setInterpolator(EASE);
+            motion.addUpdateListener(a -> {
+                position(a.getAnimatedFraction());
+                invalidate();
+            });
+            setOnCheckedChangeListener((group, id) -> {
+                motion.cancel();
+                if (!isShown() || !isLaidOut() || !ValueAnimator.areAnimatorsEnabled()) {
+                    position(1);
+                    invalidate();
+                    return;
+                }
+                fromLeft = pill.getBounds().left;
+                fromRight = pill.getBounds().right;
+                fromAlpha = pill.getAlpha();
+                motion.setDuration(id == View.NO_ID || fromAlpha == 0 ? 150 : 220);
+                motion.start();
+            });
+        }
+
+        private void position(float fraction) {
+            View target = findViewById(getCheckedRadioButtonId());
+            if (target != null) {
+                int left = target.getLeft() + dp(2);
+                int right = target.getRight() - dp(2);
+                if (fromAlpha != 0) {
+                    left = fromLeft + Math.round((left - fromLeft) * fraction);
+                    right = fromRight + Math.round((right - fromRight) * fraction);
+                }
+                pill.setBounds(left, target.getTop() + dp(6), right, target.getBottom() - dp(6));
+            }
+            int alpha = target == null ? 0 : 255;
+            pill.setAlpha(fromAlpha + Math.round((alpha - fromAlpha) * fraction));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (!motion.isStarted()) position(1);
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            pill.draw(canvas);
+            super.dispatchDraw(canvas);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            motion.cancel();
+            position(1);
+            super.onDetachedFromWindow();
+        }
     }
 
     private void styleProfileButton(Button button, String text, int size) {
