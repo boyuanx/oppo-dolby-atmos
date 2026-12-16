@@ -9,7 +9,7 @@ adb install -r build/AtmosEQ.apk
 
 For initial setup, open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
 
-Studio 0.22.1 resumes playback monitoring after Android sends
+Studio resumes playback monitoring after Android sends
 `BOOT_COMPLETED` if the EQ switch is on. It starts the foreground service
 without opening the panel or reusing a previous audio session. Switching
 the EQ off also disables automatic startup. This was verified with the
@@ -39,8 +39,10 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to Â
 
 ## Spatializer profiles
 
-Use **Dolby profile** below the main header to choose **Dynamic**,
-**Movie**, **Music** or **Voice**. The choice applies system-wide to
+Tap **Dolby profile** in the channel bar to show **Dynamic**, **Movie**,
+**Music** and **Voice**. Selecting a profile collapses the chooser and
+shows its name in the bar. Tap the name for delivery status or to change
+the selection. The choice applies system-wide to
 spatialized audio on the matching Dolby effect. EQ presets and band modes
 have their own settings. The profile control is available in the main app.
 

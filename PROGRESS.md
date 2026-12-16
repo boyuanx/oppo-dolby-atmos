@@ -8,8 +8,10 @@ insert and lab Dolby spatializer. The recovery guard started automatically
 when absent. Studio 0.22.1 also started its playback monitor and root
 helper automatically with the EQ enabled. The same helper followed live
 Apple Music playback across stereo and 7.1.4 without a panel launch.
-Studio 0.23.0 is now installed with the four Dolby profiles on the main
-panel. The tuning directory permissions are fixed on the phone and in
+Studio 0.24.0 now puts the Dolby selector in the channel bar. A KernelSU
+soft reboot verified fresh automatic startup of the companion, audio
+effects, LFE adapter and recovery guard with this version installed.
+The tuning directory permissions are fixed on the phone and in
 the installer. Xiaomi DAP speaker settings and the LFE adapter are installed. All four profiles
 produce distinct digital outputs on the Dolby reference clip. The earlier
 “Lucky” results apply to the previous spatializer tuning.
@@ -70,6 +72,32 @@ phone.
 
 ## Milestones
 
+### 2026-12-16 · Studio 0.24.0 and LFE soft reboot
+
+The selector opens below the channel bar and folds away on selection or
+Clear. Before reboot, a phone check confirmed that selecting Music sent
+profile 2, the selected name appeared in the bar and Clear restored the
+unset preference. The companion host tests and APK build passed.
+
+After closing the panel and checking idle audio, stopped only the previous
+recovery pair and timer and verified the lock was free. KernelSU soft
+reboot preserved the kernel boot ID and restarted Android and the audio HAL.
+Android recorded a BootReceiver launch and a foreground Monitor start with
+reason BOOT_COMPLETED. The app owned a new RootEngine. The new module
+monitor held the lock, wrote spatial-active and started a polling guard.
+No manual module Action or Studio activity launch followed reboot.
+
+Android registered one Studio and one Dolby spatializer. The HAL loaded
+both libraries and the pinned LFE adapter. The installed profile setter
+selected Movie, Music, Voice and Dynamic in that order for four 16-second
+passes of the same 48 kHz Dolby reference excerpt. All reached 768,000
+frames on the phone speaker with zero AudioTrack underruns. Movie used
+mode 15 and no adapter mix. The others used mode 1 with the mix enabled.
+The module, guard and helper remained healthy after playback. System
+volume remained 10/160 and the saved profile remained unset. Apple Music
+had no active session after reboot. The clip player used AudioTrack, so
+this run did not retest Apple Music session attachment.
+
 ### 2026-12-16 · Speaker LFE preservation
 
 The installed adapter folds the LFE channel into the fronts before the
@@ -78,7 +106,7 @@ continues to use its own virtualizer. All 12 test inputs now reach stereo
 in all four profiles. The same 16-second Dolby clip completed four live
 passes with no underruns. See the [speaker checks](evidence/oppo-live/speaker/README.md).
 The active overlay and persistent module were updated and verified after
-an idle audio restart. This revision has not undergone a reboot test.
+an idle audio restart. The subsequent soft reboot is recorded above.
 
 ### 2026-12-16 · Xiaomi DAP speaker profiles
 
