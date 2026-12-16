@@ -31,6 +31,24 @@ The dashed line shows the shared settings and the solid line adds the channel ad
 
 Pro scrolls horizontally. It limits combined shared and channel adjustments to ±15 dB per band and total attenuation to 60 dB per channel. Each mode saves its own curve.
 
+## Spatializer profiles
+
+Studio 0.22 adds **Profile** between Presets and the band mode. Choose
+Dynamic, Movie, Music or Voice. This affects all spatialized audio on the
+matching Dolby system effect, independent of the EQ preset. The default
+**Leave unchanged** stops sending profile commands and keeps the last
+setting on the current effect. Switching Studio off also stops commands.
+
+**Saved** means the selection is stored locally. **Sent** means Android
+accepted the command. The phone's effect does not support reliable profile
+readback. **Failed** means the setter could not be used. The helper checks
+the effect type, implementation UUID, name, implementor and output. Stock
+Oplus receives no profile command. The independent model is separate.
+
+The [combined module](../product/effect/studio_module/README.md) can
+restore the tested effect after KernelSU startup. Open Studio after
+restoring root to resume the saved setting. No new app permission is needed.
+
 ## Stereo room
 
 The speakers move apart as **Surround** increases. **Bass** lights the woofer center, cone and outer ring in three steps. The room reflects the controls and stays still during playback. Tap **Stereo room** to fold the view.

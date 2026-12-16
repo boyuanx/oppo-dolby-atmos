@@ -2,10 +2,18 @@
 
 ## Current state · 2026-12-16
 
-**Apple Music plays Atmos on the tested Find X9 Ultra.** The decoder feeds
-48 kHz 7.1.4 audio to the stock Oplus spatializer. Atmos EQ Studio adjusts
-the playback session. The independent headphone renderer and its four profile
-settings remain experimental. Apple Music and Studio do not use them.
+**The combined Studio module is installed on the Find X9 Ultra.** KernelSU
+staged the update. Running its installed boot hook from stock audio loaded
+the Studio 0.21 insert, the lab Dolby system spatializer and the recovery
+monitor. The route remained active at the end of the test. Studio 0.22
+controls Dynamic, Movie, Music and Voice. The saved preference was returned
+to **Leave unchanged**. The independent headphone model remains separate.
+
+**Still unverified** — actual KernelSU promotion and automatic startup
+after reboot, listening through physical headphones, Apple Music latency
+and audible profile differences. The phone has temporary root. Rebooting
+can require restoring root. The local effect uses the earlier compatibility
+change and remains experimental.
 
 On the Oppo, the unmodified Xiaomi software spatializer now reproduces all 24
 headphone-profile captures byte for byte in the offline lab when its ODM tuning
@@ -14,12 +22,11 @@ The private spatializer service links that shim and its vendor profile backend
 passes the profile bridge tests on the emulator. The independent model remains
 a 98–99% fallback. The private vendor service also completed live synthetic
 AAudio playback on the phone for all eight layout/profile combinations. Apple
-Music and Studio do not use the private service route. A temporary system
-spatializer-effect trial on the same Oppo connected Apple Music's Atmos path
-to the Xiaomi Dolby library and was then rolled back; the stock Oplus
-spatializer is active again.
+Music and Studio do not use the private service route. The earlier Apple Music test used the
+system output and verified 48 kHz 7.1.4 JOC playback. The new installation
+tests used idle audio without playing music.
 
-### Remaining · native phone route
+### Background · native phone route
 
 The unmodified vendor check rejects the emulator's platform identity with both
 HyperOS 3 and HyperOS 4. The new `native-compatible` RoomLab worker keeps the
@@ -57,17 +64,38 @@ and AAudio queueing, not headphone acoustic output or Apple Music. The
 independent reference model also passed all eight live profile runs on the
 phone.
 
-The system spatializer route on the physical Oppo was tested once with a
-temporary KernelSU effect overlay. Apple Music's JOC decoder supplied 48 kHz
-7.1.4 to the standard `SPATIALIZER` output thread, and the Dolby spatializer
-effect registered in the usual audio-effect slot processed more than 5,000
-blocks. The trial was rolled back: the stock Oplus spatializer and the original
-config and effect-tree hashes are restored. This proves the system-effect
-connection for the lab only. The unmodified vendor check still rejects the
-platform, the local library used a compatibility patch, and no production
-install, persistent phone route or Apple Music latency measurement exists.
-
 ## Milestones
+
+### 2026-12-16 · Phone recovery, boot installation and Studio profiles
+
+- **Live recovery.** Detached the temporary ODM tuning bind while audio was
+  idle. The first run restored stock but failed verification because the
+  stock library maps from ODM. With that path corrected the guard detected
+  the loss, removed the remaining overlays and restarted both audio
+  services. Both PIDs changed. The Oplus UUID, original Studio effect-tree
+  and config hashes matched. Studio verification passed. The packaged
+  monitors also recovered from tuning loss. The final monitor reported
+  `stock-restored`, `spatial-inactive` and set the retry marker.
+- **[KernelSU installation](product/effect/studio_module/README.md).**
+  Verified that a blocked boot retains Studio and leaves Oplus selected.
+  Explicit retry started one monitor. A repeat Action reused it. KernelSU
+  installed the combined ZIP in its update directory. The scripts, Studio
+  library and eight spatializer input hashes matched. After removing the
+  one-boot Studio overlay, running the staged boot hook loaded both layers
+  from stock. The monitor reported `spatial-active`. The current module
+  directory still held the update marker. No phone reboot was performed.
+- **[Studio 0.22](companion/README.md#spatializer-profiles).** The installed
+  helper returned unavailable for all four profiles on Oplus. With the
+  Dolby system effect active, the phone logged `setProfile` for IDs 2, 1,
+  3 and 0. Selecting Music in the UI also produced ID 2. Android's getter
+  returned an invalid-parameter error, so Studio reports a sent command
+  without claiming readback. The final build passed the session and
+  profile-only pipe checks. No volume or route setting was changed.
+- **Scope.** The [guard](product/effect/spatial/README.md#recovery-and-reboot)
+  waits for confirmed idle audio. A hung AudioFlinger, silent DSP output,
+  a killed monitor or a mid-playback fault can still require manual
+  recovery. Host fixtures cover calls, active tracks, recording, incomplete
+  dumps, hash changes, transient errors, stale workspaces and module gates.
 
 ### 2026-12-16 · Apple Music through the system spatializer on the Oppo
 

@@ -4,6 +4,8 @@ For OPPO Find X9 Ultra `CPH2841_17.0.1.200(EX01)` with temporary KernelSU root a
 
 Studio adds a session insert alongside the stock effects. The temporary mounts register it system-wide but leave DynamicsProcessing unchanged. The companion attaches it to the verified playback session. AudioFlinger manages volume and mute.
 
+For boot activation, use the separate [Studio KernelSU package](studio_module/README.md).
+
 ## Reapply after a reboot
 
 Restore root and the decoder first. Start with the stock effects directory. Reboot to clear older trials. For 0.11 through 0.20, use the previous kit’s rollback script before installing 0.21. For 0.10, use the matching 0.10 script with `pro-rollback` followed by `rollback` if both old layers are active. Pause playback and stop calls and recording. Activation restarts audio services.

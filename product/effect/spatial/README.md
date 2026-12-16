@@ -102,7 +102,7 @@ On CPH2841_17.0.1.200(EX01) with Magic Mount RS v4.2.1-999, the audio HAL shared
 
 The existing companion root helper manages session controls. It has no PCM feed. A KernelSU module could stage a verified private worker and client after temporary root. A soft reboot may replace the client or audio HAL, so discard old queues on disconnect and acquire a fresh worker per session. The private endpoint is inherited at launch. Starting an unattached daemon from a boot script would leave it unreachable.
 
-Routing Apple Music into the private renderer, whether the reference or vendor backend, still needs a platform-compatible bridge at a point where multichannel PCM is available. A session EQ insert preserves channel count, while this service reduces 12 channels to two. Test a channel-changing endpoint in isolation before considering any HAL registration. Keep Binder calls and worker startup off the mixer thread, bound latency and restore the stock route on worker loss. Preserve the current Studio overlay and firmware checks. No persistent live route, boot script or KernelSU module is included here.
+Routing Apple Music into the private renderer, whether the reference or vendor backend, still needs a platform-compatible bridge at a point where multichannel PCM is available. A session EQ insert preserves channel count, while this service reduces 12 channels to two. Test a channel-changing endpoint in isolation before considering any HAL registration. Keep Binder calls and worker startup off the mixer thread, bound latency and restore the stock route on worker loss. Preserve the current Studio overlay and firmware checks. The [Studio boot module](../studio_module/README.md) uses the separate system effect.
 
 ### System spatializer trial
 
@@ -161,10 +161,46 @@ effect-tree hashes. The system spatializer route is therefore proven for this
 lab setup, but it still needs the compatibility-patched library and a temporary
 KernelSU overlay; the unmodified vendor check still rejects the phone.
 
-The overlay is one-boot only and has no automatic fallback if the effect fails;
-the explicit rollback restored the stock Oplus spatializer and matched hashes.
-During an earlier active-overlay reload, the effect survived an audio HAL
-restart; the temporary mounts are not designed to survive a device reboot.
+#### Recovery and reboot
+
+The overlay lasts one boot. An earlier active-overlay audio HAL restart
+preserved the effect. A reboot discards the temporary mounts. The next
+activation can remove an empty mount point left behind by reboot. It
+refuses a nonempty directory or a separate ODM tuning mount on this build.
+
+After activation, run the optional foreground monitor in a second terminal.
+Keep the connection open. Closing it stops monitoring and leaves the trial
+in place. For a planned rollback, stop playback and use the rollback command
+above. After rollback or reboot, run the read-only stock check with temporary
+root available.
+
+```sh
+trial=product/effect/spatial/oppo_spatializer_trial.sh
+adb -s "$OPPO" shell "su -c 'sh -s -- guard'" < "$trial"
+adb -s "$OPPO" shell "su -c 'sh -s -- stock'" < "$trial"
+```
+
+The monitor checks the three overlay bindings and registered effect UUID
+every five seconds. Three consecutive misses trigger a recheck. If the
+failure persists and the phone is idle, it rolls back and restarts audio.
+Activation and rollback use the same file lock. A monitor exits when its
+original trial ends. A registered effect can still produce bad audio or
+silence. This monitor cannot detect either condition or switch effects
+during playback.
+
+Both automatic and manual rollback defer while a call, recording or
+playback is active or the state is unknown. If AudioFlinger stays
+unresponsive, reboot when safe to discard the overlays. `stock-verified`
+requires the Oplus effect UUID, no trial or separate tuning mount, and
+matching pre-trial config and effect-library hashes. A missing saved
+baseline or a change to the underlying Studio overlay can prevent
+verification. The hashes cover the config and libraries only.
+
+Run `bash product/effect/spatial/oppo_spatializer_trial_test.sh` for
+synthetic recovery tests. On the Oppo, detaching the trial tuning bind triggered rollback.
+Both audio service PIDs changed, the Oplus UUID and original hashes matched,
+and Studio remained available. The combined package passed the same fault
+test. A full reboot remains untested.
 
 The committed trial script was rerun for the stereo control: an Apple Music
 stereo track reported `isSpatialized=false` and channel mask `0x3`, the

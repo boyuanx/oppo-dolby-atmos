@@ -1,0 +1,67 @@
+# Studio boot installation
+
+This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
+The base package installs the Studio 0.21 EQ effect. The combined package
+adds the tested system spatializer and its recovery monitor. Both use the
+same module ID and work alongside the separate Atmos decoder module. Use
+the [Studio 0.22 companion](../../../companion/README.md) for profile controls.
+
+## Build
+
+Run the following command from the repository root with the verified local
+Studio kit. The builder refuses to overwrite an existing ZIP.
+
+```sh
+python3 -B product/effect/studio_module/build_zip.py \
+  build/AtmosEQ-0.21-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
+```
+
+For the combined lab package append `--spatial "$SRC"` and choose a fresh
+output filename. The builder accepts only the eight files from the exact
+[phone trial](../spatial/README.md#system-spatializer-trial), checks the
+manifest digest and omits all unrelated files. The existing local library
+contains the experimental compatibility change. The module makes no new
+vendor changes. Keep the generated ZIP local. Never commit or distribute it.
+
+## Installation and status
+
+Install one ZIP in KernelSU. The installer stages the module and verifies
+firmware, SELinux and payload hashes. It does not restart audio during
+installation. Follow KernelSU's activation workflow. With temporary root,
+a cold boot can leave KernelSU inactive until temporary root is restored
+and the existing KernelSU soft reboot procedure is completed.
+
+The module makes one attempt at boot completion. Audio must be idle and
+fully initialized. Each newly registered layer restarts audio services.
+Use **Action** when idle to retry. Verified active layers are reused.
+The module writes its last result to `/data/adb/modules/atmos_studio_eq/status`.
+
+| Status | Meaning |
+| --- | --- |
+| `staged` | Installed and awaiting activation |
+| `ready`, `already-active` | EQ-only package verified Studio and DynamicsProcessing |
+| `spatial-active` | The combined package verified the spatializer and started monitoring |
+| `spatial-inactive` | Monitoring ended after rollback or removal of the trial |
+| `studio-only-retry-required` | Studio is available. The optional effect needs a manual retry |
+| `audio-busy`, `studio-unavailable` | Check idle state, firmware, existing overlays and the Action output |
+| `check-recovery`, `reboot-required` | Inspect recovery status before retrying. Reboot when safe if audio is unhealthy |
+
+The monitor checks a healthy route every minute and repeats failed checks
+five seconds apart. It waits for confirmed idle audio before rollback.
+Recovery leaves Studio in place. A failure marker prevents automatic
+spatializer retry at the next boot. **Action** explicitly retries it.
+See [recovery limits](../spatial/README.md#recovery-and-reboot). Status
+is a snapshot. It cannot certify audible output.
+
+## Disable or remove
+
+Turn off Studio, disable the module in KernelSU and fully reboot when safe
+to clear its temporary mounts. Then remove it from KernelSU if desired.
+Disable it before changing firmware. No firmware partition is written.
+
+## Checks
+
+```sh
+python3 -B -m unittest product.effect.studio_module.test_studio
+bash product/effect/spatial/oppo_spatializer_trial_test.sh
+```
