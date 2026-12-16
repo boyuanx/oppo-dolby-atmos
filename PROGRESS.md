@@ -7,6 +7,12 @@
 the playback session. The independent headphone renderer and its four profile
 settings remain experimental. Apple Music and Studio do not use them.
 
+On the Oppo, the unmodified Xiaomi software spatializer now reproduces all 24
+headphone-profile captures byte for byte in the offline lab when its ODM tuning
+file is staged and a process-local property shim satisfies the vendor check.
+The independent model remains a 98–99% fallback and is still what the private
+profile tests use.
+
 The Studio baseline is `c0ec48d`. This checkpoint adds the renderer,
 calibration tools and Bluetooth route checker. Raw captures stay local.
 
@@ -49,10 +55,28 @@ calibration tools and Bluetooth route checker. Raw captures stay local.
   byte-identical results on these signals and share a model. Automatic
   content classification remains unverified.
 
+### 2026-12-15 · Exact vendor reproduction
+
+- Reversing the [DAP profile experiment](product/effect/dap/README.md)
+  identified two blockers. `DlbGenClass2::check()` decrypts four property/value
+  pairs and passes with one match; the result reaches `Dap2Process::init()`,
+  which disables all profile processing when it fails. The software spatializer
+  also prefers `/odm/etc/dolby/dax-default-spatializer.xml`; the lab had staged
+  only the `/vendor` fallback.
+- `stage.py` now stages the matching ODM XML, and a lab-only process-local
+  property shim (`DAP_IDENTITY_SHIM=1`) satisfies the check in the probe without
+  changing device properties. With both, the Oppo reproduced all 24 `cal1`–`cal3`
+  captures byte for byte: correlation 1.000000, RMSE 0 and zero rejected
+  parameters. The six-second fixture matched all six Xiaomi hashes.
+- The independent model and the private playback route are unchanged. The exact
+  path needs the user's Xiaomi vendor and ODM files; live Oppo playback remains
+  unverified.
+
 ## Profile checkpoint · 2026-12-15
 
 Waveform correlation with Xiaomi headphone output, by input layout and mix.
-Host and Android ARM64 emulator scores agreed to six decimal places.
+This table scores the independent model, not the exact vendor path above. Host
+and Android ARM64 emulator scores agreed to six decimal places.
 
 | Profile | Stereo 9 s | Stereo 12 s | 7.1.4 9 s | 7.1.4 12 s |
 | --- | ---: | ---: | ---: | ---: |
@@ -65,11 +89,12 @@ All 16 comparisons exceeded 98%. Both mixes were excluded from coefficient
 fitting but reused to choose designs. Fresh validation is still needed.
 Correlation alone cannot establish matching loudness or perceived sound.
 
-### Remaining differences
+### Remaining model differences
 
 Signed levels below compare model RMS with Xiaomi RMS after aligning the
 model at 1,440 frames and Xiaomi at 1,216 frames and compensating for the
 model's −20 dB lab trim offline. Positive values mean the model was louder.
+The exact vendor path reproduces the captures without these errors.
 
 - **Stereo Music, 12 s** — The loud passage at 2–4 s accounted for 67.24%
   of squared error despite a +0.31 dB level difference. The quiet passage
@@ -84,14 +109,19 @@ model's −20 dB lab trim offline. Positive values mean the model was louder.
 
 ### Integration limits and next checks
 
-1. Use the existing captures to test gain recovery after loud passages and
-   stereo width separately. Track level and octave errors alongside correlation.
-   Reserve fresh Xiaomi material for a blind check when available.
-2. Test a channel-changing 12-to-2 endpoint in isolation. Studio preserves
+1. The exact vendor reproduction is an offline shell probe. Test the private
+   service and bridge with the ODM tuning and property shim before considering
+   playback; live Oppo routing, latency and stock fallback remain unverified,
+   and the Xiaomi files are not redistributable.
+2. For the independent model, use the existing captures to test gain recovery
+   after loud passages and stereo width separately. Track level and octave
+   errors alongside correlation. Reserve fresh Xiaomi material for a blind
+   check when available.
+3. Test a channel-changing 12-to-2 endpoint in isolation. Studio preserves
    channel count and its root helper has no PCM feed. The profiled bridge
    adds 110 ms before output latency. Eight normal and eight forced-disconnect
    runs passed on the audio-disabled emulator. Live Oppo routing, latency
    and stock fallback still need verification.
-3. Check the existing playback path with connected Bluetooth earbuds using
+4. Check the existing playback path with connected Bluetooth earbuds using
    `python3 runtime/bluetooth_route.py "$OPPO"` during a known Atmos track.
    Bluetooth playback and Android Auto output remain unverified.

@@ -4,6 +4,8 @@ The private reference service accepts `setProfile(0..3)` after opening and enabl
 
 The model approximates the Xiaomi 17 Ultra HyperOS 3 **software headphone** response to 48 kHz stereo and Android 7.1.4 float PCM. It predicts two ear signals. It does not implement Xiaomi speaker DSP, head tracking, Dolby metadata processing or an automatic content classifier. It is experimental and confined to the private renderer. Neither the companion nor Apple Music uses these profiles.
 
+The 24 captures were recorded while the Xiaomi 17 Ultra loaded its ODM tuning file `/odm/etc/dolby/dax-default-spatializer.xml`. The unmodified Xiaomi effect now reproduces all 24 files byte for byte on the Oppo with the matching ODM tuning staged and the process-local identity shim described in the [DAP profile experiment](../../dap/README.md); that is the exact reference path. The fitted model below remains an independent approximation, currently 98–99%, for use without Xiaomi files.
+
 ## Measurements
 
 An unprivileged idle Xiaomi ran three synthetic sequences for each of four selections and both layouts. All 24 runs reported a successful vendor check. Dynamic and Movie gave identical float samples throughout each pair. They share one model until a measurement distinguishes them. Music and Voice differed from each other and from Dynamic for both layouts.

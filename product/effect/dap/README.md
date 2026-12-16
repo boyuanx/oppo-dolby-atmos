@@ -12,17 +12,57 @@ The same HyperOS 3 spatializer passed the Dolby check on the Xiaomi 17 Ultra and
 | Xiaomi, 7.1.4 input | `314f58329af3` | `314f58329af3` | `acd8181f72d5` | `b5d26f8f650c` |
 | Oppo, stereo input | `58dbdcd2b2d5` | `58dbdcd2b2d5` | `58dbdcd2b2d5` | `58dbdcd2b2d5` |
 | Oppo, 7.1.4 input | `05d7e2e0c2ca` | `05d7e2e0c2ca` | `05d7e2e0c2ca` | `05d7e2e0c2ca` |
+| Oppo, stereo, shim and ODM tuning | `85db23bae59e` | `85db23bae59e` | `e52c9c547742` | `60d009e1f5f9` |
+| Oppo, 7.1.4, shim and ODM tuning | `314f58329af3` | `314f58329af3` | `acd8181f72d5` | `b5d26f8f650c` |
 
-Values are SHA-256 prefixes. Each phone ran all eight cases while idle. The donor library SHA-256 was `3e548b860be17116f7e7ee803e3e975c37435070d40f29fea079fd27d4103421`. The Xiaomi ran API 36 and the Oppo ran API 37. Both reported four identity comparisons per run. The Xiaomi logged zero parameter errors and the Oppo logged three per run. The comparison does not isolate every platform difference or establish the behavior of Dynamic on other content.
+Values are SHA-256 prefixes. Each phone ran all eight cases while idle. The donor library SHA-256 was `3e548b860be17116f7e7ee803e3e975c37435070d40f29fea079fd27d4103421`. The Xiaomi ran API 36 and the Oppo ran API 37. Both reported four identity comparisons per run. In the original runs, before ODM staging, the Xiaomi logged zero parameter errors and the Oppo logged three per run (the vendor fallback tuning explained below). The unshimmed comparison does not isolate every platform difference or establish the behavior of Dynamic on other content.
+
+## Software identity check
+
+`SpatializerEffectContext::init()` constructs `dolby::DlbGenClass2` and calls its `check()` method. `check()` calls `propIsMatched()` four times and passes when at least one property matches. `propIsMatched()` decrypts each property name and expected value with a five-byte XOR key and compares the result with the Android property. The decrypted pairs are:
+
+| Property | Expected value |
+| --- | --- |
+| `ro.product.model` | `Xiaomi for arm64` |
+| `ro.product.brand` | `Xiaomi` |
+| `ro.product.manufacturer` | `Xiaomi` |
+| `ro.product.device` | `mivendor` |
+
+The stock Xiaomi 17 Ultra matches brand and manufacturer. The Oppo matches none. The boolean result is passed to `dolby::Dap2Process`; when it is false, `Dap2Process::init()` disables complex equalizer, surround decoder, dialogue enhancer, volume modeler, volume leveler, IEQ, regulator, GEQ, bass enhancer, virtual bass, audio optimizer, process optimizer and bass extraction. That is why the failed check produced output identical across profiles.
+
+For offline verification only, `identity.c` implements `property_get` for the probe process and reports `Xiaomi` for `ro.product.brand` and `ro.product.manufacturer`. `run.sh` builds it when `DAP_IDENTITY_SHIM=1` and loads it with `LD_PRELOAD`. It changes no device property, library file or system setting. The private AIDL service, audio bridge and Apple Music route do not use it.
+
+## Tuning file
+
+`SpatializerParamArray::getXmlPath()` builds `/odm/etc/dolby/dax-default-spatializer.xml` and keeps it when the path exists; otherwise it uses `/vendor/etc/dolby/dax-default-spatializer.xml`. On the Xiaomi 17 Ultra the ODM file exists and is the tuning the stock software spatializer loads. On the Oppo the ODM path is absent, so the lab's libxml2 catalog previously mapped only the vendor fallback.
+
+The two files are different. The OS3.0.312.0 ODM file is format 3.9.1, 124,197 bytes, with seven profiles and a `headphone_spatializer` tuning. The vendor fallback is format 3.7.0, 43,059 bytes, and lacks the high-pass filter and separated virtual-bass blend entries. Its zero-length `hfcf`, `vbcg` and `hfon` endpoint values caused the three rejected parameters reported by the Oppo and the emulator. The ODM file defines those values and matches the library's `DAP MOBILE v2.7` bundle. The ODM `dax-default.xml` also differs from the vendor copy; the software spatializer path measured here only reads the spatializer XML.
+
+`stage.py` now stages `odm/etc/dolby/dax-default-spatializer.xml` from the directory beside the vendor tree when the ODM partition was extracted, and prints a warning before using the vendor fallback otherwise. On a non-Xiaomi device the catalog maps the vendor path to that staged copy, so the library parses the ODM tuning while the debug path still reports `/vendor/etc/dolby/dax-default-spatializer.xml`.
+
+## Exact reproduction on the Oppo
+
+Extract the matching vendor and ODM partitions as siblings, for example `$FIRMWARE/vendor` and `$FIRMWARE/odm`, then use a new directory for the Oppo capture:
+
+```sh
+mkdir build/oppo-capture
+cp "$CAPTURE"/stereo.in "$CAPTURE"/multichannel.in build/oppo-capture/
+DAP_IDENTITY_SHIM=1 bash product/effect/dap/run.sh \
+    "$FIRMWARE/vendor" "$EQ" "$COMMON" --oppo build/oppo-capture
+for f in "$CAPTURE"/*.raw; do cmp "$f" "build/oppo-capture/$(basename "$f")"; done
+```
+
+On the Oppo Find X9 Ultra, all 24 captures from `cal1`, `cal2` and `cal3` (three input sets, two layouts and four profiles) matched the Xiaomi 17 Ultra files byte for byte. Waveform correlation was `1.000000` and RMSE was zero for every case. The six-second fixture run with the same shim and ODM tuning matched all six Xiaomi hashes above, with zero rejected parameters. The Xiaomi files, Xiaomi libraries and ODM XML remain local and are not redistributable.
 
 ## Run
 
-Use a trusted local vendor extraction, Android 17 arm64 (Android 16 for the Xiaomi control), ADB, Python 3, and the [effect build environment](../README.md#source-build). Place the matching platform libc++ and Binder NDK stubs in `$EQ/sys`. The runner builds a private test directory, transfers the probe and dependencies, and removes the directory on exit. The local vendor files are excluded from Git.
+Use a trusted local vendor extraction with its matching ODM directory, Android 17 arm64 (Android 16 for the Xiaomi control), ADB, Python 3, and the [effect build environment](../README.md#source-build). Place the matching platform libc++ and Binder NDK stubs in `$EQ/sys`. The runner builds a private test directory, transfers the probe and dependencies, and removes the directory on exit. The local vendor files are excluded from Git.
 
 ```sh
 bash product/effect/dap/run.sh "$VENDOR" "$EQ" "$COMMON" "$EMULATOR_SERIAL"
 bash product/effect/dap/run.sh "$VENDOR" "$EQ" "$COMMON" --oppo
 bash product/effect/dap/run.sh "$VENDOR" "$EQ" "$COMMON" --xiaomi
+DAP_IDENTITY_SHIM=1 bash product/effect/dap/run.sh "$VENDOR" "$EQ" "$COMMON" --oppo
 ```
 
 Phone runs select one matching ADB transport and check for normal audio mode and idle players before staging. Use the same trusted HyperOS 3 vendor input for both phones. Each test first requests a different profile, then requests Dynamic (0), Movie (1), Music (2) or Voice (3). The diagnostic output distinguishes the accepted command, Dolby's profile cache messages and the measured output. A successful run means the test completed. Shipping a mode requires a verified audio change.
@@ -65,11 +105,11 @@ Prefix the image build command with `DAP_FACTORY=1` and use a new output directo
 
 Both HyperOS donors booted with SELinux enforcing. The remote client checked the implementation UUID, created the effect through Binder, transferred synthetic audio through synchronized queues and destroyed the effect. For each donor, all eight remote outputs matched the direct outputs byte for byte. The factory process logged four comparisons against Xiaomi-specific identity values immediately before each failed check during open. The eight-case rerun for each build reproduced that sequence. The check script prints retained totals, which can be incomplete or cumulative if the Android log buffer rolls over or tests repeat.
 
-The donor's device check is the strongest identified blocker. Successful registration, a callback and the normal factory path did not resolve it. A compatible software effect authorized for the target device remains a prerequisite. No identity or protection changes were made.
+The donor's device check was the strongest identified blocker. Successful registration, a callback and the normal factory path did not resolve it. A compatible software effect authorized for the target device remains a prerequisite for a factory route. The offline probe now satisfies the check with the process-local shim described above; the factory image, its properties and its SELinux policy were not changed.
 
 ### Initialization diagnostics
 
-The probe records warnings from its own process and marks the boundaries of `IEffect.open`. On both donor builds, all eight cases per build logged `DlbGenClass2` failure during open, after the independent Binder ping and before headphone selection, the DMS update callback and explicit profile commands. Open still succeeded. Each case later logged invalid arguments (-22) for `hfcf`, `vbcg` and `hfon`. These messages follow the security failure. Their relationship to the unchanged PCM is unknown.
+The probe records warnings from its own process and marks the boundaries of `IEffect.open`. On both donor builds, all eight cases per build logged `DlbGenClass2` failure during open, after the independent Binder ping and before headphone selection, the DMS update callback and explicit profile commands. Open still succeeded. Each case later logged invalid arguments (-22) for `hfcf`, `vbcg` and `hfon`. These three zero-length endpoint parameters came from the vendor fallback XML, not from the security result; the ODM tuning defines them and the shimmed Oppo run logged none.
 
 On a fresh data partition both DMS builds reported a failed database signature query and missing OEM tuning XML while loading the default tuning. Rebooting the HyperOS 4 lab with its populated database removed both messages. The eight security failures, rejected parameters and output hashes persisted. No additional denial involving the lab domains appeared in the captured kernel logs beyond init's `noatsecure` transition messages.
 
@@ -77,7 +117,7 @@ The client opens the software effect directly. This leaves the production audio 
 
 ### Stock Xiaomi 17 Ultra comparison
 
-Read-only USB observations on OS3.0.309.0.WPACNXM (API 36), internal speaker route, SELinux enforcing. DMS was registered. Both default DAX XML files matched the HyperOS 3 and 4 lab inputs by SHA-256. Shell access did not permit hashing the service or effect binaries.
+Read-only USB observations on OS3.0.309.0.WPACNXM (API 36), internal speaker route, SELinux enforcing. DMS was registered. The two `/vendor/etc/dolby` XML files matched the HyperOS 3 and 4 lab vendor inputs by SHA-256. ODM extraction later showed a different `/odm/etc/dolby/dax-default-spatializer.xml` (format 3.9.1, used by the software spatializer) and `dax-default.xml`; the ODM spatializer file reproduced the phone captures exactly. Shell access did not permit hashing the service or effect binaries.
 
 | Path | Observed state | Profile namespace in XML |
 | --- | --- | --- |
