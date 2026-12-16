@@ -9,8 +9,10 @@ when absent. Studio 0.22.1 also started its playback monitor and root
 helper automatically with the EQ enabled. The same helper followed live
 Apple Music playback across stereo and 7.1.4 without a panel launch.
 Studio 0.23.0 is now installed with the four Dolby profiles on the main
-panel. All four sent the expected commands. On the speaker route, the
-measured output power was identical across profiles during “Lucky”.
+panel. The tuning directory permissions are fixed on the phone and in
+the installer. All four speaker profiles produce different digital outputs
+on the Dolby reference clip. On “Lucky”, Dynamic and Voice now differ
+from Music in level. Movie and Music still match at the meter's precision.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -67,6 +69,23 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Restored speaker tuning
+
+The overlay installer assigned mode 0644 to the Dolby directory. The
+non-root audio service could not traverse it to load the tuning XML.
+The old check verified mount identity and effect registration but missed
+the permissions. The corrected script sets directories to 0755, files to
+0644 and labels the copied subtree. Readiness now checks both modes.
+
+Updated the active overlay and installed module script, restarted audio
+after the idle checks and verified Studio, the guard and the spatializer.
+Apple Music playback changed from processing mode 1 to 15 and all four
+commands reached the parameter cache. The separate phone renderer test
+used the same module library and the same 16 seconds of a Dolby Atmos
+reference clip for all four profiles. See the [measurements](evidence/oppo-live/speaker/README.md).
+The updated installer has passed host checks. Boot activation with the
+new script still needs a separate test.
 
 ### 2026-12-16 · Matched speaker levels and Studio 0.23.0
 

@@ -53,8 +53,8 @@ available.
 no reliable profile readback. The status also shows when a saved choice is
 waiting for a Dolby output or when the command failed. The helper checks
 the effect type, implementation UUID, name, implementor and output. Stock
-Oplus receives no profile command. In the [speaker test](../PROGRESS.md#2026-12-16--matched-speaker-levels-and-studio-0230),
-all four profiles produced the same measured output power during “Lucky”.
+Oplus receives no profile command. The [speaker tests](../evidence/oppo-live/speaker/README.md)
+show how the tuning file affects output and how closely Movie and Music can match.
 
 The [combined module](../product/effect/studio_module/README.md) can
 restore the tested effect after KernelSU startup. The companion resumes
