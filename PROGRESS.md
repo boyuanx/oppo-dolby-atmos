@@ -32,6 +32,30 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Wired route changes during playback
+
+On the muted RoomLab image a single synthetic AudioTrack switched
+from virtual wired headphones to the speaker and back. Audio policy
+released the spatializer on speaker and opened a fresh output on
+reconnect. The first effect had queued audio at disconnect. The new
+effect returned silence on both channels for all 131,808 leading silent
+frames, then returned the marker at offset 5,792. Both headphone
+segments used the native worker. The player wrote 720,000 frames with
+zero reported underruns.
+
+Stopping the worker before disconnect triggered the 96-frame fade.
+The first combined trial reported one underrun while Android recreated
+the track during a position query. Two repeats with only final track
+telemetry reported zero. Timing varied, so the cause remains uncertain.
+All three comparisons against delayed stock passed (211,968, 277,568
+and 285,760 samples). The replacement worker attached on reconnect in
+the same play. Each new effect returned silence before the marker.
+
+The synthetic player continues writing on speaker. These tests do not
+establish Apple Music pause behavior, speaker gain, Bluetooth routing
+or audible continuity. The headphone lab's −20 dB trim ends when Android
+releases the effect. Keep the lab route off physical devices.
+
 ### 2026-12-15 · Buffered framework track boundaries
 
 RoomLab played two synthetic 7.1.4 AudioTracks on the virtual wired

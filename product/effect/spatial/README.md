@@ -343,6 +343,31 @@ or `peakOffset` at STOP. A peak after ordinary tones does not confirm
 the marker reached the input. Verify the preceding silence and the
 expected marker position. These counters observe the effect return only.
 
+For a route switch, use the same muted image and start with the
+virtual jack connected. Run the following after installing the test app
+and defining `lab` and `jack` above.
+
+```sh
+lab shell am start -W -n local.audio.roomlab/.Playback --ez impulse true --ez reconnect true
+sleep 4
+jack disconnect
+sleep 3
+jack connect
+sleep 9
+jack disconnect
+sleep 2
+lab logcat -d -s RoomLab:I RoomLabFx:I RoomLabWorker:I
+```
+
+The input goes silent at six seconds except for a front-left marker at
+eleven seconds. Require headphone → speaker → headphone routing (types
+4, 2, 4), two separate effect opens and no underruns. On the second
+effect, require positive `silentInput`, zero `unexpectedOutput`, and
+`peakOffset=5792`. This checks both output channels throughout the
+silent prefix. Check worker hops separately since delayed stock can
+produce the same peak. To isolate polling overhead use `--ez finalOnly true`
+and inspect audio policy at each switch instead of polling the track.
+
 ### Process isolation in RoomLab
 
 The fourth argument of `framework/build_adapter.sh` selects a build.
