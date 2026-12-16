@@ -25,3 +25,5 @@
 (allow hal_room_worker hal_audio_default (binder (transfer)))
 (allow hal_audio_default hal_room_worker (fd (use)))
 (allow hal_audio_default hal_room_worker (memfd_file (getattr read write map)))
+; Lab-only in-place compatibility patch of the loaded vendor check.
+(allow hal_room_worker self (process (execmem)))

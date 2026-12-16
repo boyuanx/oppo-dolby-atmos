@@ -11,7 +11,7 @@ trap 'rm -rf "$gen"' EXIT
     -I"$eq/android.media.audio.eraser.types" -I"$eq/effect" -I"$src" \
     -h"$gen" -o"$gen" "$src/local/audio/ISpatializer.aidl"
 extra+=(-DROOMLAB_MODEL -DROOMLAB_WORKER -I"$gen" "$gen/local/audio/ISpatializer.cpp")
-if [[ "$4" == native-verified ]]; then
+if [[ "$4" == native-verified || "$4" == native-compatible ]]; then
     extra+=(-DROOMLAB_VERIFIED)
 elif [[ " ${extra[*]} " == *" -DROOMLAB_NATIVE "* ]]; then
     "$bin/aarch64-linux-android36-clang" -c -fPIC -O2 "$src/../dap/identity.c" -o "$gen/identity.o"

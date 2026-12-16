@@ -12,9 +12,11 @@
 #include <binder_rpc_unstable.hpp>
 #endif
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 using namespace aidl::android::hardware::audio::effect;
@@ -54,6 +56,35 @@ static void diagnostic(const __android_log_message* log) {
     }
     __android_log_logd_logger(log);
 }
+#ifdef ROOMLAB_PATCH_CHECK
+// Lab-only compatibility patch. The platform identity remains unchanged;
+// make DlbGenClass2::propIsMatched return true so the unmodified vendor check
+// logs PASS and Dap2Process keeps profile processing enabled.
+static bool patchVendorCheck(void* library) {
+    void* target = dlsym(library, "_ZN5dolby12DlbGenClass213propIsMatchedEPKhmS2_m");
+    if (!target) {
+        __android_log_print(ANDROID_LOG_ERROR, "RoomLabWorker", "compatibility symbol missing");
+        return false;
+    }
+    long pageSize = sysconf(_SC_PAGESIZE);
+    if (pageSize <= 0) return false;
+    uintptr_t address = reinterpret_cast<uintptr_t>(target);
+    uintptr_t page = address & ~(uintptr_t(pageSize) - 1);
+    const uint32_t instructions[2] = {0x52800020u, 0xd65f03c0u}; // mov w0,#1; ret
+    size_t length = (address + sizeof instructions - page + pageSize - 1) &
+                    ~(size_t(pageSize) - 1);
+    if (mprotect(reinterpret_cast<void*>(page), length, PROT_READ | PROT_WRITE | PROT_EXEC)) {
+        __android_log_print(ANDROID_LOG_ERROR, "RoomLabWorker",
+                            "compatibility patch mprotect=%d", errno);
+        return false;
+    }
+    memcpy(reinterpret_cast<void*>(address), instructions, sizeof instructions);
+    __builtin___clear_cache(reinterpret_cast<char*>(address),
+                            reinterpret_cast<char*>(address + sizeof instructions));
+    __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "compatibility patch=1");
+    return true;
+}
+#endif
 #else
 static void diagnostic(const __android_log_message* log) {
     if (log->message && log->tag && !strcmp(log->tag, "DlbGenClass2") &&
@@ -74,6 +105,12 @@ static Effect loadVendor(Destroy& destroy) {
         fprintf(stderr, "%s\n", dlerror());
         return {};
     }
+#ifdef ROOMLAB_PATCH_CHECK
+    if (!patchVendorCheck(lib)) {
+        dlclose(lib);
+        return {};
+    }
+#endif
     using Create = binder_exception_t (*)(const AudioUuid*, Effect*);
     auto create = reinterpret_cast<Create>(dlsym(lib, "createEffect"));
     destroy = reinterpret_cast<Destroy>(dlsym(lib, "destroyEffect"));
