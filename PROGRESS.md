@@ -50,6 +50,26 @@ untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-16 · AudioTrack fallback and track endings
+
+The muted Android 17 emulator ran the HyperOS 4 `native-verified`
+control from `48b0f99` with the original worker policy, virtual wired
+headphones and 4,096-frame buffers. DMS responded, the vendor rejected
+the platform and no Xiaomi blocks ran. Studio attached during two
+15-second 7.1.4 AudioTrack plays. Each submitted 720,000 frames with
+zero reported underruns. The first used the stock relay. Reconnecting
+the virtual headphones opened the original stock queues directly.
+
+In a separate pair of tracks the first marker, 40 ms before the end,
+never reached the buffered relay when the player released immediately.
+Neither track reported an underrun. Holding each stopped track for
+600 ms preserved both markers. Both peaked after 4,872 frames (101.5 ms)
+with buffering and 776 frames (16.17 ms) with the direct relay. The
+buffered control also exceeded the 75 ms worker startup budget on the
+held run. Both runs stayed on stock. These counters measure the effect
+return, excluding Bluetooth and the physical output. The app controls
+track lifetime. Apple Music's release timing remains unverified.
+
 ### 2026-12-16 · Platform-compatible native worker
 
 - Added the `native-compatible` RoomLab mode. It keeps the emulator's platform
