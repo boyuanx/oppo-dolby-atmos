@@ -9,10 +9,10 @@
 namespace roomlab {
 // Serialized by the adapter control lock. Even a failed START consumes
 // the selection. Only a successful STOP or RESET opens a new trial.
-class WiredGate {
+class DeviceGate {
     bool confirmed = false, started = false;
   public:
-    void select(bool wired, bool accepted) { confirmed = !started && wired && accepted; }
+    void select(bool eligible, bool accepted) { confirmed = !started && eligible && accepted; }
     bool start() {
         bool allow = confirmed;
         confirmed = false;

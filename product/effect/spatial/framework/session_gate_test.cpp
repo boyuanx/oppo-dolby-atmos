@@ -7,7 +7,7 @@
 #include <limits>
 
 int main() {
-    roomlab::WiredGate device;
+    roomlab::DeviceGate device;
     assert(!device.start()); // No device notification.
     device.select(true, true);
     assert(!device.start()); // Stock-only playback cannot arm a duplicate START.
@@ -17,7 +17,7 @@ int main() {
     device.stop();
     device.select(true, true);
     device.select(false, true);
-    assert(!device.start()); // Last selection was not wired.
+    assert(!device.start()); // Last selection was not eligible.
     device.stop();
     device.select(true, true);
     assert(device.start());

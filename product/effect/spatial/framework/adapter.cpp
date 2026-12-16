@@ -163,11 +163,18 @@ class Adapter final : public BnEffect {
 #ifdef ROOMLAB_SESSION
         if (relay && p.getTag() == Parameter::deviceDescription) {
             const auto& devices = p.get<Parameter::deviceDescription>();
-            bool wired = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_HEADPHONE &&
-                         devices[0].connection == "analog";
-            auto result = relay->selectDevice(*original, p, wired);
+#ifdef ROOMLAB_A2DP
+            // Synthetic single-output test only. A generic A2DP device description
+            // cannot distinguish the user's headphones from a Bluetooth speaker.
+            bool eligible = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_DEVICE &&
+                            devices[0].connection == "bt-a2dp";
+#else
+            bool eligible = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_HEADPHONE &&
+                            devices[0].connection == "analog";
+#endif
+            auto result = relay->selectDevice(*original, p, eligible);
             __android_log_print(ANDROID_LOG_INFO, "RoomLabFx",
-                "devices=%zu wired=%d stockAccepted=%d", devices.size(), wired, result.isOk());
+                "devices=%zu eligible=%d stockAccepted=%d", devices.size(), eligible, result.isOk());
             return result;
         }
 #endif

@@ -25,7 +25,7 @@ class Relay {
 #ifdef ROOMLAB_SESSION
     roomlab::SessionGate gate;
     unsigned matched = 0;
-    roomlab::WiredGate device;
+    roomlab::DeviceGate device;
 #endif
 #ifdef ROOMLAB_MODEL
 #ifdef ROOMLAB_WORKER
@@ -237,12 +237,12 @@ class Relay {
         : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false) {}
 #ifdef ROOMLAB_ROUTE_GUARD
 #ifdef ROOMLAB_SESSION
-    Result selectDevice(IEffect& effect, const Parameter& p, bool wired) {
+    Result selectDevice(IEffect& effect, const Parameter& p, bool eligible) {
         // The emulator repeats the old wired description on unplug.
         // Revoke before forwarding any update, even an identical one.
         routeChanged();
         auto result = effect.setParameter(p);
-        device.select(wired, result.isOk());
+        device.select(eligible, result.isOk());
         return result;
     }
 #endif
@@ -254,7 +254,7 @@ class Relay {
     Result command(IEffect& effect, CommandId cmd) {
         std::lock_guard guard(state);
 #ifdef ROOMLAB_SESSION
-        bool wiredForStart = cmd == CommandId::START && device.start();
+        bool eligibleForStart = cmd == CommandId::START && device.start();
 #endif
         if ((retired || port->stop) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
@@ -307,8 +307,8 @@ class Relay {
 #ifdef ROOMLAB_WORKER
 #ifdef ROOMLAB_SESSION
             gate.reset();
-            if (!wiredForStart) {
-                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock only: no wired output");
+            if (!eligibleForStart) {
+                __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "stock only: no eligible output");
                 return result;
             }
 #endif

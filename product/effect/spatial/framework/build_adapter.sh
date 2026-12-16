@@ -59,6 +59,10 @@ if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
         [[ $4 == worker ]] || exit 2
         extra+=(-DROOMLAB_MISSING_LEVEL)
     fi
+    if [[ ${ROOMLAB_A2DP:-0} == 1 ]]; then
+        [[ $4 == worker && ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
+        extra+=(-DROOMLAB_A2DP)
+    fi
     if [[ ${ROOMLAB_LATE_REPLY:-0} == 1 ]]; then
         [[ $4 == worker && ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
         extra+=(-DROOMLAB_LATE_REPLY)
