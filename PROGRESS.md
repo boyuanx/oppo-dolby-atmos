@@ -8,6 +8,9 @@ insert and lab Dolby spatializer. The recovery guard started automatically
 when absent. Studio 0.22.1 also started its playback monitor and root
 helper automatically with the EQ enabled. The same helper followed live
 Apple Music playback across stereo and 7.1.4 without a panel launch.
+Studio 0.23.0 is now installed with the four Dolby profiles on the main
+panel. All four sent the expected commands. On the speaker route, the
+measured output power was identical across profiles during “Lucky”.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -23,8 +26,7 @@ passes the profile bridge tests on the emulator. The independent model remains
 a 98–99% fallback. The private vendor service also completed live synthetic
 AAudio playback on the phone for all eight layout/profile combinations. Apple
 Music and Studio do not use the private service route. The earlier Apple Music test used the
-system output and verified 48 kHz 7.1.4 JOC playback. The new installation
-tests used idle audio without playing music.
+system output and verified 48 kHz 7.1.4 JOC playback.
 
 ### Background · native phone route
 
@@ -65,6 +67,35 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Matched speaker levels and Studio 0.23.0
+
+On the Find X9 Ultra, Apple Music replayed 1:00–1:10 of Britney Spears’
+“Lucky” at volume 10/160. A command-line harness used Studio 0.22.1’s
+profile setter with the panel closed. Each profile had three runs set
+before playback and a fourth switched about 1.2 seconds into playback.
+All 16 runs showed the expected HAL profile ID, an active Studio insert
+and Dolby processing with mask `0x2d63f` and mode 1.
+
+AudioFlinger reported signal power on the SPATIALIZER output thread every
+50 ms to 0.1 dB. To align each trace to a separate Dynamic pilot, maximize
+Pearson correlation over zero-based bins 8–33 within ±6 bins. Observed
+shifts were zero or one bin. The [level data](evidence/oppo-live/apple-music/profile-levels.csv)
+start at aligned bin 35 and end at 164, excluding the alignment interval
+and profile switches. Offsets are relative to the first scored bin.
+
+All 16 traces matched across all 130 windows. Each profile averaged
+−80.39 dB using `10 * log10(mean(10 ** (dB / 10)))`. All six pairs had
+0.0 dB RMS and maximum absolute differences at the meter’s precision.
+Dynamic at volume 8 averaged −83.28 dB, a 2.89 dB drop. Equal power leaves
+waveform, tonal, spatial and acoustic differences unresolved. This test
+covered only the phone speaker route.
+
+After installing Studio 0.23.0, tapping Movie, Voice, Music and Dynamic
+sent HAL IDs 1, 3, 2 and 0. Clear restored the unset preference without
+another command. The foreground monitor remained active after closing
+the panel. The spatializer passed verification and Apple Music was paused
+at its original 98,702 ms with volume restored to 10.
 
 ### 2026-12-16 · Apple Music after automatic Studio startup
 
