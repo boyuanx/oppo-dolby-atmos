@@ -92,6 +92,14 @@ After editing a saved or loaded preset, choose **Presets → Update · [name]** 
 
 ## Playback
 
+Studio 0.26.0 automatically bypasses OplusAudioX during ordinary stereo
+playback when the OPPO insert and Studio share a mixer with one active
+track. It leaves Atmos, spatialized stereo and an already disabled OPPO
+effect alone. No ColorOS preferences are changed. The helper restores
+an effect it disabled on pause, stop, session change or normal shutdown
+while it still owns control. A forced helper termination can interrupt
+cleanup. See the [speaker tests](../evidence/oppo-live/speaker/README.md).
+
 The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Studio 0.21 also supports Dolby Mobile on the front pair of that insert. Activity on any other channel disables Dolby Mobile until the stream resets. Earlier effects provide EQ only on this route. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.

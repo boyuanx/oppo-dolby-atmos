@@ -17,7 +17,7 @@ produce distinct digital outputs on the Dolby reference clip. The boot-started
 helper also attached to “Lucky” in Apple Music with all four profiles.
 “Lucky” yielded no measurable LFE-only signal in the tested excerpts.
 The 2L Atmos navigation track confirmed Apple Music delivers LFE to Studio.
-Studio 0.25.0 and the matching module are installed. **Include LFE** is
+Studio 0.26.0 and the matching module are installed. **Include LFE** is
 off by default and was left off after testing.
 
 **Still unverified** — cold boot, automatic creation of both overlays
@@ -75,6 +75,13 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Automatic stereo bypass
+
+Studio 0.26.0 bypasses the shared OPPO effect for ordinary stereo on a
+confirmed single-track mixer. [Live Apple Music tests](evidence/oppo-live/speaker/README.md)
+verified pause, resume, stop, preservation of an initially disabled effect,
+Atmos playback and a direct switch from stereo to Atmos.
 
 ### 2026-12-16 · Studio 0.25.2 and OPPO speaker routing
 
