@@ -38,6 +38,8 @@ Input is finite-checked and clamped to full scale. Stereo passes through. The lo
 bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --paced
 bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --aaudio
 bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --vendor-profiles
+bash product/effect/spatial/run.sh "$OUT" --oppo --vendor-live
+bash product/effect/spatial/run.sh "$OUT" --oppo --model-live
 clang++ -std=c++20 -pthread -fsanitize=address,undefined product/effect/spatial/bridge_test.cpp -o "$OUT/bridge-test"
 "$OUT/bridge-test"
 ```
@@ -46,13 +48,26 @@ The paced and AAudio modes use the independent renderer and three seconds of syn
 
 On the muted Android 17 emulator, both paced runs completed 300 remote blocks. Normal AAudio runs completed 301 stereo and 300 multichannel blocks without fallback. All four AAudio runs reported zero underruns. After worker loss, 201,408 stereo and 205,248 multichannel output samples matched the delayed fallback within 1e-7 after the transition. These measurements cover callback output before the endpoint.
 
-`--vendor-profiles` runs the vendor backend with `SPATIAL_BACKEND=vendor`. The bridge uses the measured 1,216-frame vendor delay and full-scale trim; each profile's expected output is produced first by a separate offline vendor session. On the muted Android 17 emulator, all 16 vendor profile runs (four profiles, two layouts, normal AAudio and forced worker disconnect) reported exact output and zero underruns. Normal runs verified 288,000 wet samples; forced disconnect fell back to the local mix and verified the remaining dry output. On the Oppo the same mode uses paced and disconnect runs because AAudio is emulator-only. The reference model suite still passes `--profiles`.
+`--vendor-profiles` runs the vendor backend with `SPATIAL_BACKEND=vendor`. The bridge uses the measured 1,216-frame vendor delay and full-scale trim; each profile's expected output is produced first by a separate offline vendor session. On the muted Android 17 emulator, all 16 vendor profile runs (four profiles, two layouts, normal AAudio and forced worker disconnect) reported exact output and zero underruns. Normal runs verified 288,000 wet samples; forced disconnect fell back to the local mix and verified the remaining dry output. On the Oppo the same mode still uses paced and disconnect runs; `--vendor-live` runs the same profile set through phone AAudio. The reference model suite still passes `--profiles`.
+
+`--vendor-live` runs the same eight vendor layout/profile requests through the
+phone's AAudio sink and `--model-live` runs the independent reference model
+through the same sink. On the idle Find X9 Ultra, all eight vendor runs logged
+the vendor check PASS, matched the offline expected output (`exact=1`) and
+reported `xruns=0` over 288,000 wet samples each. AAudio reported 2,886-frame
+buffers, 962-frame bursts, sink queue medians of 105.48–106.77 ms and p95 of
+121.22–123.10 ms across 258–260 samples. The phone used its current speaker
+route with STREAM_MUSIC speaker volume at 0, so this covers processing and
+AAudio queueing, not audible headphone output or Apple Music. The independent
+model passed all eight runs (`exact=1`, `xruns=0`) with queue medians of
+106.00–107.05 ms and p95 of 122.00–123.04 ms; it uses no vendor library or
+identity shim.
 
 ## Oppo findings
 
 On the idle Find X9 Ultra, all 12 offline renders from the reference build matched the emulator hashes. Stereo, all 12 channel impulses and worker lifecycle checks passed. The earlier vendor build, before the identity shim and ODM staging, reported a failed vendor check and no profile differences. The current shim-linked build passed the check and matched the Xiaomi fixture hashes for all eight offline vendor profile requests. `--oppo --vendor-profiles` also completed all 16 paced and forced-disconnect runs with exact output and the expected local fallback.
 
-`run.sh "$OUT" --oppo --paced` completed 300 remote blocks per layout without fallback. Both disconnect tests switched after 80 remote blocks and verified 203,328 fallback samples each. The phone used an ordinary shell and temporary files. No physical stream opened. The runner rejects `--oppo --aaudio`.
+`run.sh "$OUT" --oppo --paced` completed 300 remote blocks per layout without fallback. Both disconnect tests switched after 80 remote blocks and verified 203,328 fallback samples each. The phone used an ordinary shell and temporary files. No physical stream opened. The runner still rejects `--oppo --aaudio`; the explicit `--vendor-live` and `--model-live` modes open a temporary phone AAudio stream, leave system audio configuration unchanged, and remove their staged files.
 
 ### Existing Bluetooth route
 

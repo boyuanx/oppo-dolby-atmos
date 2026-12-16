@@ -12,7 +12,9 @@ headphone-profile captures byte for byte in the offline lab when its ODM tuning
 file is staged and a process-local property shim satisfies the vendor check.
 The private spatializer service links that shim and its vendor profile backend
 passes the profile bridge tests on the emulator. The independent model remains
-a 98–99% fallback. Apple Music and Studio still do not use this route.
+a 98–99% fallback. The private vendor service also completed live synthetic
+AAudio playback on the phone for all eight layout/profile combinations. Apple
+Music and Studio still do not use this route.
 
 ### Remaining · native phone route
 
@@ -43,12 +45,42 @@ the next play reattached with 1,518 hops. This provides a compatible AudioTrack
 route without a bypass, but the model remains approximate and the phone route
 is still not installed.
 
-The physical Oppo still runs the stock Oplus spatializer. No production phone
-route, Apple Music routing or phone latency measurement is installed.
-Deploying the test factory, policy or patched worker on the phone remains
-untested and is not part of this checkpoint.
+The private vendor service also completed live synthetic AAudio playback on the
+physical Oppo: all eight vendor layout/profile runs matched their offline
+expected output with zero AAudio underruns. The sink queue measured about
+106 ms median and 122–123 ms p95 over 2,886-frame buffers. The phone's current
+speaker route and zero music volume were unchanged; this verifies processing
+and AAudio queueing, not headphone acoustic output or Apple Music. The
+independent reference model also passed all eight live profile runs on the
+phone.
+
+The system spatializer route on the physical Oppo still runs the stock Oplus
+spatializer. No production phone route, Apple Music routing or system-route
+latency measurement is installed. Deploying the test factory, policy or
+patched worker on the phone remains untested and is not part of this
+checkpoint.
 
 ## Milestones
+
+### 2026-12-16 · Live vendor playback through Oppo AAudio
+
+- Added `--vendor-live` and `--model-live` to the private spatial runner. Both
+  open a temporary shell-owned AAudio stream on the phone, play three seconds
+  of synthetic 48 kHz input per request, and compare live output against an
+  offline reference. The runner leaves system audio configuration unchanged.
+- On the idle Find X9 Ultra, all eight vendor layout/profile requests (stereo
+  and 7.1.4, profiles 0–3) logged `check Dolby Security Check is PASS`, matched
+  the offline expected output (`exact=1`) and reported `xruns=0`. Each run
+  verified 288,000 wet samples. AAudio reported 2,886-frame buffers,
+  962-frame bursts, and sink queue medians of 105.48–106.77 ms with p95 of
+  121.22–123.10 ms across 258–260 samples.
+- The independent reference model also passed all eight live profile runs
+  with `exact=1`, `xruns=0` and queue medians of 106.00–107.05 ms (p95
+  122.00–123.04 ms). These runs use no vendor library or identity shim.
+- The Oppo played through its current speaker route with STREAM_MUSIC speaker
+  volume at 0. This validates the live processing and AAudio queue but not
+  audible headphone output, Apple Music routing or stock fallback during
+  system playback.
 
 ### 2026-12-16 · AudioTrack fallback and track endings
 
