@@ -62,6 +62,25 @@ checkpoint.
 
 ## Milestones
 
+### 2026-12-16 · Silent AAudio timing and worker loss
+
+The phone timing diagnostic checks idle audio and zero speaker volume
+before each trial. It measures synthetic processing in a separate buffer
+and writes silence to AAudio. The Oppo passed the read-only check. No
+phone playback or route change was made in this test.
+
+The reference-only build omits the identity shim. On the muted stock
+Android 17 emulator all eight silent trials verified 288,000 processed
+samples each with no fallback or underruns. The separate eight normal
+and eight forced-disconnect profile runs passed. All disconnects reached
+the local mix 3,936 frames (82 ms) after the release request, including
+the 96-frame fade. This tests the private bridge, not system fallback.
+
+On the custom RoomLab image the first stereo trial saw an 8,640-frame
+callback burst. It failed with zero processed blocks despite no reported
+underruns. The 3,840-frame bridge delay cannot cover that burst. No
+Apple Music or Bluetooth timing is established by these measurements.
+
 ### 2026-12-16 · Live vendor playback through Oppo AAudio
 
 - Added `--vendor-live` and `--model-live` to the private spatial runner. Both

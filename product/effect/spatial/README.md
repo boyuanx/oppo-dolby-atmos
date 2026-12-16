@@ -44,15 +44,22 @@ clang++ -std=c++20 -pthread -fsanitize=address,undefined product/effect/spatial/
 "$OUT/bridge-test"
 ```
 
-The paced and AAudio modes use the independent renderer and three seconds of synthetic input per run. Paced runs use variable block lengths and discard output. AAudio runs require an emulator and open a shared stereo stream with 150 ms of initial silence. Use an audio-disabled emulator. Each layout runs once normally and once with a deliberate worker disconnect. An FMQ error is expected during disconnect. The host test covers stalled processing, late replies, invalid floats, clipping and mismatched queues.
+The paced and AAudio modes use the independent renderer and three seconds of synthetic input per run. Paced runs use variable block lengths and discard output. The `--aaudio` runs require an emulator and open a shared stereo stream with 150 ms of initial silence. Use an audio-disabled emulator. Each layout runs once normally and once with a deliberate worker disconnect. An FMQ error is expected during disconnect. The host test covers stalled processing, late replies, invalid floats, clipping and mismatched queues.
 
 On the muted Android 17 emulator, both paced runs completed 300 remote blocks. Normal AAudio runs completed 301 stereo and 300 multichannel blocks without fallback. All four AAudio runs reported zero underruns. After worker loss, 201,408 stereo and 205,248 multichannel output samples matched the delayed fallback within 1e-7 after the transition. These measurements cover callback output before the endpoint.
 
 `--vendor-profiles` runs the vendor backend with `SPATIAL_BACKEND=vendor`. The bridge uses the measured 1,216-frame vendor delay and full-scale trim; each profile's expected output is produced first by a separate offline vendor session. On the muted Android 17 emulator, all 16 vendor profile runs (four profiles, two layouts, normal AAudio and forced worker disconnect) reported exact output and zero underruns. Normal runs verified 288,000 wet samples; forced disconnect fell back to the local mix and verified the remaining dry output. On the Oppo the same mode still uses paced and disconnect runs; `--vendor-live` runs the same profile set through phone AAudio. The reference model suite still passes `--profiles`.
 
-`--vendor-live` runs the same eight vendor layout/profile requests through the
-phone's AAudio sink and `--model-live` runs the independent reference model
-through the same sink. On the idle Find X9 Ultra, all eight vendor runs logged
+The physical `--vendor-live` and `--model-live` diagnostics run eight
+layout/profile combinations. Rebuild the test client before use. Before
+each request the runner checks for idle audio, no call or recording,
+and speaker media volume zero with only the speaker selected. Unknown
+state stops the test. The runner never changes volume. The client checks
+processed samples in a separate buffer and submits silence to AAudio
+(`silent=1`) even on a route change. Verify the guard offline with
+`bash product/effect/spatial/live_idle_test.sh`.
+
+In the earlier speaker test on the idle Find X9 Ultra, all eight vendor runs logged
 the vendor check PASS, matched the offline expected output (`exact=1`) and
 reported `xruns=0` over 288,000 wet samples each. AAudio reported 2,886-frame
 buffers, 962-frame bursts, sink queue medians of 105.48–106.77 ms and p95 of
@@ -99,7 +106,7 @@ Routing Apple Music into the private renderer, whether the reference or vendor b
 
 Use the existing private vendor stage and the Android 17 SpatialLab AVD
 with host audio disabled. The AVD has no Apple Music or system spatializer.
-The runner rejects physical AAudio on the Oppo. All sources are synthetic.
+These parallel return tests use paced output on the Oppo. All sources are synthetic.
 
 ```sh
 bash product/effect/spatial/run.sh "$OUT" "$EMULATOR_SERIAL" --two-bursts
