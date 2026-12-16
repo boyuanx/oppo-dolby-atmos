@@ -32,6 +32,28 @@ remains untested and is not part of this checkpoint.
 
 ## Milestones
 
+### 2026-12-15 · Direct native session on the muted emulator
+
+The [direct trial](product/effect/spatial/README.md#session-latency-and-recovery)
+removed one 4,096-frame buffer while keeping session comparison and
+delayed stock fallback. At 48 kHz the synthetic marker peaked at frame
+1,696 (35.33 ms), against stock at 776 (16.17 ms). Added effect latency
+fell from 104.50 to **19.17 ms**. The pre-attachment control peaked at
+the same offset with no raw worker response and was correctly rejected.
+
+In a second build, the relay injected a 24 ms delay before stock
+request 56. The longest measured relay call was 26.714 ms. Worker loss
+and a second player joining both completed 96-frame fades. All 982,336
+and 1,072,576 respective post-fade samples matched delayed stock.
+The fresh marker after worker restart completed 504 hops and retained
+the 1,696-frame peak. No player reported underruns and no complete
+measurement window exceeded the stock level limits.
+
+This path is limited to the emulator's 85.33 ms period. It puts the
+stock queue wait back on the reply path. Its 80 ms timeout leaves little
+margin for scheduling delays. Neither the Oppo's negotiated period nor
+physical headphone latency has been measured for this route.
+
 ### 2026-12-15 · Native session timing and recovery
 
 The [session trial](product/effect/spatial/README.md#session-latency-and-recovery)

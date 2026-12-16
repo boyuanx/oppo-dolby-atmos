@@ -321,7 +321,8 @@ one extra silent input and fingerprints the 750 real returns. Require
 control and a matching output fingerprint for the same renderer.
 
 Set `ROOMLAB_STOCK_STALL=1` on the adapter to insert a single 24 ms
-delay before stock request 171. In a separate buffered build use
+delay before stock request 171. The direct session trial uses request
+56 to place the delay inside the attachment interval. In a separate buffered build use
 `ROOMLAB_STOCK_ERROR=1` to simulate a failed request instead. Expect
 the next request (zero-based block 171) to fail promptly, then verify
 close and destruction. A lost stock processor ends the test stream.
@@ -457,6 +458,16 @@ during warmup or during the entry fade is invalid. Both delayed stock
 and the active worker can produce the same `peakOffset`. Subtract
 `stockPeak` from the valid return offset and divide by 48 for the added
 effect latency in milliseconds at 48 kHz.
+
+For a direct comparison, change only `ROOMLAB_PIPELINE` to `0` and
+repeat. Direct session trials require the emulator's 4,096-frame
+period and reject smaller transactions. The relay completes stock
+processing and optional worker calls before returning the current
+block. Check for a peak at 1,696 frames with a valid marker, then
+repeat with `ROOMLAB_STOCK_STALL=1`. Compare the longest relay call
+with the 85.33 ms period. This counter excludes the outer queue
+transfer and client scheduling. The 80 ms stock timeout leaves little
+margin if stock stalls. Keep the buffered trial for shorter periods.
 
 For worker loss or a second player joining, require a completed fade,
 positive `postFade`, zero `mismatches`, zero level `excess` and zero
