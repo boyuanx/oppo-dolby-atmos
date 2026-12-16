@@ -1,5 +1,31 @@
 # Speaker profile measurements · 2026-12-16
 
+## Studio 0.25.0 switch comparison
+
+The updated adapter starts with Xiaomi’s native behavior. The companion
+picker showed **Include LFE** off after the upgrade. We used that switch
+to enable the second set of passes and turned it off again afterward.
+The test controller selected profiles with the saved profile unset.
+
+On Apple Music, each pass started at 8.1 s in Morten Lindberg’s “Voice
+navigation 7.1.4 immersive audio”. The interrupted solo procedure below
+produced these median AudioFlinger power readings in dB at volume 10/160.
+We sampled the steady portions 0.60–0.90 s and 1.60–2.00 s after opening
+LFE. A dash means the meter reported no signal during either window.
+
+| Profile | Off | On | Blocks mixed with switch on |
+| --- | ---: | ---: | ---: |
+| Dynamic | — | −86.0 | 313/313 |
+| Movie | −76.25 | −76.25 | 0/314 |
+| Music | — | −90.0 | 313/313 |
+| Voice | — | −88.1 | 313/313 |
+
+All eight passes used 48 kHz 7.1.4 JOC and had zero partial or empty
+mixer underruns. With the switch off, no blocks received the extra mix.
+The installed helper regained control after each solo. The separate
+idle pipe test exercised both profile-only and EQ requests. The final
+adapter state was Dynamic with the extra mix off.
+
 ## Checking the LFE path on Apple Music
 
 On the Find X9 Ultra, Studio's live status reports layout and processed
