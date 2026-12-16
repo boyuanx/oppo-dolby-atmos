@@ -204,7 +204,7 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
         __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "vendor open=%d compatibility=%d",
                             rc.isOk(), compatibility.load());
         if (rc.isOk() && compatibility != 1) {
-#ifdef ROOMLAB_DMS
+#if defined(ROOMLAB_DMS) && !defined(ROOMLAB_VERIFIED)
             // AVD-only connectivity check. Keep all FMQs private and empty.
             AudioDeviceDescription headphone;
             headphone.type = AudioDeviceType::OUT_HEADPHONE;
@@ -229,8 +229,13 @@ class SpatializerService final : public aidl::local::audio::BnSpatializer {
 #endif
         if (!rc.isOk()) return rc;
         AudioDeviceDescription hp;
+#ifdef ROOMLAB_A2DP
+        hp.type = AudioDeviceType::OUT_DEVICE;
+        hp.connection = "bt-a2dp";
+#else
         hp.type = AudioDeviceType::OUT_HEADPHONE;
         hp.connection = "analog";
+#endif
         rc = effect->setParameter(Parameter::make<Parameter::deviceDescription>(
             std::vector<AudioDeviceDescription>{hp}));
         if (rc.isOk()) opened = true;

@@ -223,7 +223,12 @@ public:
         if (!stream || stream->exit) return wrongState();
         if (p.getTag() == Parameter::deviceDescription) {
             const auto& devices = p.get<Parameter::deviceDescription>();
+#ifdef ROOMLAB_A2DP
+            if (devices.size() != 1 || devices[0].type != AudioDeviceType::OUT_DEVICE ||
+                devices[0].connection != "bt-a2dp") return bad();
+#else
             if (devices.size() != 1 || devices[0].type != AudioDeviceType::OUT_HEADPHONE) return bad();
+#endif
             stream->devices = devices;
             return Result::ok();
         }

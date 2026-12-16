@@ -1,7 +1,6 @@
 #!/bin/bash
-# Sourced by build_adapter.sh. The native RoomLab variant uses the disposable
-# image's identity; this lab build links the process-local identity shim only
-# for its own compatibility check, matching the private vendor service.
+# Sourced by build_adapter.sh. The verified variant uses the platform
+# identity unchanged and requires an affirmative compatibility result.
 sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 src="$(dirname "$0")/.."
 gen=$(mktemp -d)
@@ -12,7 +11,9 @@ trap 'rm -rf "$gen"' EXIT
     -I"$eq/android.media.audio.eraser.types" -I"$eq/effect" -I"$src" \
     -h"$gen" -o"$gen" "$src/local/audio/ISpatializer.aidl"
 extra+=(-DROOMLAB_MODEL -DROOMLAB_WORKER -I"$gen" "$gen/local/audio/ISpatializer.cpp")
-if [[ " ${extra[*]} " == *" -DROOMLAB_NATIVE "* ]]; then
+if [[ "$4" == native-verified ]]; then
+    extra+=(-DROOMLAB_VERIFIED)
+elif [[ " ${extra[*]} " == *" -DROOMLAB_NATIVE "* ]]; then
     "$bin/aarch64-linux-android36-clang" -c -fPIC -O2 "$src/../dap/identity.c" -o "$gen/identity.o"
     extra+=("$gen/identity.o" -Wl,--export-dynamic)
 fi

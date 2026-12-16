@@ -3,8 +3,8 @@ set -euo pipefail
 eq=${1:?Effect build directory}
 common=${2:?Cross lab directory}
 out=${3:?Private output directory}
-if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 && ( ( ${4:-stock} != native-dms && ${4:-stock} != worker ) || ${ROOMLAB_MEASURE:-0} != 1 ) ]]; then
-    echo "Stock level requires a measured worker or native-dms lab adapter" >&2
+if [[ ${ROOMLAB_STOCK_LEVEL:-0} == 1 && ( ( ${4:-stock} != native-dms && ${4:-stock} != native-verified && ${4:-stock} != worker ) || ${ROOMLAB_MEASURE:-0} != 1 ) ]]; then
+    echo "Stock level requires a measured worker or DMS lab adapter" >&2
     exit 2
 fi
 if [[ ${ROOMLAB_PIPELINE:-0} == 1 && ${ROOMLAB_SMALL_BLOCKS:-0} == 1 ]]; then
@@ -24,12 +24,12 @@ case ${4:-stock} in
     stock) ;;
     model) extra=(-DROOMLAB_MODEL "$(dirname "$0")/../reference.cpp") ;;
     loss) extra=(-DROOMLAB_MODEL -DROOMLAB_LOSS "$(dirname "$0")/../reference.cpp") ;;
-    worker|worker-loss|worker-stop-stall|native|native-open-stall|native-dms)
+    worker|worker-loss|worker-stop-stall|native|native-open-stall|native-dms|native-verified)
         if [[ "$4" == native* ]]; then
             extra+=(-DROOMLAB_NATIVE)
             cp "${5:?Private ODM tuning XML}" "$out/dax-default-spatializer.xml"
         fi
-        if [[ "$4" == native-dms ]]; then
+        if [[ "$4" == native-dms || "$4" == native-verified ]]; then
             extra+=(-DROOMLAB_DMS)
             touch "$out/with-dms"
         fi
@@ -39,6 +39,11 @@ case ${4:-stock} in
         if [[ ${ROOMLAB_RETIRE_TEST:-0} == 1 ]]; then
             [[ $4 == worker ]] || exit 2
             extra+=(-DROOMLAB_RETIRE_TEST)
+        fi
+        if [[ ${ROOMLAB_A2DP:-0} == 1 ]]; then
+            [[ ( $4 == worker || $4 == native-verified ) && ${ROOMLAB_SESSION:-0} == 1 &&
+                ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
+            extra+=(-DROOMLAB_A2DP)
         fi
         source "$(dirname "$0")/build_worker.sh"
         extra+=(-Wl,-z,nodelete)
@@ -58,10 +63,6 @@ if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
     if [[ ${ROOMLAB_MISSING_LEVEL:-0} == 1 ]]; then
         [[ $4 == worker ]] || exit 2
         extra+=(-DROOMLAB_MISSING_LEVEL)
-    fi
-    if [[ ${ROOMLAB_A2DP:-0} == 1 ]]; then
-        [[ $4 == worker && ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
-        extra+=(-DROOMLAB_A2DP)
     fi
     if [[ ${ROOMLAB_LATE_REPLY:-0} == 1 ]]; then
         [[ $4 == worker && ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
