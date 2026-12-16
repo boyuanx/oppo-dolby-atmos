@@ -10,9 +10,9 @@ helper automatically with the EQ enabled. The same helper followed live
 Apple Music playback across stereo and 7.1.4 without a panel launch.
 Studio 0.23.0 is now installed with the four Dolby profiles on the main
 panel. The tuning directory permissions are fixed on the phone and in
-the installer. All four speaker profiles produce different digital outputs
-on the Dolby reference clip. On “Lucky”, Dynamic and Voice now differ
-from Music in level. Movie and Music still match at the meter's precision.
+the installer. Xiaomi DAP speaker settings are installed. All four profiles
+produce distinct digital outputs on the Dolby reference clip. The earlier
+“Lucky” results apply to the previous spatializer tuning.
 
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
@@ -69,6 +69,21 @@ independent reference model also passed all eight live profile runs on the
 phone.
 
 ## Milestones
+
+### 2026-12-16 · Xiaomi DAP speaker profiles
+
+Transferred the four matched ODM speaker endpoints into the OPPO software
+spatializer and installed the selected build in the active overlay and
+persistent module. The original Xiaomi hardware DSP remains unmeasured.
+The [comparison](evidence/oppo-live/speaker/README.md) includes the exact
+speaker settings and a separate variant retaining virtualization. The
+installed settings omit isolated LFE in Dynamic, Music and Voice.
+
+All four live AudioTrack runs of the same Dolby clip reached 768,000 frames
+on the built-in speaker with zero underruns. Movie used mode 15. Music,
+Voice and Dynamic used mode 1. Module verification passed, the monitor
+and recovery guard were running, and Apple Music remained paused at
+98,702 ms with volume 10/160. This test reloaded audio without rebooting.
 
 ### 2026-12-16 · Restored speaker tuning
 

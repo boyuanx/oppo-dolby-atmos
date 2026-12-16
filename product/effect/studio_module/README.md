@@ -23,6 +23,21 @@ manifest digest and omits all unrelated files. The existing local library
 contains the experimental compatibility change. The module makes no new
 vendor changes. Keep the generated ZIP local. Never commit or distribute it.
 
+### Optional Xiaomi speaker profiles
+
+Append `--speaker-dap /path/to/odm/etc/dolby/dax-default.xml` alongside
+`--spatial` to transfer the four speaker endpoints from the matched Xiaomi
+ODM pair. The builder verifies the original kit and both XML digests, then
+updates the manifest and the two package-specific installation checks.
+The original spatializer file is still required as the input to each build.
+Omit the flag to rebuild the previous package.
+
+The transfer preserves the spatializer’s shared settings, headphone
+profiles and speaker calibration. Only Movie keeps virtualization on.
+On this OPPO the other three profiles omit isolated LFE in a 7.1.4 test.
+Add `--keep-virtualizer` to keep all twelve channels at the cost of less
+contrast between Movie and Music. See the [speaker comparison](../../../evidence/oppo-live/speaker/README.md).
+
 ## Installation and status
 
 Install one ZIP in KernelSU. The installer stages the module and verifies
