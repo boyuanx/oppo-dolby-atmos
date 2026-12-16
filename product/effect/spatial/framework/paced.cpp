@@ -1,6 +1,9 @@
 // RoomLab-only synthetic FMQ client. No AudioTrack, hardware sink or audio capture.
 #include <aidl/android/hardware/audio/effect/IFactory.h>
 #include <android/binder_manager.h>
+#ifdef ROOMLAB_LAYOUTS
+#include <aidl/android/hardware/audio/effect/DefaultExtension.h>
+#endif
 #include <android/log.h>
 #include <algorithm>
 #include <chrono>
@@ -186,11 +189,79 @@ bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
         (innerPeak == 296 || innerPeak == 1696 || innerPeak == 1920);
 }
 
+#ifdef ROOMLAB_LAYOUTS
+bool layout(IEffect& effect, int mask) {
+    Parameter::Common c;
+    c.session = c.ioHandle = 1;
+    c.input.frameCount = frames;
+    c.input.base.sampleRate = 48000;
+    c.input.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(mask);
+    c.input.base.format.type = AudioFormatType::PCM;
+    c.input.base.format.pcm = PcmType::FLOAT_32_BIT;
+    c.output = c.input;
+    c.output.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
+    IEffect::OpenEffectReturn queues;
+    Stream stream;
+    int channels = __builtin_popcount(mask);
+    if (!ok(effect.open(c, std::nullopt, &queues), "layout open") ||
+        !stream.bind(queues, frames*channels, frames*2)) return false;
+    auto level = Parameter::make<Parameter::specific>(Parameter::Specific::make<
+        Parameter::Specific::spatializer>(Spatializer::make<Spatializer::spatializationLevel>(
+            channels == 2 ? Spatialization::Level::NONE : Spatialization::Level::MULTICHANNEL)));
+    if (!ok(effect.setParameter(level), "layout level")) return false;
+    int32_t words[] = {0, 4, 4, 0x100100ba, channels};
+    DefaultExtension ext;
+    ext.bytes.resize(sizeof(words));
+    memcpy(ext.bytes.data(), words, sizeof(words));
+    VendorExtension vendor;
+    if (vendor.extension.setParcelable(ext) ||
+        !ok(effect.setParameter(Parameter::make<Parameter::specific>(
+            Parameter::Specific::make<Parameter::Specific::spatializer>(
+                Spatializer::make<Spatializer::vendor>(vendor)))), "layout count") ||
+        !ok(effect.command(CommandId::START), "layout start")) return false;
+
+    float block[samples];
+    uint64_t digest = 14695981039346656037ULL;
+    int active = 0;
+    for (int n = 0; n < 32; ++n) {
+        std::fill_n(block, samples, 0.f);
+        if (n >= 4 && n < 4 + channels) block[n-4] = .001f;
+        if (!stream.process(block, n)) return false;
+        bool signal = false;
+        for (int i = 0; i < frames*2; ++i) {
+            if (!std::isfinite(block[i]) || std::abs(block[i]) > .1f) return false;
+            signal |= block[i] != 0;
+            uint32_t bits;
+            memcpy(&bits, &block[i], sizeof(bits));
+            digest = (digest ^ bits) * 1099511628211ULL;
+        }
+        active += signal;
+    }
+    __android_log_print(ANDROID_LOG_INFO, "RoomPace", "layout=%x active=%d digest=%016llx",
+                        mask, active, (unsigned long long)digest);
+    return ok(effect.command(CommandId::STOP), "layout stop") && active > 0;
+}
+#endif
+
 void runTrials() {
     std::this_thread::sleep_for(15s);
     const AudioUuid id{0x779c2e03,0xbefa,0x4cd6,0xaa01,{0x41,0xef,0xab,0x51,0xc9,0x31}};
     auto factory = IFactory::fromBinder(ndk::SpAIBinder(
         AServiceManager_checkService("android.hardware.audio.effect.IFactory/default")));
+#ifdef ROOMLAB_LAYOUTS
+    if (!factory) return;
+    for (int mask : {3, 0x3f, 0x63f, 3}) {
+        std::shared_ptr<IEffect> effect;
+        if (!ok(factory->createEffect(id, &effect), "layout create") || !effect) return;
+        bool passed = layout(*effect, mask);
+        bool closed = effect->close().isOk();
+        bool destroyed = factory->destroyEffect(effect).isOk();
+        __android_log_print(ANDROID_LOG_INFO, "RoomPace",
+            "mask=%x passed=%d closed=%d destroyed=%d", mask, passed, closed, destroyed);
+        if (!closed || !destroyed) return;
+    }
+    return;
+#endif
     Control reference;
 #ifdef ROOMLAB_LATE_REPLY
     constexpr int first = 0, last = 5;

@@ -13,6 +13,7 @@ extra=()
 if [[ ${ROOMLAB_PACED:-0} == 1 ]]; then
     extra=(-DROOMLAB_PACED "$src/framework/paced.cpp" "$out/stage/android.hardware.audio.effect-V3-ndk.so")
     if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
+    if [[ ${ROOMLAB_LAYOUTS:-0} == 1 ]]; then extra+=(-DROOMLAB_LAYOUTS); fi
     if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
         [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
         extra+=(-DROOMLAB_SESSION)
