@@ -94,7 +94,7 @@ class Relay {
 #ifdef ROOMLAB_SESSION
         // Sample before acknowledging this buffer. The next insert may run
         // as soon as the framework receives the reply.
-        bool match = gate.accept(config.ioHandle);
+        bool match = gate.accept(config.ioHandle, in, n*12);
         matched += match;
         if (alternate) alternate->session(match);
 #endif
@@ -297,7 +297,7 @@ class Relay {
     ~Relay() {
         port.reset();
 #ifdef ROOMLAB_SESSION
-        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "gate matched=%u blocks=%u", matched, blocks);
+        __android_log_print(ANDROID_LOG_INFO, "RoomLabFx", "gate matched=%u blocks=%u different=%u", matched, blocks, gate.different);
 #endif
 #if defined(ROOMLAB_PIPELINE) && defined(ROOMLAB_MEASURE)
         reportTail();

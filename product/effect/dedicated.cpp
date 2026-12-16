@@ -94,7 +94,7 @@ struct Stream {
                         if (active) {
                             ++blocks;
 #ifdef ROOMLAB_SESSION
-                            if (channels == 12) roomlab::publish(io, session);
+                            if (channels == 12) roomlab::insert.publish(io, session, buffer.data(), int(n));
 #endif
                         }
                     }
@@ -112,6 +112,9 @@ struct Stream {
         exit = true;
         if (event) event->wake(ready);
         if (worker.joinable()) worker.join();
+#ifdef ROOMLAB_SESSION
+        if (channels == 12) roomlab::insert.retire(io, session);
+#endif
         if (event) EventFlag::deleteEventFlag(&event);
     }
 };
@@ -172,6 +175,9 @@ public:
             case CommandId::START: stream->active = true; break;
             case CommandId::STOP:
             case CommandId::RESET:
+#ifdef ROOMLAB_SESSION
+                if (stream->channels == 12) roomlab::insert.retire(stream->io, stream->session);
+#endif
                 // Do not reuse pending PCM across a reset. Recreate dirty queues.
                 if (stream->input.availableToRead() || stream->output.availableToRead() ||
                     stream->status.availableToRead()) {
