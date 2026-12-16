@@ -8,5 +8,5 @@ jar="$sdk/platforms/android-36/android.jar"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p ../../build "$tmp/classes"
-javac --release 11 -classpath "$jar" -d "$tmp/classes" ../*.java RootTest.java
-d8 --lib "$jar" --min-api 33 --output ../../build/RootTest.jar "$tmp/classes/local/audio/atmos/RootTest.class"
+javac --release 11 -classpath "$jar" -d "$tmp/classes" ../*.java RootTest.java ProfilePipeTest.java
+d8 --lib "$jar" --min-api 33 --output ../../build/RootTest.jar "$tmp/classes/local/audio/atmos/RootTest.class" "$tmp/classes/local/audio/atmos/ProfilePipeTest.class"
