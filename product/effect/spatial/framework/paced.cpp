@@ -26,7 +26,9 @@ constexpr int staging = 0;
 #endif
 #include "../../offline_fmq.h"
 
-bool play(IEffect& effect) {
+struct Control { uint64_t prefix = 0, tail = 0; };
+
+bool play(IEffect& effect, IEffect* insert, int run, Control& reference) {
     Parameter::Common c;
     c.session = 1;
     c.ioHandle = 1;
@@ -39,6 +41,15 @@ bool play(IEffect& effect) {
     c.output.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
     IEffect::OpenEffectReturn mq;
     Stream stream;
+    Stream session;
+    if (insert) {
+        auto config = c;
+        config.output = config.input;
+        IEffect::OpenEffectReturn queues;
+        if (!ok(insert->open(config, std::nullopt, &queues), "insert open") ||
+            !session.bind(queues) || !ok(insert->command(CommandId::START), "insert start"))
+            return false;
+    }
     auto level = Parameter::make<Parameter::specific>(Parameter::Specific::make<
         Parameter::Specific::spatializer>(Spatializer::make<Spatializer::spatializationLevel>(
             Spatialization::Level::MULTICHANNEL)));
@@ -51,6 +62,9 @@ bool play(IEffect& effect) {
     float block[samples];
     // Compare separate stock and missing-worker images without storing any PCM.
     uint64_t digest = 14695981039346656037ULL, trimmed = digest;
+#ifdef ROOMLAB_SESSION
+    uint64_t prefix = digest, tail = digest;
+#endif
     auto update = [](uint64_t& value, float sample) {
         uint32_t bits;
         memcpy(&bits, &sample, sizeof(bits));
@@ -71,11 +85,19 @@ bool play(IEffect& effect) {
         }
         std::this_thread::sleep_until(due);
         auto start = Clock::now();
+        if (insert) {
+            // Include both queue round trips in the 20 ms budget. The
+            // synthetic interruption lasts one block, then Studio resumes.
+            // Keep the spatializer input identical to the stock control.
+            float last = block[samples-1];
+            if (run == 2 && n == 300) block[samples-1] += .00001f;
+            if (!(run == 3 && n == 300) && !session.process(block, n)) return false;
+            if (run == 2 && n == 300) block[samples-1] = last;
+        }
         if (!stream.process(block, n)) {
             auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start);
             __android_log_print(ANDROID_LOG_ERROR, "RoomPace", "failedBlock=%d waitUs=%lld",
                 n, (long long)elapsed.count());
-            effect.command(CommandId::STOP);
             return false;
         }
         auto end = Clock::now();
@@ -92,6 +114,11 @@ bool play(IEffect& effect) {
                 if (block[i] != 0) return false;
                 continue;
             }
+#ifdef ROOMLAB_SESSION
+            // Skip the interrupted block and the complete transition.
+            if (n < 300+staging) update(prefix, block[i]);
+            if (n >= 301+staging) update(tail, block[i]);
+#endif
             update(digest, block[i]);
             update(trimmed, .1f * block[i]);
             if (n >= 50 && n < 100 && std::abs(block[i]) > peak) {
@@ -110,7 +137,14 @@ bool play(IEffect& effect) {
         (long long)startup.count(), peakFrame, peak, (unsigned long long)digest,
         (unsigned long long)trimmed);
     int innerPeak = peakFrame - staging*frames;
-    return ok(effect.command(CommandId::STOP), "stop") && !late && active >= 648 &&
+#ifdef ROOMLAB_SESSION
+    if (run == 0) reference = {prefix, tail};
+    bool stockPrefix = prefix == reference.prefix, stockTail = tail == reference.tail;
+    __android_log_print(ANDROID_LOG_INFO, "RoomPace", "trial=%d stockPrefix=%d stockTail=%d",
+                        run, stockPrefix, stockTail);
+    if (stockPrefix != (run == 0) || stockTail != (run != 1) || innerPeak == 296) return false;
+#endif
+    return !late && active >= 648 &&
         (innerPeak == 296 || innerPeak == 1696 || innerPeak == 1920);
 }
 
@@ -119,19 +153,43 @@ void runTrials() {
     const AudioUuid id{0x779c2e03,0xbefa,0x4cd6,0xaa01,{0x41,0xef,0xab,0x51,0xc9,0x31}};
     auto factory = IFactory::fromBinder(ndk::SpAIBinder(
         AServiceManager_checkService("android.hardware.audio.effect.IFactory/default")));
-    for (int run = 1; run <= 3; ++run) {
+    Control reference;
+#ifdef ROOMLAB_SESSION
+    constexpr int first = 0; // Delayed stock without the insert.
+#else
+    constexpr int first = 1;
+#endif
+    for (int run = first; run <= 3; ++run) {
         std::shared_ptr<IEffect> effect;
         __android_log_print(ANDROID_LOG_INFO, "RoomPace", "begin=%d", run);
         if (!factory || !ok(factory->createEffect(id, &effect), "create") || !effect) {
             __android_log_print(ANDROID_LOG_ERROR, "RoomPace", "factory unavailable");
             return;
         }
-        bool passed = play(*effect);
+        std::shared_ptr<IEffect> insert;
+#ifdef ROOMLAB_SESSION
+        const AudioUuid studio{0x779c2e01,0xbefa,0x4cd6,0xaa01,{0x41,0xef,0xab,0x51,0xc9,0x31}};
+        if (run && (!ok(factory->createEffect(studio, &insert), "create insert") || !insert)) {
+            factory->destroyEffect(effect);
+            __android_log_print(ANDROID_LOG_ERROR, "RoomPace", "insert unavailable");
+            return;
+        }
+#endif
+        bool passed = play(*effect, insert.get(), run, reference);
+        bool cleanup = ok(effect->command(CommandId::STOP), "stop");
+        if (insert) {
+            bool stopped = insert->command(CommandId::STOP).isOk();
+            bool closed = insert->close().isOk();
+            bool destroyed = factory->destroyEffect(insert).isOk();
+            __android_log_print(ANDROID_LOG_INFO, "RoomPace",
+                "insert run=%d stopped=%d closed=%d destroyed=%d", run, stopped, closed, destroyed);
+            cleanup &= stopped && closed && destroyed;
+        }
         bool closed = effect->close().isOk();
         bool destroyed = factory->destroyEffect(effect).isOk();
         __android_log_print(ANDROID_LOG_INFO, "RoomPace",
-            "run=%d timing=%d closed=%d destroyed=%d", run, passed, closed, destroyed);
-        if (!closed || !destroyed) return;
+            "run=%d timing=%d closed=%d destroyed=%d", run, passed && cleanup, closed, destroyed);
+        if (!cleanup || !closed || !destroyed || (run == 0 && !passed)) return;
         std::this_thread::sleep_for(2s);
     }
 }

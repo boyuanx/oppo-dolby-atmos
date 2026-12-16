@@ -9,13 +9,17 @@ out=${5:?New private output directory}
 src=$(dirname "$0")
 ndk=${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/30.0.14904198}
 bin="$ndk/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-darwin-x86_64}/bin"
-mkdir "$out"
-ln -s "$(cd "$factory/stage" && pwd)" "$out/stage"
 extra=()
 if [[ ${ROOMLAB_PACED:-0} == 1 ]]; then
     extra=(-DROOMLAB_PACED "$src/framework/paced.cpp" "$out/stage/android.hardware.audio.effect-V3-ndk.so")
     if [[ ${ROOMLAB_PIPELINE:-0} == 1 ]]; then extra+=(-DROOMLAB_PIPELINE); fi
+    if [[ ${ROOMLAB_SESSION:-0} == 1 ]]; then
+        [[ ${ROOMLAB_PIPELINE:-0} == 1 ]] || exit 2
+        extra+=(-DROOMLAB_SESSION)
+    fi
 fi
+mkdir "$out"
+ln -s "$(cd "$factory/stage" && pwd)" "$out/stage"
 "$bin/aarch64-linux-android36-clang++" -std=c++20 -O2 -fno-exceptions -nostdlib++ \
     -Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384 \
     -fPIE -pie -DROOMLAB_HEADPHONES -isystem "$core/include" -isystem "$eq/include" \
