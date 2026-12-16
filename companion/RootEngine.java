@@ -53,7 +53,6 @@ public final class RootEngine implements AutoCloseable {
                 result = sync(uid, direct, stereo, atmos, width, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
-                    if (count == 2 && !routedStereo) bypass.update(dedicated.id());
                     if (!confirmed && blocks > 0) {
                         android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
                         confirmed = true;
@@ -117,6 +116,8 @@ public final class RootEngine implements AutoCloseable {
             trims[ch] = mix == null ? curve.trim() : mix.trim(ch);
             mute[ch] = mix != null && mix.muted(ch);
         }
+        // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
+        if (n == 2 && !routedStereo) bypass.update(dedicated.id());
         dedicated.apply(levels, trims, mute, width, bass);
         long now = android.os.SystemClock.elapsedRealtime();
         if (n != ChannelMix.CHANNELS) {
@@ -131,8 +132,8 @@ public final class RootEngine implements AutoCloseable {
     }
 
     @Override public void close() {
-        bypass.close();
         if (dedicated != null) dedicated.close();
+        bypass.close();
         dedicated = null;
         confirmed = false;
         session = owner = bands = count = codecPid = 0;

@@ -14,9 +14,10 @@ final class StereoBypass implements AutoCloseable {
     private AudioEffect held;
     private long nextCheck;
 
-    static int find(BufferedReader lines, int studioId) throws IOException {
+    static int find(BufferedReader lines, int studioId, int idleId) throws IOException {
         boolean mixer = false, single = false, studio = false;
         int id = -1, oppo = -1;
+        boolean idle = false;
         String studioLine = "Effect ID " + studioId + ":";
         for (String line; (line = lines.readLine()) != null;) {
             if (line.startsWith("Output thread ")) {
@@ -29,21 +30,27 @@ final class StereoBypass implements AutoCloseable {
             if (line.startsWith("Local log:")) mixer = false;
             else if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
             else if (line.startsWith("Effect ID ")) {
+                idle = false;
                 id = -1;
                 if (line.equals(studioLine)) studio = true;
                 else if (line.matches("Effect ID [0-9]+:"))
                     id = Integer.parseInt(line.substring(10, line.length() - 1));
-            } else if (line.equals("- name: OplusAudioX")) oppo = id;
+            } else if (line.equals("- name: OplusAudioX")) {
+                if (idleId < 0 || (id == idleId && idle)) oppo = id;
+            } else if (id == idleId && id > 0 && line.startsWith("00000 ")) {
+                // Session zero, IDLE, registered, external, disabled, unsuspended.
+                idle = line.matches("00000\\s+000\\s+y\\s+n\\s+n\\s+n");
+            }
             if (single && studio && oppo > 0) return oppo;
         }
         return -1;
     }
 
-    void update(int studioId) {
+    void update(int studioId) throws IOException {
         if (SystemClock.elapsedRealtime() < nextCheck) return;
         nextCheck = SystemClock.elapsedRealtime() + 1000;
+        int id = Playback.oppoOnMixer(studioId, -1);
         try {
-            int id = Playback.oppoOnMixer(studioId);
             if (held != null && held.getId() == id && held.hasControl() && !held.getEnabled()) return;
             release();
             if (id < 0) return;
@@ -54,15 +61,26 @@ final class StereoBypass implements AutoCloseable {
                 AudioEffect.Descriptor d = effect.getDescriptor();
                 if (effect.getId() != id || !OPPO.equals(d.type) || !OPPO.equals(d.uuid)
                         || !"OplusAudioX".equals(d.name) || !"Oplus Holdings Corp.".equals(d.implementor)
-                        || !effect.hasControl() || !effect.getEnabled()) return;
-                if (effect.setEnabled(false) == AudioEffect.SUCCESS) held = effect;
+                        || !effect.hasControl()) throw new IOException("Unexpected OPPO effect or owner");
+                if (effect.getEnabled()) {
+                    if (effect.setEnabled(false) != AudioEffect.SUCCESS)
+                        throw new IOException("Could not disable OplusAudioX");
+                    held = effect;
+                }
             } finally {
                 if (held == null) effect.release();
             }
-        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
-            release();
-            Log.w("AtmosRoot", "Stereo bypass unavailable", e);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new IOException("Stereo bypass unavailable", e);
         }
+        // A disabled insert can still drain audio. Never start Studio during that tail.
+        long deadline = SystemClock.elapsedRealtime() + 220;
+        do {
+            SystemClock.sleep(16);
+            if (Playback.oppoOnMixer(studioId, id) == id
+                    && (held == null || (held.hasControl() && !held.getEnabled()))) return;
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new IOException("OplusAudioX did not become idle");
     }
 
     private void release() {

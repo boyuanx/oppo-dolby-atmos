@@ -21,7 +21,7 @@ public final class Monitor extends Service {
     private final Runnable refresh = this::scan;
     private final AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
         @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
-            schedule(150);
+            schedule(0);
         }
     };
     private int generation, channels;

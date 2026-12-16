@@ -24,11 +24,11 @@ final class Playback {
         }
     }
 
-    static int oppoOnMixer(int studioId) throws IOException {
+    static int oppoOnMixer(int studioId, int idleId) throws IOException {
         Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "media.audio_flinger").start();
         ScheduledFuture<?> timeout = timer.schedule(p::destroyForcibly, 1300, TimeUnit.MILLISECONDS);
         try (BufferedReader lines = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-            return StereoBypass.find(lines, studioId);
+            return StereoBypass.find(lines, studioId, idleId);
         } finally {
             timeout.cancel(false);
             p.destroy();
