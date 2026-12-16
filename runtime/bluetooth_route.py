@@ -51,8 +51,18 @@ def analyze(uid, audio, resources, flinger, timing):
     track = rf"(?m)^\s*\d+ +yes +{pid}/ *{uid} +{session} +\d+ +A +\S+ +\S+ +0002[Dd]63[Ff] +48000\b"
     # Closed threads may appear later with a "- Output thread" prefix.
     live = re.split(r"(?m)^- Output thread ", flinger, maxsplit=1)[0]
-    outputs = [t for t in re.split(r"(?m)^Output thread ", live)[1:]
-               if "(SPATIALIZER)" in t.splitlines()[0] and re.search(track, t)]
+    matching = [t for t in re.split(r"(?m)^Output thread ", live)[1:] if re.search(track, t)]
+    if (len(matching) == 1 and "(MIXER)" in matching[0].splitlines()[0]
+            and "FormatInfo{isSpatialized=false, channelMask=0x2d63f, sampleRate=48000}" in fmt
+            and set(names) == {"c2.dolby.eac3.decoder.eac3-joc"}):
+        mixer = matching[0]
+        devices = re.findall(r"(?m)^[ \t]*Output devices: (.*)$", mixer)
+        device = re.fullmatch(r"0x[0-9a-fA-F]+ \(AUDIO_DEVICE_OUT_(\w+)\)",
+                              devices[0].strip() if len(devices) == 1 else "")
+        if (device and device[1] in BLUETOOTH
+                and re.findall(r"(?m)^[ \t]*Channel count: (\d+)[ \t]*$", mixer) == ["2"]):
+            return [f"JOC / 7.1.4 input / stereo {device[1]} mixer / spatializer inactive"], None
+    outputs = [t for t in matching if "(SPATIALIZER)" in t.splitlines()[0]]
     if len(outputs) != 1:
         return issues + ["No matching active spatializer track"], None
     thread = outputs[0]

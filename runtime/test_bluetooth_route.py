@@ -41,6 +41,18 @@ def configured(frames="04096", device="BLUETOOTH_A2DP"):
 
 
 class BluetoothRoute(unittest.TestCase):
+    def test_bluetooth_mixer_is_not_a_spatializer(self):
+        player = PLAYER.replace("true", "false")
+        mixer = OUTPUT.split("  Effect ID")[0].replace("(SPATIALIZER)", "(MIXER)")
+        mixer += "  Channel count: 2\n  Normal frame count: 960\n"
+        issues, period = analyze(111, player, CODEC, mixer, True)
+        self.assertEqual(issues, ["JOC / 7.1.4 input / stereo BLUETOOTH_A2DP mixer / spatializer inactive"])
+        self.assertIsNone(period)
+        for output in (mixer + mixer, mixer.replace("count: 2", "count: 6"),
+                       mixer.replace("A2DP", "SPEAKER"), mixer.replace("333", "334")):
+            self.assertNotIn("stereo", str(inspect_route(111, player, CODEC, output)))
+        self.assertNotIn("stereo", str(inspect_route(111, player, "", mixer)))
+
     def test_effect_period(self):
         for frames, period in [("04096", "85.33"), ("00960", "20.00"), ("00480", "10.00")]:
             for device in ("BLUETOOTH_A2DP", "BLE_HEADSET", "WIRED_HEADPHONE", "USB_HEADSET"):
