@@ -66,6 +66,10 @@ final class DedicatedEffect implements AutoCloseable {
     int id() { return effect.getId(); }
     int effectChannels() { return channels; }
 
+    static final class StartTimeout extends IllegalStateException {
+        StartTimeout() { super("Studio insert did not start"); }
+    }
+
     private int verify(boolean active) throws Exception {
         return verify(active, false);
     }
@@ -85,8 +89,9 @@ final class DedicatedEffect implements AutoCloseable {
                 throw new IllegalStateException("Unexpected stream configuration");
             int state = b.getInt();
             if (state == (active ? 1 : 0)) return b.getInt();
-            if (!active || levels != null || state != 0 || i >= 20)
+            if (!active || levels != null || state != 0)
                 throw new IllegalStateException("Unexpected HAL state");
+            if (i >= 20) throw new StartTimeout();
             Thread.sleep(10);
         }
     }

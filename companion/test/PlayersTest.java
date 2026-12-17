@@ -83,5 +83,19 @@ public final class PlayersTest {
         expect(Players.MULTIPLE, track(10158, 17) + song);
         expect(Players.UNAVAILABLE, song + "unknown format\n");
         expect(0, "");
+        String paused = "Output thread 0x0 (MIXER):\n activeTracks:1 configEvents:0 standby:yes\n"
+                + " Type Id Active Client(pid/uid) Session Port\n S 31 yes 123/ 10157 17 12 A\n";
+        if (!standby(paused) || !standby(paused.replace("S 31", "31"))
+                || standby(paused.replace("standby:yes", "standby:no"))
+                || standby(paused.replace(" yes ", " no "))
+                || standby(paused.replace("10157", "10158"))
+                || standby(paused.replace(" 17 ", " 170 "))
+                || standby(paused.replace(" S 31", " Local log:\n S 31"))
+                || standby(paused.replace(" S 31", "Output thread 2\n S 31")))
+            throw new AssertionError("standby track matching");
+    }
+
+    private static boolean standby(String dump) throws Exception {
+        return Players.inStandby(new BufferedReader(new StringReader(dump)), 10157, 17);
     }
 }

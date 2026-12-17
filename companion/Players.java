@@ -59,6 +59,27 @@ final class Players {
         return codec;
     }
 
+    // Muted static tracks can keep advancing while the mixer never starts new inserts.
+    // Defer a retry only for a matching active row in the current output track table.
+    static boolean inStandby(BufferedReader lines, int uid, int session) throws IOException {
+        Pattern row = Pattern.compile("^(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*"
+                + uid + "\\s+" + session + "\\s+.*");
+        boolean output = false, standby = false, tracks = false;
+        for (String line; (line = lines.readLine()) != null;) {
+            if (line.startsWith("Output thread ")) {
+                output = true;
+                standby = tracks = false;
+            }
+            if (!output) continue;
+            line = line.trim();
+            if (line.startsWith("Local log:")) output = false;
+            else if (line.startsWith("activeTracks:")) standby = line.endsWith("standby:yes");
+            else if (line.startsWith("Type") && line.contains("Client(pid/uid)")) tracks = true;
+            else if (tracks && row.matcher(line).matches()) return standby;
+        }
+        return false;
+    }
+
     static int read(BufferedReader reader, int uid) throws IOException {
         return inspect(reader, uid).session;
     }

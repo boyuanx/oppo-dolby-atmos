@@ -10,6 +10,8 @@ public final class RootEngine implements AutoCloseable {
     private final StereoBypass bypass = new StereoBypass();
     private int session, count, bands, owner;
     private int codecPid;
+    // Survives release of a failed insert, only until this playback ends or changes.
+    private int waitingUid, waitingSession;
     private long codecTime;
     private String codec = "";
     private DedicatedEffect dedicated;
@@ -34,6 +36,7 @@ public final class RootEngine implements AutoCloseable {
             int mode = in.read();
             if (mode == -1 || mode == 0) return;
             if (mode == PROFILE_ONLY) {
+                waitingUid = waitingSession = 0;
                 close();
                 int profile = in.readByte();
                 if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
@@ -58,6 +61,11 @@ public final class RootEngine implements AutoCloseable {
                         confirmed = true;
                     }
                 }
+            } catch (DedicatedEffect.StartTimeout e) {
+                waitingUid = owner;
+                waitingSession = session;
+                android.util.Log.w("AtmosRoot", "Studio start timed out, checking mixer before retry");
+                result = Monitor.FAILED;
             } catch (IOException e) {
                 result = Players.UNAVAILABLE;
             } catch (Exception e) {
@@ -87,6 +95,9 @@ public final class RootEngine implements AutoCloseable {
     private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
         int id = player.session;
+        if (id > 0 && uid == waitingUid && id == waitingSession && (direct == 0 || direct == id)
+                && Playback.inStandby(uid, id)) return Monitor.FAILED;
+        waitingUid = waitingSession = 0;
         if (id <= 0) return id;
         if (direct != 0 && direct != id) return Players.UNAVAILABLE;
         int n = player.nativeChannels();

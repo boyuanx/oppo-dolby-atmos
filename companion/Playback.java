@@ -25,10 +25,22 @@ final class Playback {
     }
 
     static int oppoOnMixer(int studioId, int idleId) throws IOException {
+        return mixer(lines -> StereoBypass.find(lines, studioId, idleId));
+    }
+
+    static boolean inStandby(int uid, int session) throws IOException {
+        return mixer(lines -> Players.inStandby(lines, uid, session));
+    }
+
+    private interface MixerQuery<T> {
+        T read(BufferedReader lines) throws IOException;
+    }
+
+    private static <T> T mixer(MixerQuery<T> query) throws IOException {
         Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "media.audio_flinger").start();
         ScheduledFuture<?> timeout = timer.schedule(p::destroyForcibly, 1300, TimeUnit.MILLISECONDS);
         try (BufferedReader lines = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-            return StereoBypass.find(lines, studioId, idleId);
+            return query.read(lines);
         } finally {
             timeout.cancel(false);
             p.destroy();
