@@ -1,6 +1,6 @@
 # Project progress
 
-## Current state · 2026-12-16
+## Current state · 2026-12-17
 
 **KernelSU promoted the combined Studio module on the Find X9 Ultra.**
 After a KernelSU soft reboot, Android registered both the Studio 0.21
@@ -17,7 +17,7 @@ produce distinct digital outputs on the Dolby reference clip. The boot-started
 helper also attached to “Lucky” in Apple Music with all four profiles.
 “Lucky” yielded no measurable LFE-only signal in the tested excerpts.
 The 2L Atmos navigation track confirmed Apple Music delivers LFE to Studio.
-Studio 0.26.1 is installed with the existing module. On ten Apple Music
+Studio 0.26.1 was tested with the existing module. On ten Apple Music
 stereo starts the median first OReality disabled reading was 62.5 ms.
 Studio waited for idle on the shared single-track mixer and OReality
 returned on all ten pauses. See the [speaker tests](evidence/oppo-live/speaker/README.md).
@@ -26,13 +26,25 @@ launch. The same helper followed 7.1.4 JOC and stereo. Ten more stereo
 cycles gave median bypass and restoration readings of 62 and 59.5 ms. **Include LFE** is
 off by default and was left off after testing.
 
-### Unattended verification priorities
+### Overnight verification and remaining work
 
-1. Extend repeated playback and idle sampling until memory stabilizes
-   or growth persists across garbage collections. Keep playback muted
-   and stop if the user changes the session, track or volume.
-2. Repeat stereo and Atmos transitions under load, checking effect
-   ownership, frame progression, underruns and recovery after interruptions.
+Studio 0.26.1 completed [eight hours of muted speaker testing](evidence/oppo-live/speaker/overnight.md).
+All 536 segments passed, including 34 live Apple Music Atmos visits.
+The remaining segments used silent stereo and 7.1.4 PCM. No monitored
+process restarted and both mixer underrun counters stayed at zero.
+Studio and its helper had bounded memory and constant descriptor counts.
+
+Studio 0.26.2 is installed. It defers effect recreation when a timed-out
+session remains in mixer standby. Both stereo and 7.1.4 resumed on the
+same session in targeted tests. The overnight and soft reboot results
+precede this update.
+
+1. Isolate audioserver growth across repeated session creation and
+   release. Compare longer Studio-on and Studio-off runs. The Android
+   process gained 19.5 MiB overnight and grew faster with Studio in
+   short follow-up batches.
+2. Check whether Apple Music releases the extra descriptors during
+   longer idle periods. It ended with 237 more than at the start.
 3. Exercise clean installation and rollback on a disposable test image.
    Keep physical cold boot separate because root is temporary.
 
