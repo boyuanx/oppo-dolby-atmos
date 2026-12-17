@@ -21,7 +21,9 @@ Studio 0.26.1 is installed with the existing module. On ten Apple Music
 stereo starts the median first OReality disabled reading was 62.5 ms.
 Studio waited for idle on the shared single-track mixer and OReality
 returned on all ten pauses. See the [speaker tests](evidence/oppo-live/speaker/README.md).
-The last soft reboot test used 0.26.0. **Include LFE** is
+A KernelSU soft reboot verified 0.26.1 automatic startup without a panel
+launch. The same helper followed 7.1.4 JOC and stereo. Ten more stereo
+cycles gave median bypass and restoration readings of 62 and 59.5 ms. **Include LFE** is
 off by default and was left off after testing.
 
 **Still unverified** — cold boot, automatic creation of both overlays
