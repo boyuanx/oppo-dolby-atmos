@@ -26,6 +26,26 @@ launch. The same helper followed 7.1.4 JOC and stereo. Ten more stereo
 cycles gave median bypass and restoration readings of 62 and 59.5 ms. **Include LFE** is
 off by default and was left off after testing.
 
+### Unattended verification priorities
+
+1. Extend repeated playback and idle sampling until memory stabilizes
+   or growth persists across garbage collections. Keep playback muted
+   and stop if the user changes the session, track or volume.
+2. Repeat stereo and Atmos transitions under load, checking effect
+   ownership, frame progression, underruns and recovery after interruptions.
+3. Exercise clean installation and rollback on a disposable test image.
+   Keep physical cold boot separate because root is temporary.
+
+**Baseline on 0.26.1** — Six muted 2L navigation play/pause cycles wrote
+2,340,480 spatializer frames with zero partial or empty underruns. Both
+effects were active in all 12 playing snapshots. Studio and helper PIDs
+stayed stable. Open file counts held at 122 and 67 after cycle one.
+From cycles one to six Studio PSS rose from 6,529 to 7,389 KiB and helper
+PSS from 47,951 to 50,990 KiB. The helper began at 56,806 KiB before
+playback. This short run cannot establish a leak. The track returned
+to 2.949 s after each cycle. Companion, LFE, preflight, recovery and
+14 module tests passed. The signed local debug APK matched the phone.
+
 **Still unverified** — cold boot, automatic creation of both overlays
 from bare stock at boot, listening through physical headphones, Apple
 Music latency and audible profile differences. The phone has temporary root. Rebooting
