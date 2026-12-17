@@ -1,5 +1,34 @@
 # Speaker profile measurements · 2026-12-16
 
+## Studio 0.26.1 after KernelSU soft reboot
+
+The kernel boot ID stayed the same while Android and the audio services
+restarted. Android started Studio through BootReceiver and logged
+`BOOT_COMPLETED` for its foreground monitor. The new root helper stayed
+running throughout the test. Android recorded zero Studio panel launches.
+The existing module monitor and guard survived the soft reboot.
+
+Apple Music stayed muted at the original volume of 0/160. On 2L’s
+navigation track all five playback snapshots showed 48 kHz spatialized
+7.1.4 JOC with Studio and the Dolby spatializer active. The spatializer
+output wrote 384,960 frames including the tail. OReality remained enabled
+on the separate standby mixer, which wrote zero frames.
+
+With Spatial Audio temporarily off, the same sampling method described
+below gave these first readings on “Left front channel” in milliseconds.
+
+| State | Short pauses | Longer pauses | Median |
+| --- | --- | --- | --- |
+| OReality disabled after Play | 83, 66, 65, 38, 41 | 68, 58, 72, 59, 36 | 62 |
+| Studio active after Play | 162, 153, 167, 129, 170 | 107, 162, 165, 159, 142 | 160.5 |
+| OReality active after Pause | 44, 61, 115, 92, 38 | 38, 96, 58, 94, 40 | 59.5 |
+
+All ten cycles passed. Whenever Studio was enabled in the 200 snapshots,
+OReality was disabled and idle. These observations measure mixer state
+only. After restoring Spatial Audio, switching directly from buffered
+stereo to 7.1.4 JOC returned control to OPPO while Studio followed the
+new track. The navigation track was left paused at its original 2.949 s.
+
 ## Studio 0.26.1 stereo startup
 
 Apple Music played “Left front channel” from 2L on the phone speakers at
