@@ -1,6 +1,7 @@
 // AIDL V3 spatializer input adapter for the pinned Xiaomi speaker endpoints.
 #include "effect_port.h"
 #include "speaker_lfe.h"
+#include "bluetooth_route.h"
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <android/log.h>
 #include <dlfcn.h>
@@ -34,6 +35,7 @@ struct Bridge {
     std::vector<float> scratch;
     std::mutex audio;
     studio::SpeakerMix mix;
+    studio::BluetoothRoute bluetooth;
     unsigned blocks = 0, folded = 0;
     bool retired = false;
 
@@ -61,9 +63,11 @@ struct Bridge {
         }
         ++blocks;
         IEffect::Status reply{};
-        return input.write(src, n*12) && !event->wake(Port::ready) &&
+        bool ok = input.write(src, n*12) && !event->wake(Port::ready) &&
             status.readBlocking(&reply, 1, 80000000) && !reply.status &&
             reply.fmqConsumed == n*12 && reply.fmqProduced == n*2 && output.read(dst, n*2);
+        if (ok && mix.a2dp) bluetooth.process(src, dst, scratch.data(), n);
+        return ok;
     }
     ~Bridge() {
         port.stop = true;
@@ -77,6 +81,8 @@ using Action = studio::SpeakerMix::Action;
 Action update(studio::SpeakerMix& mix, const Parameter& p) {
     if (p.getTag() == Parameter::deviceDescription) {
         const auto& devices = p.get<Parameter::deviceDescription>();
+        mix.a2dp = devices.size() == 1 && devices[0].connection == "bt-a2dp";
+        mix.bluetooth = 0;
         mix.speaker = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_SPEAKER;
     } else if (p.getTag() == Parameter::specific) {
         const auto& s = p.get<Parameter::specific>();
@@ -157,12 +163,22 @@ public:
         auto next = route;
         auto action = update(next, p);
         if (action == Action::Invalid) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
-        auto result = action == Action::Local ? Result::ok() : original->setParameter(p);
+        auto result = (action == Action::Local || action == Action::Bluetooth) ? Result::ok() : original->setParameter(p);
         if (result.isOk()) {
             if (p.getTag() == Parameter::common) config = p.get<Parameter::common>();
             if (next.speaker != route.speaker || next.profile != route.profile || action == Action::Local)
                 __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "speaker=%d profile=%d fold=%d include=%d",
                                     next.speaker, next.profile, next.enabled(), next.includeLfe);
+            if (p.getTag() == Parameter::deviceDescription || action == Action::Bluetooth) {
+                if (bridge) {
+                    if (action == Action::Bluetooth) bridge->bluetooth.renew(next.bluetooth);
+                    else bridge->bluetooth = {};
+                }
+                if (next.a2dp != route.a2dp || next.bluetooth != route.bluetooth || action == Action::Bluetooth)
+                    __android_log_print(ANDROID_LOG_INFO, "StudioBT", "a2dp=%d source=%d dry=%u binaural=%u",
+                        next.a2dp, next.bluetooth, bridge ? bridge->bluetooth.stereoBlocks : 0,
+                        bridge ? bridge->bluetooth.surroundBlocks : 0);
+            }
             route = next;
             if (bridge) bridge->mix = route;
         }
@@ -174,6 +190,10 @@ public:
         std::lock_guard block(bridge->audio);
         if (id == CommandId::START && bridge->port.stop)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        if (id == CommandId::STOP || id == CommandId::RESET) {
+            bridge->bluetooth = {};
+            route.bluetooth = 0;
+        }
         if (id == CommandId::STOP) {
             __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "blocks=%u folded=%u",
                                 bridge->blocks, bridge->folded);

@@ -36,8 +36,9 @@ final class RootBridge implements AutoCloseable {
     static final class Reply {
         final int status, channels, blocks, profile;
         final String codec;
-        final boolean txActive, txAdjustable;
-        Reply(int status, int channels, int blocks, boolean txActive, boolean txAdjustable, String codec, int profile) {
+        final boolean txActive, txAdjustable, bluetooth;
+        Reply(int status, int channels, int blocks, boolean txActive, boolean txAdjustable, boolean bluetooth, String codec, int profile) {
+            this.bluetooth = bluetooth;
             this.profile = profile;
             this.txAdjustable = txAdjustable;
             this.txActive = txActive;
@@ -56,7 +57,7 @@ final class RootBridge implements AutoCloseable {
             out.writeByte(profile);
             out.writeBoolean(lfe);
             out.flush();
-            return new Reply(Monitor.MISSING, 0, 0, false, false, "", in.readByte());
+            return new Reply(Monitor.MISSING, 0, 0, false, false, false, "", in.readByte());
         } finally { timeout.cancel(false); }
     }
 
@@ -80,7 +81,7 @@ final class RootBridge implements AutoCloseable {
             out.writeByte(atmos.hz.length);
             writeCurve(atmos);
             out.flush();
-            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readUTF(), in.readByte());
+            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readUTF(), in.readByte());
         } finally { timeout.cancel(false); }
     }
 

@@ -4,7 +4,7 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x4551000b;
+    static final int VERSION = 0x4551000c;
     static final int PROFILE_ONLY = 1;
     private final SpatialProfile spatial = new SpatialProfile();
     private final StereoBypass bypass = new StereoBypass();
@@ -18,6 +18,8 @@ public final class RootEngine implements AutoCloseable {
     private String activeTrack;
     private final PausedInsert paused = new PausedInsert();
     private boolean confirmed, routedStereo;
+    private int bluetoothLayout;
+    private boolean bluetooth;
 
     public static void main(String[] args) {
         if (android.os.Process.myUid() != 0 || args.length != 0) System.exit(1);
@@ -80,9 +82,10 @@ public final class RootEngine implements AutoCloseable {
             out.writeInt(blocks);
             out.writeBoolean(dedicated != null && dedicated.txActive());
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
+            out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
             out.writeUTF(result > 0 ? codec : "");
             // The spatializer belongs to the output, independent of this player's insert.
-            out.writeByte(direct == 0 ? spatial.apply(profile, lfe) : SpatialProfile.UNSET);
+            out.writeByte(direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET);
             out.flush();
         }
     }
@@ -148,7 +151,14 @@ public final class RootEngine implements AutoCloseable {
         }
         // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
         if (n == 2 && !routedStereo) bypass.update(dedicated.id());
-        dedicated.apply(levels, trims, mute, width, bass);
+        boolean spatialized = routedStereo || n == 12;
+        bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id);
+        int layout = bluetooth && spatialized && spatial.hasRenderer() ? n : 0;
+        dedicated.apply(levels, trims, mute, bluetooth ? 0 : width, bass);
+        if (bluetoothLayout != layout || (!confirmed && bluetooth))
+            android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " renderer channels=" + layout
+                    + " surround=" + (bluetooth ? 0 : width));
+        bluetoothLayout = layout;
         long now = android.os.SystemClock.elapsedRealtime();
         if (n != ChannelMix.CHANNELS) {
             codec = "";
@@ -167,6 +177,8 @@ public final class RootEngine implements AutoCloseable {
     }
 
     private void clearActive() {
+        bluetooth = false;
+        bluetoothLayout = 0;
         activeTrack = null;
         if (dedicated != null) dedicated.close();
         bypass.close();

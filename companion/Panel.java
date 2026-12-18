@@ -961,7 +961,7 @@ public final class Panel extends Activity {
             public void onProgressChanged(SeekBar s, int value, boolean user) {
                 s.setStateDescription("Position " + (value + 1) + " of 4");
                 if (!user || manual || surround || !s.isEnabled()) return;
-                model.surround = mobileSurround.getProgress();
+                model.surround = Monitor.bluetooth() ? Monitor.txValue(Panel.this, "txWidth") : mobileSurround.getProgress();
                 model.bass = naturalBass.getProgress();
                 Monitor.global(Panel.this).edit().remove("txPreset")
                         .putInt("txWidth", model.surround).putInt("txBass", model.bass).apply();
@@ -1177,8 +1177,9 @@ public final class Panel extends Activity {
         if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
             presets.getChildAt(i).setEnabled(!manual);
         int id = Monitor.state();
-        profileToggle.setVisibility(spatial ? View.VISIBLE : View.GONE);
-        if (spatial) showSpatialProfile(on, id);
+        boolean bluetooth = on && !manual && Monitor.bluetooth();
+        profileToggle.setVisibility(spatial && !bluetooth ? View.VISIBLE : View.GONE);
+        if (spatial && !bluetooth) showSpatialProfile(on, id);
         else profilePopup.dismiss();
         String text;
         if (manual) text = "Turn on the equalizer for this player";
@@ -1197,19 +1198,21 @@ public final class Panel extends Activity {
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;
         boolean adjustable = !manual && !spatial && (!stereo || Monitor.txAdjustable());
-        mobileSurround.setEnabled(adjustable);
+        mobileSurround.setEnabled(adjustable && !bluetooth);
         naturalBass.setEnabled(adjustable);
-        mobileSurround.setProgress(Monitor.txValue(this, "txWidth"));
+        mobileSurround.setProgress(bluetooth ? 0 : Monitor.txValue(this, "txWidth"));
         naturalBass.setProgress(Monitor.txValue(this, "txBass"));
         stereoRoom.setControls(stereo && !adjustable ? 0 : mobileSurround.getProgress(),
                 stereo && !adjustable ? 0 : naturalBass.getProgress());
         if (on && id > 0) {
             if (spatial) {
                 text += "  ·  7.1.4";
-                if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
+                if (bluetooth) text += "  ·  Studio binaural";
+                else if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
                 text += "  ·  Stereo";
-                if (!adjustable) text += "  ·  EQ only";
+                if (bluetooth) text += "  ·  Surround off";
+                else if (!adjustable) text += "  ·  EQ only";
                 else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
             }
         }

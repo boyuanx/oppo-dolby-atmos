@@ -12,9 +12,25 @@ final class SpatialProfile {
     static final String[] NAMES = {"Dynamic", "Movie", "Music", "Voice"};
     private static final UUID DOLBY = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
     private static final int INCLUDE_LFE = 0x53544c46;
+    private static final int BLUETOOTH = 0x53544254;
+    private int layout;
     private boolean included;
     private int sent = UNSET, output;
     private IBinder audio, flinger;
+
+    // Older speaker-only adapters forward unknown vendor parameters to Dolby.
+    boolean hasRenderer() {
+        java.io.File library = new java.io.File("/vendor/lib64/soundfx/libstudiolfe.so");
+        try (java.io.InputStream input = new java.io.FileInputStream(library)) {
+            java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[16384];
+            for (int n; (n = input.read(buffer)) > 0;) sha.update(buffer, 0, n);
+            return new java.math.BigInteger(1, sha.digest()).toString(16).equals(
+                    "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829");
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
+            return false;
+        }
+    }
 
     static boolean valid(int value) { return value >= 0 && value < NAMES.length; }
 
@@ -31,12 +47,16 @@ final class SpatialProfile {
     }
 
     int apply(int value, boolean lfe) {
+        return apply(value, lfe, 0);
+    }
+
+    int apply(int value, boolean lfe, int channels) {
         if (value != UNSET && !valid(value)) return FAILED;
-        int result = send(value, lfe);
+        int result = send(value, lfe, channels);
         return value == UNSET ? UNSET : result;
     }
 
-    private int send(int value, boolean lfe) {
+    private int send(int value, boolean lfe, int channels) {
         try {
             if (!available()) return sent = UNAVAILABLE;
             java.lang.reflect.Method lookup = Class.forName("android.os.ServiceManager")
@@ -50,13 +70,17 @@ final class SpatialProfile {
             int port = (int) service.getMethod("getSpatializerOutput").invoke(proxy);
             if (port <= 0) return sent = UNAVAILABLE;
             boolean changed = output != port || audio != binder || flinger != mixer || sent < UNSET;
-            if (changed || included != lfe || sent != value) {
+            if (changed || included != lfe || sent != value || layout != 0 || channels != 0) {
                 java.lang.reflect.Method set = service.getMethod("setSpatializerParameter", int.class, byte[].class);
                 ByteBuffer data = ByteBuffer.allocate(4).order(ByteOrder.nativeOrder());
                 if (value != UNSET && (changed || sent != value))
                     set.invoke(proxy, 0x100, data.putInt(0, value).array());
                 if (changed || included != lfe)
                     set.invoke(proxy, INCLUDE_LFE, data.putInt(0, lfe ? 1 : 0).array());
+                // Renew only during confirmed playback. The adapter expires stale hints.
+                if (layout != 0 || channels != 0)
+                    set.invoke(proxy, BLUETOOTH, data.putInt(0, channels).array());
+                layout = channels;
                 included = lfe;
                 audio = binder;
                 flinger = mixer;

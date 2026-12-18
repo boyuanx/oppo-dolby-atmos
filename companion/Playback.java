@@ -32,6 +32,14 @@ final class Playback {
         return mixer(lines -> StereoBypass.find(lines, studioId, idleId));
     }
 
+    static boolean bluetooth(int effectId, boolean spatial, int uid, int session) {
+        try {
+            return mixer(lines -> Players.bluetooth(lines, effectId, spatial, uid, session));
+        } catch (IOException | SecurityException ignored) {
+            return false;
+        }
+    }
+
     static boolean inStandby(int uid, int session) throws IOException {
         return mixer(lines -> Players.inStandby(lines, uid, session));
     }

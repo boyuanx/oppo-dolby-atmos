@@ -62,6 +62,29 @@ final class Players {
         return codec;
     }
 
+    // Require the actual insert on one active A2DP output, never a connected-device list.
+    static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session) throws IOException {
+        Pattern active = Pattern.compile("^(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*"
+                + uid + "\\s+" + session + "\\s+.*");
+        boolean output = false, single = false, a2dp = false, owner = false;
+        String effect = "Effect ID " + effectId + ":";
+        for (String line; (line = lines.readLine()) != null;) {
+            if (line.startsWith("Output thread ")) {
+                output = line.endsWith(spatial ? "(SPATIALIZER):" : "(MIXER):");
+                single = a2dp = owner = false;
+            }
+            if (!output) continue;
+            line = line.trim();
+            if (line.startsWith("Local log:")) output = false;
+            else if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
+            else if (line.startsWith("Output devices:"))
+                a2dp = line.matches("Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?[)]");
+            else if (line.equals(effect)) return single && a2dp && owner;
+            else if (line.contains("yes") && active.matcher(line).matches()) owner = true;
+        }
+        return false;
+    }
+
     // Muted static tracks can keep advancing while the mixer never starts new inserts.
     // Defer a retry only for a matching active row in the current output track table.
     static boolean inStandby(BufferedReader lines, int uid, int session) throws IOException {

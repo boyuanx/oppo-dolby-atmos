@@ -65,7 +65,8 @@ public final class Monitor extends Service {
     static boolean txAdjustable() {
         return running != null && running.status > 0 && running.channels == 2 && running.adjustable;
     }
-    private boolean activeTx;
+    private boolean activeTx, bluetooth;
+    static boolean bluetooth() { return running != null && running.status > 0 && running.bluetooth; }
     static boolean txActive() { return txAdjustable() && running.activeTx; }
 
     // Read legacy preset defaults only until the first manual adjustment.
@@ -215,7 +216,7 @@ public final class Monitor extends Service {
         int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
             int next, count = 0, sent = SpatialProfile.UNSET;
-            boolean supported = false, applied = false;
+            boolean supported = false, applied = false, bt = false;
             String format = "";
             try {
                 if (bridge == null) bridge = RootBridge.launch(getPackageCodePath());
@@ -235,18 +236,19 @@ public final class Monitor extends Service {
                 count = response.channels;
                 applied = response.txActive;
                 supported = response.txAdjustable;
+                bt = response.bluetooth;
                 format = response.codec;
             } catch (IOException | RuntimeException denied) {
                 disconnect();
                 next = DENIED;
             }
             final int result = next, layout = count, profileResult = sent;
-            final boolean canAdjust = supported, tx = applied;
+            final boolean canAdjust = supported, tx = applied, wireless = bt;
             final String activeCodec = format;
             handler.post(() -> {
                 busy = false;
                 if (running != this || !enabled(this)) return;
-                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust, profileResult);
+                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust, wireless, profileResult);
                 if (token != generation || (pending && (result != MISSING || profile >= 0))) schedule(0);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
                     schedule(result < 0 ? 2500 : 5000);
@@ -257,11 +259,11 @@ public final class Monitor extends Service {
     }
 
     private void report(int value, int count) {
-        report(value, count, "", false, false, SpatialProfile.UNSET);
+        report(value, count, "", false, false, false, SpatialProfile.UNSET);
     }
 
-    private void report(int value, int count, String format, boolean tx, boolean canAdjust, int profileResult) {
-        if (status == value && channels == count && activeTx == tx
+    private void report(int value, int count, String format, boolean tx, boolean canAdjust, boolean wireless, int profileResult) {
+        if (bluetooth == wireless && status == value && channels == count && activeTx == tx
                 && adjustable == canAdjust && codec.equals(format) && sentProfile == profileResult) return;
         sentProfile = profileResult;
         // Session gaps during skips must not switch the editor or overwrite its last layout.
@@ -269,6 +271,7 @@ public final class Monitor extends Service {
                 && spatial(this) != (count == ChannelMix.CHANNELS))
             global(this).edit().putBoolean("spatialLayout", count == ChannelMix.CHANNELS).apply();
         adjustable = canAdjust;
+        bluetooth = wireless;
         activeTx = tx;
         codec = format;
         status = value;

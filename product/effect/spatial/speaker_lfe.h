@@ -5,17 +5,23 @@
 
 namespace studio {
 struct SpeakerMix {
-    bool speaker = false;
+    bool speaker = false, a2dp = false;
+    int bluetooth = 0;
     int profile = -1;
 
     bool includeLfe = false;
 
-    enum class Action { Forward, Local, Invalid };
+    enum class Action { Forward, Local, Bluetooth, Invalid };
     Action parameter(const void* data, size_t size) {
         int32_t p[5]{};
         if (size < 4 * sizeof(int32_t)) return Action::Forward;
         std::memcpy(p, data, std::min(size, sizeof(p)));
         const bool scalar = size == sizeof(p) && p[1] == 4 && p[2] == 4;
+        if (p[3] == 0x53544254) {
+            if (!scalar || (p[4] != 0 && p[4] != 2 && p[4] != 12)) return Action::Invalid;
+            bluetooth = a2dp ? p[4] : 0;
+            return Action::Bluetooth;
+        }
         if (p[3] == 0x53544c46) { // Studio-only Include LFE switch.
             if (!scalar || (p[4] != 0 && p[4] != 1)) return Action::Invalid;
             includeLfe = p[4] == 1;
