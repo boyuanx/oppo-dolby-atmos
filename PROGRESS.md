@@ -1,6 +1,13 @@
 # Project progress
 
-## Current state · 2026-12-17
+## Current state · 2026-12-18
+
+Studio 0.26.4 is installed. Live Apple Music stereo on Bluetooth A2DP
+exposed a 44.1 kHz source on a 48 kHz spatializer. Studio now accepts
+that stereo source and still validates the actual insert at 48 kHz.
+The [Bluetooth check](evidence/oppo-live/speaker/reuse.md#bluetooth-stereo--2026-12-18)
+confirmed active 31-band processing. Native Atmos on Bluetooth and
+subjective headphone quality remain unverified.
 
 **KernelSU promoted the combined Studio module on the Find X9 Ultra.**
 After a KernelSU soft reboot, Android registered both the Studio 0.21
@@ -46,7 +53,7 @@ EQ, even when disabled. The exact allocation site remains unresolved.
 Use `companion/test/resources.sh` to include swapped memory and separate
 socket counts from other descriptors.
 
-Studio 0.26.3 is installed. A [balanced replication and reuse test](evidence/oppo-live/speaker/reuse.md)
+Studio 0.26.3 was tested. A [balanced replication and reuse test](evidence/oppo-live/speaker/reuse.md)
 did not reproduce the twofold memory gap. The companion now holds one
 disabled insert across short pauses of the same automatically followed
 track. Apple Music reused one insert across four starts. Fresh sessions
