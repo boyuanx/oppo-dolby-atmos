@@ -2,12 +2,12 @@
 
 ## Current state · 2026-12-18
 
-Studio 0.26.4 is installed. Live Apple Music stereo on Bluetooth A2DP
-exposed a 44.1 kHz source on a 48 kHz spatializer. Studio now accepts
-that stereo source and still validates the actual insert at 48 kHz.
-The [Bluetooth check](evidence/oppo-live/speaker/reuse.md#bluetooth-stereo--2026-12-18)
-confirmed active 31-band processing. Native Atmos on Bluetooth and
-subjective headphone quality remain unverified.
+Studio 0.27.0 and the combined module with Studio Bluetooth rendering are
+installed. The [muted A2DP check](evidence/oppo-live/speaker/bluetooth.md)
+confirmed two Apple Music 7.1.4 starts using the Studio binaural renderer
+and two 44.1 kHz stereo starts using direct stereo with Surround off.
+Keep Spatial enabled on the Bluetooth device for multichannel routing.
+Listening quality and a reboot with this version remain unverified.
 
 **KernelSU promoted the combined Studio module on the Find X9 Ultra.**
 After a KernelSU soft reboot, Android registered both the Studio 0.21

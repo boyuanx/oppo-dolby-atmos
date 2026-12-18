@@ -43,6 +43,8 @@ the same effect headers, FMQ dependencies and cross lab as the Studio kit.
 bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" build/libstudiolfe.so
 ```
 
+The adapter also contains the [Studio Bluetooth renderer](../../../companion/README.md#bluetooth-headphones).
+The builder and the companion's SpatialProfile check the same adapter SHA-256.
 The adapter is pinned to the tested build. Its extra mix starts off.
 With **Include LFE** enabled, for a single built-in speaker
 route at 48 kHz and 7.1.4 float, it adds half the LFE signal to each front

@@ -25,6 +25,28 @@ bash companion/build.sh --release /absolute/path/to/keystore alias
 
 The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
 
+## Bluetooth headphones
+
+With Studio 0.27.0 and the matching [combined module](../product/effect/studio_module/README.md),
+leave Spatial enabled for the A2DP device so Android can offer Apple Music the
+multichannel path. Studio follows a single active Apple Music track automatically.
+
+- Stereo keeps EQ and Bass, with Surround temporarily off. If Android routes
+  stereo through the spatializer, Studio passes the front pair directly.
+- 7.1.4 uses a fixed headphone renderer with short interaural delays, head
+  shadow and simple elevation filters. It includes LFE and adds no room reverb.
+  Dolby profiles and the speaker LFE switch do not tune this renderer.
+- Studio does not change the system Spatial preference. The renderer has no
+  head tracking or personalized calibration. It assumes headphones even if
+  the A2DP destination is a Bluetooth speaker.
+
+The adapter still runs Dolby in parallel for fallback. A 512-frame transition
+blends in Studio after detection. There can be a brief period of Dolby processing
+at startup. A route change, stop or eight seconds without a refreshed layout
+clears or expires the selection. Unexpected non-front samples in direct mode
+send the entire block to Dolby and suppress direct mode until the selection
+changes or expires. No playback audio is recorded.
+
 ## Modes
 
 Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
