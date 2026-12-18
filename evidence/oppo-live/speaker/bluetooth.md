@@ -40,3 +40,14 @@ within full scale, finite output, split processing, stale layout expiry and
 immediate fallback for unexpected surround samples. Companion tests covered
 the mixer type, device, effect, owner, session, competing tracks and local logs.
 All 14 module tests passed.
+
+## Studio 0.27.1 slider check
+
+With Apple Music stereo on A2DP at zero media volume, UI automation
+confirmed both sliders were enabled. Dragging Surround from 0 to 2 changed
+only the Bluetooth width. While paused, dragging it to 1 changed that same
+value. On resume the helper reported two-channel A2DP processing with
+Surround 1. The panel still showed both sliders enabled. Moving Surround
+back to 0 left speaker width and shared Bass at 0 throughout. Playback was
+paused and the original media volume restored. This verified control changes
+and routing, not audible width or the behavior of other output types.

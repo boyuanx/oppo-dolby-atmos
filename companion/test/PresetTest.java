@@ -123,6 +123,12 @@ public final class PresetTest {
                 if (!copy.select(target, "Old") || target.getInt("txWidth", -1) != width
                         || target.getInt("txBass", -1) != bass || target.getInt("txPreset", -1) != -1)
                     throw new AssertionError("Dolby Mobile round trip");
+                SharedPreferences wireless = preferences();
+                wireless.edit().putInt("txWidth", 3 - width).putInt("txPreset", 1).apply();
+                if (Monitor.bluetoothWidth(wireless) != 0 || !read(library.encode()).select(wireless, "Old", true)
+                        || Monitor.bluetoothWidth(wireless) != width || wireless.getInt("txBass", -1) != bass
+                        || wireless.getInt("txWidth", -1) != 3 - width || wireless.getInt("txPreset", -1) != 1)
+                    throw new AssertionError("Bluetooth width isolation");
             }
         }
         String json = library.encode();
