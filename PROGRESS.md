@@ -39,13 +39,16 @@ session remains in mixer standby. Both stereo and 7.1.4 resumed on the
 same session in targeted tests. The overnight and soft reboot results
 precede this update.
 
-1. Isolate audioserver growth across repeated session creation and
-   release. Compare longer Studio-on and Studio-off runs. The Android
-   process gained 19.5 MiB overnight and grew faster with Studio in
-   short follow-up batches.
-2. Check whether Apple Music releases the extra descriptors during
-   longer idle periods. It ended with 237 more than at the start.
-3. Exercise clean installation and rollback on a disposable test image.
+[Matched resource controls](evidence/oppo-live/speaker/resource-controls.md)
+on 0.26.2 reproduced socket growth with Studio stopped. Fresh 7.1.4
+session inserts increased audioserver memory with both Studio and stock
+EQ, even when disabled. The exact allocation site remains unresolved.
+Use `companion/test/resources.sh` to include swapped memory and separate
+socket counts from other descriptors.
+
+1. Compare long uninterrupted streams with short sessions and investigate
+   retained platform allocations before changing session lifetime.
+2. Exercise clean installation and rollback on a disposable test image.
    Keep physical cold boot separate because root is temporary.
 
 **Baseline on 0.26.1** — Six muted 2L navigation play/pause cycles wrote
