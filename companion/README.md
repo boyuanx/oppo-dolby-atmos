@@ -92,7 +92,15 @@ After editing a saved or loaded preset, choose **Presets → Update · [name]** 
 
 ## Playback
 
-Studio 0.26.0 automatically bypasses OplusAudioX during ordinary stereo
+Studio 0.26.3 disables the insert on an explicit pause and holds it for
+up to five seconds for the same automatically followed AudioTrack. Reuse
+requires matching player, session, process, device, attributes and format.
+A resume rechecks control and stream configuration and resends settings.
+Direct panel sessions and spatialized stereo skip the hold. A stop,
+ambiguous ownership, route change or expiry discards the held insert.
+See the [phone comparison](../evidence/oppo-live/speaker/reuse.md).
+
+Studio automatically bypasses OplusAudioX during ordinary stereo
 playback when the OPPO insert and Studio share a mixer with one active
 track. It leaves Atmos, spatialized stereo and an already disabled OPPO
 effect alone. No ColorOS preferences are changed. The helper restores

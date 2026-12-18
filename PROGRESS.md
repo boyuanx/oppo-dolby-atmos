@@ -34,7 +34,7 @@ The remaining segments used silent stereo and 7.1.4 PCM. No monitored
 process restarted and both mixer underrun counters stayed at zero.
 Studio and its helper had bounded memory and constant descriptor counts.
 
-Studio 0.26.2 is installed. It defers effect recreation when a timed-out
+Studio 0.26.2 was tested. It defers effect recreation when a timed-out
 session remains in mixer standby. Both stereo and 7.1.4 resumed on the
 same session in targeted tests. The overnight and soft reboot results
 precede this update.
@@ -45,6 +45,12 @@ session inserts increased audioserver memory with both Studio and stock
 EQ, even when disabled. The exact allocation site remains unresolved.
 Use `companion/test/resources.sh` to include swapped memory and separate
 socket counts from other descriptors.
+
+Studio 0.26.3 is installed. A [balanced replication and reuse test](evidence/oppo-live/speaker/reuse.md)
+did not reproduce the twofold memory gap. The companion now holds one
+disabled insert across short pauses of the same automatically followed
+track. Apple Music reused one insert across four starts. Fresh sessions
+still incur creation costs. The new build has not had a reboot or soak.
 
 1. Compare long uninterrupted streams with short sessions and investigate
    retained platform allocations before changing session lifetime.
