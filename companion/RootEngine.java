@@ -9,7 +9,7 @@ public final class RootEngine implements AutoCloseable {
     private final SpatialProfile spatial = new SpatialProfile();
     private final StereoBypass bypass = new StereoBypass();
     private int session, count, bands, owner;
-    private int codecPid;
+    private int codecPid, pendingPid;
     // Survives release of a failed insert, only until this playback ends or changes.
     private int waitingUid, waitingSession;
     private long codecTime;
@@ -38,7 +38,10 @@ public final class RootEngine implements AutoCloseable {
         out.flush();
         while (true) {
             int mode = in.read();
-            if (mode == -1 || mode == 0) return;
+            if (mode == -1 || mode == 0) {
+                if (dedicated != null) dedicated.fadeOut();
+                return;
+            }
             if (mode == PROFILE_ONLY) {
                 waitingUid = waitingSession = 0;
                 close();
@@ -56,6 +59,7 @@ public final class RootEngine implements AutoCloseable {
                     || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
             CurveSettings stereo = readCurve(in, mode);
             CurveSettings atmos = readCurve(in, in.readUnsignedByte());
+            if (direct != 0) spatial.releaseRenderer();
             int result, blocks = 0;
             try {
                 result = sync(uid, direct, stereo, atmos, width, wirelessWidth, bass);
@@ -70,7 +74,7 @@ public final class RootEngine implements AutoCloseable {
                 waitingUid = owner;
                 waitingSession = session;
                 android.util.Log.w("AtmosRoot", "Studio start timed out, checking mixer before retry");
-                result = Monitor.FAILED;
+                result = Monitor.CHECKING;
             } catch (IOException e) {
                 result = Players.UNAVAILABLE;
             } catch (Exception e) {
@@ -78,6 +82,15 @@ public final class RootEngine implements AutoCloseable {
                 result = Monitor.FAILED;
             }
             if (result < 0) close();
+            int sent = direct == 0 ? spatial.apply(profile, lfe,
+                    SpatialProfile.rendererLayout(bluetoothLayout, profile)) : SpatialProfile.UNSET;
+            // Codec discovery is informational and can block on a service dump.
+            if (result > 0 && count == ChannelMix.CHANNELS &&
+                    (pendingPid != codecPid || android.os.SystemClock.elapsedRealtime() - codecTime >= 1500)) {
+                codec = Playback.codec(pendingPid);
+                codecPid = pendingPid;
+                codecTime = android.os.SystemClock.elapsedRealtime();
+            }
             out.writeInt(result);
             out.writeInt(count);
             out.writeInt(blocks);
@@ -86,7 +99,7 @@ public final class RootEngine implements AutoCloseable {
             out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
             out.writeUTF(result > 0 ? codec : "");
             // The spatializer belongs to the output, independent of this player's insert.
-            out.writeByte(direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET);
+            out.writeByte(sent);
             out.flush();
         }
     }
@@ -100,9 +113,15 @@ public final class RootEngine implements AutoCloseable {
 
     private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
+        // A2DP may still be draining the old session when the player reports
+        // pause. Keep its insert through the tail, then recheck for a quick skip.
+        if (player.session == 0 && dedicated != null && bluetooth && uid == owner && direct == 0) {
+            android.os.SystemClock.sleep(80);
+            player = Playback.find(uid);
+        }
         int id = player.session;
         if (id > 0 && uid == waitingUid && id == waitingSession && (direct == 0 || direct == id)
-                && Playback.inStandby(uid, id)) return Monitor.FAILED;
+                && Playback.inStandby(uid, id)) return Monitor.CHECKING;
         waitingUid = waitingSession = 0;
         String track = direct == 0 && !player.routedStereo ? player.track : null;
         if (id == 0) {
@@ -151,29 +170,26 @@ public final class RootEngine implements AutoCloseable {
             mute[ch] = mix != null && mix.muted(ch);
         }
         // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
-        if (n == 2 && !routedStereo) bypass.update(dedicated.id());
         boolean spatialized = routedStereo || n == 12;
         bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id);
         int layout = bluetooth && spatialized && spatial.hasRenderer() ? n : 0;
+        if (n == 2 && !routedStereo) bypass.update(dedicated.id());
         int appliedWidth = bluetooth ? (n == 2 ? wirelessWidth : 0) : width;
         dedicated.apply(levels, trims, mute, appliedWidth, bass);
         if (bluetoothLayout != layout || (!confirmed && bluetooth))
-            android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " renderer channels=" + layout
+            android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
                     + " surround=" + appliedWidth);
         bluetoothLayout = layout;
-        long now = android.os.SystemClock.elapsedRealtime();
+        pendingPid = player.pid;
         if (n != ChannelMix.CHANNELS) {
             codec = "";
             codecPid = 0;
-        } else if (player.pid != codecPid || now - codecTime >= 1500) {
-            codec = Playback.codec(player.pid);
-            codecPid = player.pid;
-            codecTime = now;
         }
         return session;
     }
 
     @Override public void close() {
+        spatial.releaseRenderer();
         paused.close();
         clearActive();
     }

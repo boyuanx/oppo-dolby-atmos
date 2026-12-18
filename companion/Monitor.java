@@ -24,7 +24,17 @@ public final class Monitor extends Service {
             schedule(0);
         }
     };
-    private int generation, channels;
+    private final AudioDeviceCallback routes = new AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { routeChanged(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { routeChanged(); }
+    };
+
+    private void routeChanged() {
+        generation++;
+        schedule(0);
+    }
+
+    private int generation, channels, startRetries;
     private boolean busy, pending;
     private String player = PLAYER;
     // Access only on worker. No APK-side effect is ever created.
@@ -111,7 +121,7 @@ public final class Monitor extends Service {
     private int status = CHECKING;
 
     static SharedPreferences global(Context context) {
-        return context.getSharedPreferences("equalizer", MODE_PRIVATE);
+        return OutputSettings.file(context, OutputSettings.bluetooth(), false);
     }
 
     static boolean spatial(Context context) {
@@ -123,14 +133,23 @@ public final class Monitor extends Service {
     }
 
     static SharedPreferences bank(Context context, boolean spatial) {
-        SharedPreferences stereo = global(context);
-        SharedPreferences atmos = context.getSharedPreferences("equalizer714", MODE_PRIVATE);
+        return bank(context, spatial, OutputSettings.bluetooth());
+    }
+
+    static SharedPreferences bank(Context context, boolean spatial, boolean bluetooth) {
+        SharedPreferences stereo = OutputSettings.file(context, bluetooth, false);
+        SharedPreferences atmos = OutputSettings.file(context, bluetooth, true);
         PresetLibrary.seedSpatial(stereo, atmos);
         return spatial ? atmos : stereo;
     }
 
     static boolean enabled(Context context) {
         return global(context).getBoolean("enabled", true);
+    }
+
+    static boolean anyEnabled(Context context) {
+        return OutputSettings.file(context, false, false).getBoolean("enabled", true)
+                || OutputSettings.file(context, true, false).getBoolean("enabled", true);
     }
 
     static int state() {
@@ -163,12 +182,14 @@ public final class Monitor extends Service {
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("Atmos EQ").setContentText("Following playback · Tap to adjust")
                 .setOngoing(true).setContentIntent(open).build());
+        OutputSettings.refresh(this);
         running = this;
+        getSystemService(AudioManager.class).registerAudioDeviceCallback(routes, handler);
         getSystemService(AudioManager.class).registerAudioPlaybackCallback(callback, handler);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!enabled(this)) {
+        if (!anyEnabled(this)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -182,6 +203,7 @@ public final class Monitor extends Service {
 
     @Override public void onDestroy() {
         getSystemService(AudioManager.class).unregisterAudioPlaybackCallback(callback);
+        getSystemService(AudioManager.class).unregisterAudioDeviceCallback(routes);
         handler.removeCallbacksAndMessages(null);
         running = null;
         worker.execute(this::disconnect);
@@ -209,16 +231,29 @@ public final class Monitor extends Service {
     }
 
     private void scan() {
-        if (running != this || !enabled(this) || status == DENIED || busy) return;
+        if (running != this || status == DENIED || busy) return;
+        if (OutputSettings.refresh(this)) {
+            generation++;
+            sentProfile = SpatialProfile.UNSET;
+            Panel.refresh();
+        }
+        if (!enabled(this)) {
+            worker.execute(this::disconnect);
+            report(0, 0);
+            if (anyEnabled(this)) schedule(2000);
+            return;
+        }
         busy = true;
         int token = generation, requested = direct;
+        boolean outputBluetooth = OutputSettings.bluetooth();
         String target = player;
         CurveSettings stereo = new CurveSettings(bank(this, false));
         CurveSettings atmos = new CurveSettings(bank(this, true));
-        int width = txValue(this, "txWidth");
-        int wirelessWidth = bluetoothWidth(global(this));
+        // A failed single-track probe must not reintroduce speaker widening.
+        int wirelessWidth = outputBluetooth ? bluetoothWidth(global(this)) : 0;
+        int width = outputBluetooth ? wirelessWidth : txValue(this, "txWidth");
         int bass = txValue(this, "txBass");
-        boolean lfe = includeLfe(this);
+        boolean lfe = !outputBluetooth && includeLfe(this);
         int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
             int next, count = 0, sent = SpatialProfile.UNSET;
@@ -253,9 +288,21 @@ public final class Monitor extends Service {
             final String activeCodec = format;
             handler.post(() -> {
                 busy = false;
-                if (running != this || !enabled(this)) return;
-                if (result == DENIED || token == generation) report(result, layout, activeCodec, tx, canAdjust, wireless, profileResult);
+                if (running != this) return;
+                if (!enabled(this) || outputBluetooth != OutputSettings.bluetooth()) {
+                    schedule(0);
+                    return;
+                }
+                // The spatializer can wake just after the insert's initial wait.
+                // Recheck twice before normal backoff. RootEngine still rejects a
+                // matching standby mixer without allocating another effect.
+                if (result != CHECKING) startRetries = 0;
+                boolean quickRetry = result == CHECKING && startRetries < 2;
+                if (quickRetry) startRetries++;
+                int display = result == CHECKING && !quickRetry ? FAILED : result;
+                if (result == DENIED || token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
                 if (token != generation || (pending && (result != MISSING || profile >= 0))) schedule(0);
+                else if (quickRetry) schedule(80);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
                     schedule(result < 0 ? 2500 : 5000);
                 else if (profile >= 0) schedule(30000);
@@ -269,12 +316,13 @@ public final class Monitor extends Service {
     }
 
     private void report(int value, int count, String format, boolean tx, boolean canAdjust, boolean wireless, int profileResult) {
-        if (bluetooth == wireless && status == value && channels == count && activeTx == tx
+        // The new output may have a different last editor even with the same session.
+        boolean layoutChanged = value > 0 && (count == 2 || count == ChannelMix.CHANNELS)
+                && spatial(this) != (count == ChannelMix.CHANNELS);
+        if (!layoutChanged && bluetooth == wireless && status == value && channels == count && activeTx == tx
                 && adjustable == canAdjust && codec.equals(format) && sentProfile == profileResult) return;
         sentProfile = profileResult;
-        // Session gaps during skips must not switch the editor or overwrite its last layout.
-        if (value > 0 && (count == 2 || count == ChannelMix.CHANNELS)
-                && spatial(this) != (count == ChannelMix.CHANNELS))
+        if (layoutChanged)
             global(this).edit().putBoolean("spatialLayout", count == ChannelMix.CHANNELS).apply();
         adjustable = canAdjust;
         bluetooth = wireless;

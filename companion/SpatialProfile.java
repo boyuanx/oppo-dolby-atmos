@@ -25,11 +25,21 @@ final class SpatialProfile {
             java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[16384];
             for (int n; (n = input.read(buffer)) > 0;) sha.update(buffer, 0, n);
-            return new java.math.BigInteger(1, sha.digest()).toString(16).equals(
-                    "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829");
+            String hash = new java.math.BigInteger(1, sha.digest()).toString(16);
+            return hash.equals("23893e9182bbfee05242fab28239e4ff5284cbe0258a2b163b8c6edee28c9ce2")
+                    || hash.equals("e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829");
         } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
             return false;
         }
+    }
+
+    static int rendererLayout(int channels, int profile) {
+        // Dolby profiles require the actual Dolby output. Stereo stays direct.
+        return channels == 12 && valid(profile) ? 0 : channels;
+    }
+
+    void releaseRenderer() {
+        if (layout != 0) send(UNSET, included, 0);
     }
 
     static boolean valid(int value) { return value >= 0 && value < NAMES.length; }

@@ -8,7 +8,9 @@ import android.util.Log;
 /** Resume playback following after unlock, without restoring any old session ID. */
 public final class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) || !Monitor.enabled(context)) return;
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        OutputSettings.refresh(context);
+        if (!Monitor.anyEnabled(context)) return;
         try {
             context.startForegroundService(new Intent(context, Monitor.class));
             Log.i("AtmosBoot", "Requested playback monitor after boot");

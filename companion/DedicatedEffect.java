@@ -208,6 +208,19 @@ final class DedicatedEffect implements AutoCloseable {
         }
     }
 
+    // On deliberate shutdown let the live EQ and TX ramps finish before
+    // releasing the insert. Preserve channel mutes through the transition.
+    void fadeOut() {
+        if (!enabled || levels == null) return;
+        try {
+            if (!effect.hasControl()) return;
+            apply(new int[channels][levels[0].length], new int[channels], muted, 0, 0);
+            android.os.SystemClock.sleep(40);
+        } catch (Exception ignored) {
+            // A vanished session is already silent. close() still releases it.
+        }
+    }
+
     @Override public void close() {
         if (effect == null) return;
         try {

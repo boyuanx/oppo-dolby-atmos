@@ -11,7 +11,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.*;
 import static local.audio.atmos.Studio.*;
-import android.media.AudioAttributes;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -50,10 +49,10 @@ public final class Panel extends Activity {
     private TextView profileStatus;
     private Dialog presetDialog;
     private SharedPreferences boundBank;
-    private boolean documentSpatial;
+    private boolean documentSpatial, documentBluetooth;
     private static final int IMPORT = 31, EXPORT = 32;
     private LinearLayout body;
-    private TextView status;
+    private TextView status, outputLabel;
     private ToggleButton power;
     private ResponseView graph;
     private HorizontalScrollView graphScroll;
@@ -96,12 +95,14 @@ public final class Panel extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        OutputSettings.refresh(this);
         if (state != null) {
             activeBand = state.getInt("band", -1);
             lastBand = state.getInt("last", 0);
             selected = state.getInt("channel", -1);
             collapsed = state.getBoolean("collapsed");
             documentSpatial = state.getBoolean("documentSpatial");
+            documentBluetooth = state.getBoolean("documentBluetooth");
         }
         String caller = getCallingPackage();
         if (AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL.equals(getIntent().getAction())
@@ -168,6 +169,7 @@ public final class Panel extends Activity {
         state.putInt("last", lastBand);
         state.putBoolean("collapsed", collapsed);
         state.putBoolean("documentSpatial", documentSpatial);
+        state.putBoolean("documentBluetooth", documentBluetooth);
         super.onSaveInstanceState(state);
     }
 
@@ -176,7 +178,11 @@ public final class Panel extends Activity {
         header.setPadding(dp(18), dp(5), dp(18), dp(7));
         LinearLayout heading = column(header);
         weight(heading);
-        TextView brand = label(heading, "Atmos EQ", 23, WHITE);
+        LinearLayout title = row(heading);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = label(title, "Atmos EQ", 23, WHITE);
+        outputLabel = label(title, "", 13, COPPER);
+        outputLabel.setPadding(dp(12), 0, 0, 0);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         brand.setLetterSpacing(-.035f);
         status = label(heading, "", 12, MUTED);
@@ -198,7 +204,7 @@ public final class Panel extends Activity {
             boolean on = power.isChecked();
             Monitor.global(this).edit().putBoolean("enabled", on).apply();
             manual = false;
-            if (on) start();
+            if (Monitor.anyEnabled(this)) start();
             else Monitor.stop(this);
             refresh();
         });
@@ -390,10 +396,16 @@ public final class Panel extends Activity {
         for (int i = 0; i < profileChoices.getChildCount(); i++)
             profileChoices.getChildAt(i).setEnabled(editable);
         leaveProfile.setVisibility(editable && choice >= 0 ? View.VISIBLE : View.GONE);
-        includeLfe.setEnabled(editable);
+        boolean wireless = OutputSettings.bluetooth();
+        leaveProfile.setText(wireless ? "Use Studio" : "Clear");
+        String action = wireless ? "Use Studio binaural rendering" : "Clear saved profile and keep the current Dolby setting";
+        leaveProfile.setContentDescription(action);
+        leaveProfile.setTooltipText(action);
+        includeLfe.setVisibility(wireless ? View.GONE : View.VISIBLE);
+        includeLfe.setEnabled(editable && !wireless);
         includeLfe.setChecked(Monitor.includeLfe(this));
 
-        String text = "";
+        String text = wireless && choice < 0 ? "Studio binaural" : "";
         if (editable && (choice >= 0 || includeLfe.isChecked())) {
             if (!on) text = "Turn on the equalizer to apply changes";
             else if (monitorState == Monitor.DENIED) text = "Allow access in KernelSU to apply changes";
@@ -640,16 +652,27 @@ public final class Panel extends Activity {
 
     // A paused player has no live insert. Follow the selected media route until it resumes.
     private boolean bluetoothStereo() {
-        if (manual) return false;
-        if (Monitor.state() > 0) return Monitor.bluetooth();
-        AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
-        java.util.List<AudioDeviceInfo> devices = getSystemService(AudioManager.class).getAudioDevicesForAttributes(media);
-        return devices.size() == 1 && devices.get(0).getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
+        return OutputSettings.bluetooth();
     }
 
+    private void refreshRoute() {
+        if (resumed && OutputSettings.refresh(this)) {
+            showStatus();
+            Monitor.update();
+        }
+    }
+
+    private final Runnable routePoll = new Runnable() {
+        @Override public void run() {
+            if (!resumed) return;
+            refreshRoute();
+            status.postDelayed(this, 1000);
+        }
+    };
+
     private final AudioDeviceCallback routes = new AudioDeviceCallback() {
-        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { if (resumed) showStatus(); }
-        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { if (resumed) showStatus(); }
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { refreshRoute(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { refreshRoute(); }
     };
 
     private int surroundValue() {
@@ -819,6 +842,7 @@ public final class Panel extends Activity {
         Intent intent = new Intent(request == IMPORT ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
         documentSpatial = Monitor.spatial(this);
+        documentBluetooth = OutputSettings.bluetooth();
         if (request == EXPORT) intent.putExtra(Intent.EXTRA_TITLE,
                 documentSpatial ? "Atmos EQ 7.1.4 presets.json" : "Atmos EQ Stereo presets.json");
         try {
@@ -834,7 +858,7 @@ public final class Panel extends Activity {
         if ((request != IMPORT && request != EXPORT) || result != RESULT_OK || data == null
                 || data.getData() == null || !"content".equals(data.getScheme())) return;
         boolean spatial = documentSpatial;
-        SharedPreferences destination = Monitor.bank(this, spatial);
+        SharedPreferences destination = Monitor.bank(this, spatial, documentBluetooth);
         new Thread(() -> {
             try {
                 if (request == EXPORT) {
@@ -1131,17 +1155,20 @@ public final class Panel extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        OutputSettings.refresh(this);
+        status.postDelayed(routePoll, 1000);
         getSystemService(AudioManager.class).registerAudioDeviceCallback(routes, null);
         roomClip.post(this::updateRoomBlend);
         if (editor.getChildCount() == 0) buildEditor();
         else if (boundBank == Monitor.prefs(this)) bindCurve(false);
         showStatus();
         updateRoomBlend();
-        if (Monitor.enabled(this) && !manual) start();
+        if (Monitor.anyEnabled(this) && !manual) start();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        status.removeCallbacks(routePoll);
         getSystemService(AudioManager.class).unregisterAudioDeviceCallback(routes);
         profilePopup.dismiss();
         stopRoomMotion();
@@ -1165,6 +1192,7 @@ public final class Panel extends Activity {
 
     private void showStatus() {
         if (model == null) return;
+        outputLabel.setText(OutputSettings.label());
         boolean spatial = !manual && Monitor.spatial(this);
         if (!roomInitialized || surround != spatial) switchRoom(spatial);
         SharedPreferences prefs = Monitor.prefs(this);
@@ -1204,9 +1232,9 @@ public final class Panel extends Activity {
         if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
             presets.getChildAt(i).setEnabled(!manual);
         int id = Monitor.state();
-        boolean bluetooth = on && !manual && Monitor.bluetooth();
-        profileToggle.setVisibility(spatial && !bluetooth ? View.VISIBLE : View.GONE);
-        if (spatial && !bluetooth) showSpatialProfile(on, id);
+        boolean bluetooth = OutputSettings.bluetooth();
+        profileToggle.setVisibility(spatial ? View.VISIBLE : View.GONE);
+        if (spatial) showSpatialProfile(on, id);
         else profilePopup.dismiss();
         String text;
         if (manual) text = "Turn on the equalizer for this player";
@@ -1234,7 +1262,7 @@ public final class Panel extends Activity {
         if (on && id > 0) {
             if (spatial) {
                 text += "  ·  7.1.4";
-                if (bluetooth) text += "  ·  Studio binaural";
+                if (bluetooth && Monitor.profile(this) < 0 && Monitor.bluetooth()) text += "  ·  Studio binaural";
                 else if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
                 text += "  ·  Stereo";
