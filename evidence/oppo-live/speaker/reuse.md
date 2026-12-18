@@ -85,3 +85,17 @@ sessions and Android recorded zero Studio panel launches.
 
 The temporary Play Next entry was removed. The original single-song
 queue and pre-reboot position of 106.277 seconds were restored.
+
+## Bluetooth stereo · 2026-12-18
+
+On 0.26.3 Apple Music reported spatialized 44.1 kHz stereo. The
+48 kHz A2DP spatializer was active without Studio. The companion had
+rejected the source rate before inspecting the insert.
+
+After updating to 0.26.4 and starting the monitor, the same live
+session showed an active Studio insert and Dolby spatializer. Both
+used 48 kHz float 7.1.4 buffers and the spatializer output was stereo.
+The helper reported 31 bands, two source channels and 251 processed
+blocks. Mixer frames advanced from 4,265,280 to 4,617,600 with zero
+partial or empty underruns. Volume stayed at 50/160. This verifies
+stereo routed through the spatializer, not native Atmos content.
