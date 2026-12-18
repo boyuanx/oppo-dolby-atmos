@@ -50,7 +50,11 @@ Studio 0.26.3 is installed. A [balanced replication and reuse test](evidence/opp
 did not reproduce the twofold memory gap. The companion now holds one
 disabled insert across short pauses of the same automatically followed
 track. Apple Music reused one insert across four starts. Fresh sessions
-still incur creation costs. The new build has not had a reboot or soak.
+still incur creation costs. A KernelSU soft reboot confirmed automatic
+0.26.3 startup with zero Studio panel launches. Four live Apple Music
+starts per route reused one insert per session, restored OReality on
+stereo pause and released each insert after the hold. The overnight
+run still applies to 0.26.1.
 
 1. Compare long uninterrupted streams with short sessions and investigate
    retained platform allocations before changing session lifetime.
