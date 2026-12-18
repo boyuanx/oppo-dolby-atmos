@@ -1,0 +1,62 @@
+# Studio insert reuse · 2026-12-17
+
+## Replication on the OPPO
+
+The [original sample](resource-controls.md) compared only two blocks
+of 12 fresh 7.1.4 sessions for each EQ. Studio gained 2,344 KiB against
+1,144 KiB for EqualizerBundle. That ratio did not persist.
+
+We repeated the same muted 48 kHz silent player test with the companion
+stopped. The direct client enabled one insert on each new session,
+checked the mixer for active processing and released the effect after
+the track. Four adjacent pairs alternated which effect went first.
+Values are end minus start in audioserver PSS plus SwapPss, in KiB,
+measured after release. Each cell covers 12 new sessions.
+
+| Pair | First | Studio | Stock |
+| --- | --- | ---: | ---: |
+| 1 | Stock | 888 | 1,138 |
+| 2 | Studio | 596 | 880 |
+| 3 | Studio | 1,152 | 704 |
+| 4 | Stock | 904 | 976 |
+| Total | | 3,540 | 3,698 |
+
+Both inserts show growth on fresh sessions. The ranges overlap and the
+direction of the difference changes. Earlier disabled-insert controls
+also showed growth. The data support a cost associated with attaching
+to fresh sessions. They cannot locate a particular allocator or attribute
+a twofold penalty to Studio DSP.
+
+## Same-session pause and resume
+
+On the same Apple Music stereo track at 44.1 kHz, four starts with short
+pauses kept one player and session ID. Studio 0.26.2 created four distinct
+effect IDs. Studio 0.26.3 used one. All four active snapshots showed the
+Studio insert active and OReality idle. All four paused snapshots showed
+Studio disabled and OReality enabled. The insert subsequently expired.
+
+A separate client ran the installed 0.26.3 root engine against a muted
+7.1.4 player. Each block had a fresh session with 18 starts separated by
+short pauses. The control passed the explicit session ID on pause to
+force release. The reuse arm followed automatic playback and included
+a five-second expiry check before its final reading. All 72 starts
+advanced the block counter. Pauses returned zero active channels and
+blocks. No insert remained at expiry.
+
+| Policy | Distinct inserts | Start KiB | End KiB | Change KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 18 | 71,339 | 71,902 | +563 |
+| Reuse | 1 | 71,902 | 71,834 | −68 |
+| Reuse | 1 | 71,834 | 71,878 | +44 |
+| Release | 18 | 71,878 | 72,278 | +400 |
+
+The small net decrease with reuse is within normal variation. These
+are short controls with different final idle intervals, not long-term
+leak measurements. Reuse reduces insert creation on pauses only.
+
+In a separate replacement test, four distinct sessions (7.1.4, 7.1.4,
+stereo, 7.1.4) started within the hold window with distinct effect IDs
+and advancing block counts. Stopping released the last insert. The
+temporary player was removed. Apple Music was left paused at the
+original position, media volume zero, with Studio monitoring and OReality
+enabled. No reboot or overnight run was performed on this build.
