@@ -1,5 +1,122 @@
 # Project progress
 
+## Resume here · 2026-12-18 · stereo and Atmos routing
+
+**Next task is implementation.** The user's latest audio requirement supersedes
+the optional Studio binaural renderer described below.
+
+- Stereo must bypass Xiaomi Dolby. TxDolby / Dolby Mobile is the only
+  requested stereo enhancement. Bass and Surround both at zero should give
+  transparent stereo. Preserve the user's adjustable EQ and per-output settings.
+- Atmos / 7.1.4 must use Xiaomi Dolby, with **no TxDolby**, even with
+  no saved Dolby profile. Keep Dynamic, Movie, Music and Voice available
+  on 7.1.4 only. Remove the Bluetooth **Use Studio** binaural option.
+- Address the volume jump on pause, resume, song changes and EQ toggles.
+  Keep stereo direct independently of EQ power. Do not boost by a fixed gain.
+  The user wants digital measurement without a microphone.
+- The user requested a handoff before implementation. No routing fix has
+  been made or deployed since the measurements. Last implementation
+  `ee1ef2a`, last digital test commit `c39864a`. Local commits only.
+
+### Verified baseline
+
+The rooted OPPO has Studio 0.28.0 and the combined KernelSU module from
+`build/Studio-bt2.zip`. Module payload, active overlay and recovery guard
+verified. No reboot test on this build. Last observation was paused Apple
+Music, A2DP, Spatial on, volume 40/160, 44.1 kHz spatialized stereo, flat
+10-band Bluetooth EQ, Bass and Surround zero, saved Dolby Music profile.
+Recheck before acting. Do not assume headphones are still off. Avoid
+interrupting active playback. Preserve queue, settings and volume.
+
+Read [the actual digital measurements](evidence/oppo-live/speaker/bluetooth.md#stereo-level-difference--0280).
+A synthetic front-pair signal on the live 12-channel spatializer measured
+−39.4 dBFS direct and −22.1 dBFS through Xiaomi Music. Inserting or
+removing flat EQ made no difference on a fixed renderer. The 17.3 dB gap
+is signal-specific. The particular Dolby algorithm causing gain is unknown.
+The 50 ms meter showed a fade on pause, a +13.9 dB excursion on delayed
+resume, and +17.4 dB on a simulated session change. Holding direct stereo
+across the same change eliminated that rise. These are controlled digital
+tests, not measurements of a specific Apple Music song or headphone SPL.
+
+### Implementation map and risks
+
+1. Read `companion/RootEngine.java`, `SpatialProfile.java`, `DedicatedEffect.java`,
+   `Monitor.java`, `Panel.java` and `product/effect/spatial/{speaker_lfe.cpp,speaker_lfe.h,bluetooth_route.h}`.
+   Currently layout 2 means direct stereo, 12 means custom Studio binaural,
+   0 releases to Xiaomi. `SpatialProfile.rendererLayout` returns 12 when
+   no profile is selected. Fix this and the UI together. On legacy builds
+   always send 0 for Atmos. Gate any changed native protocol by the exact
+   adapter hash. Verify TX width AND bass are zero on Atmos. DedicatedEffect
+   already checks the source channel count before enabling TX.
+2. EQ off closes the root pipe and releases the renderer. A pause also
+   clears selection. Native release holds up to 80 ms then fades over 512
+   frames, STOP/RESET clears state. This loses direct stereo on resume.
+   The adapter currently processes Dolby first and replaces its output.
+   Prefer a native direct path independent of the EQ insert, with no stereo
+   signal fed to Xiaomi. Preserve all channels and existing speaker LFE logic.
+   Check the ordinary mixer separately. OReality bypass is in `StereoBypass`.
+3. Both stereo and Atmos can arrive as 48 kHz 12-channel float, mask
+   0x2d63f. The player mask in `Players.inspect` identifies the source
+   later. The HAL does not reliably expose original source metadata.
+   A possible startup policy is provisional direct FL/FR only while all
+   other lanes are silent, immediately routing the entire first block with
+   ANY non-front activity to Xiaomi. Latch Dolby through quiet passages
+   and respect a confirmed 7.1.4 hint even with only front activity.
+   This cannot prove stereo at startup. A front-only Atmos intro and
+   gapless Atmos-to-stereo switch need explicit testing. Scope carefully
+   because the spatializer is shared. Preserve device resets, stale hint
+   handling, mixed-track safety and fail-safe routing. Do not switch off
+   Android Spatial globally, which can prevent 7.1.4 delivery.
+4. Keep `OutputSettings` isolation, profile popup behavior and hidden
+   stereo profile. The proposed ColorOS Settings management/greying out
+   was never implemented and is separate from this task.
+
+### Local build and verification
+
+Run `bash companion/test/host.sh`, `bash companion/test/build-root.sh`,
+`bash companion/test/build-level.sh`, `bash companion/build.sh` and
+`python3 -B -m unittest product.effect.studio_module.test_studio`.
+Compile and run the affected native tests with clang++ C++20, warnings
+as errors and address/undefined sanitizers. Cover cold start, long pause,
+power, session replacement, stale commands, all non-front lanes, silent
+Atmos passages, and speaker LFE. Update old expectations in
+`companion/test/PresetTest.java` and native tests.
+
+The ignored local kit uses `build/studio021` (dependencies symlinked into
+temporary storage). The cross lab is the directory matching
+`/private/tmp/atmos-aidl-product.*/lab` with `include/android/binder_interface_utils.h`.
+Use `product/effect/spatial/build_lfe.sh` as documented in the
+[module guide](product/effect/studio_module/README.md). After validation,
+pin the new hash in both `build_zip.py` and `SpatialProfile.java` and
+rebuild the APK. Keep previous kit and rollback available. Example inputs:
+
+```sh
+python3 -B product/effect/studio_module/build_zip.py \
+  build/studio021/libatmoseqlab.so build/Studio-bt3.zip \
+  --spatial build/profile-control/base4/spatial \
+  --speaker-dap build/spatial/odm104/out/dax-default.xml \
+  --lfe build/libstudiobt.so
+```
+
+Use the existing firmware, payload, idle, recovery and rollback checks.
+The live module is `/data/adb/modules/atmos_studio_eq`. Verify with
+`sh "$MOD/spatial.sh" verify`, check status and monitor processes.
+The previous upgrade backed up the old payload, used idle-checked
+`spatial.sh rollback`, waited for the previous monitor lock to release,
+then activated via `action.sh`. Never replace a mapped library in place.
+Keep firmware, media, captures, identifiers and signing material out of Git.
+
+For the audible lab test, reconfirm an idle route and safe headphone
+conditions. The probe is `companion/test/OutputLevelTest.java`. Push only
+`build/OutputLevelTest.jar` to a temporary phone directory and run as root
+with `CLASSPATH="$dir/OutputLevelTest.jar:$apk" app_process /system/bin local.audio.atmos.OutputLevelTest`,
+where `apk` is the installed base APK path from `pm path local.audio.atmos`.
+Compare no argument, `stable`, `change`, and `hold`. Adapt the probe if
+the command protocol changes. Inspect the final A2DP SPATIALIZER 50 ms
+power history and underruns. Earlier raw local logs are under ignored
+`build/levels`. Then verify real Apple Music stereo and Atmos attachment
+and transitions. Muted block counters alone cannot prove level continuity.
+
 ## Current state · 2026-12-18
 
 Studio 0.28.0 and the updated combined module are installed. The panel
