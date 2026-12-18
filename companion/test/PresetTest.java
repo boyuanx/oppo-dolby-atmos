@@ -104,6 +104,32 @@ public final class PresetTest {
             throw new AssertionError("Edit isolation");
     }
 
+    private static void outputs() {
+        for (boolean spatial : new boolean[]{false, true}) {
+            SharedPreferences speaker = preferences(), bt = preferences();
+            speaker.edit().putInt("txBass", 2).putInt("txBluetoothWidth", 1)
+                    .putString("ten.mix", "original").putBoolean("enabled", true)
+                    .putLong("revision", 4L).putInt("spatialProfile", 3).apply();
+            OutputSettings.migrate(speaker, bt, spatial);
+            if (bt.getInt("txBass", 0) != 2 || bt.getLong("revision", 0) != 4L
+                    || !bt.getBoolean("enabled", false) || !"original".equals(bt.getString("ten.mix", ""))
+                    || (!spatial && bt.getInt("spatialProfile", -1) != 2))
+                throw new AssertionError("Output migration");
+            bt.edit().putInt("txBass", 0).putBoolean("enabled", false).putString("ten.mix", "new").apply();
+            OutputSettings.migrate(speaker, bt, spatial);
+            if (speaker.getInt("txBass", 0) != 2 || !speaker.getBoolean("enabled", false)
+                    || bt.getBoolean("enabled", true) || bt.getInt("txBass", 2) != 0
+                    || !"original".equals(speaker.getString("ten.mix", ""))
+                    || !"new".equals(bt.getString("ten.mix", "")))
+                throw new AssertionError("Independent outputs");
+        }
+        for (int choice = -1; choice < 4; choice++) {
+            if (SpatialProfile.rendererLayout(2, choice) != 2
+                    || SpatialProfile.rendererLayout(12, choice) != (choice == -1 ? 12 : 0))
+                throw new AssertionError("Wrong renderer");
+        }
+    }
+
     private static void mobile() throws Exception {
         SharedPreferences prefs = preferences();
         PresetLibrary library = new PresetLibrary();
@@ -148,6 +174,7 @@ public final class PresetTest {
     }
 
     public static void main(String[] args) throws Exception {
+        outputs();
         mobile();
         layouts();
         editing();

@@ -40,4 +40,47 @@ int main() {
     route.renew(0);
     route.process(src, dst, tmp, n);
     assert(dst[n*2-2] == .1f);
+
+    // Pause and skip can clear the lease several times while audio drains.
+    route = {};
+    for (int i = 0; i < n; ++i) src[i*12] = .5f;
+    route.renew(2, t);
+    route.process(src, dst, tmp, n, t);
+    route.renew(0, t);
+    route.renew(0, t + milliseconds(60));
+    std::fill_n(dst, 2*n, .9f);
+    route.process(src, dst, tmp, n, t + milliseconds(70));
+    assert(dst[0] == .5f && dst[2*n-2] == .5f);
+    std::fill_n(dst, 2*n, .9f);
+    route.process(src, dst, tmp, n/2, t + milliseconds(81));
+    assert(dst[0] > .5f && dst[0] < .501f && dst[n-2] == .7f);
+    route.renew(2, t + milliseconds(82));
+    route.process(src, dst+n, tmp, n/2, t + milliseconds(82));
+    assert(dst[n] < .7f && dst[n] > .699f && dst[2*n-2] == .5f);
+
+    // Authorized layout changes ramp in both directions.
+    route.renew(12, t + milliseconds(90));
+    route.process(src, dst, tmp, n, t + milliseconds(90));
+    assert(dst[0] > .499f && dst[0] < .5f && dst[2*n-2] == .24f);
+    route.renew(2, t + milliseconds(100));
+    route.process(src, dst, tmp, n, t + milliseconds(100));
+    assert(dst[0] > .24f && dst[0] < .241f && dst[2*n-2] == .5f);
+
+    route.renew(0, t + milliseconds(110));
+    // A burst of queued frames must also bound the hold without clock progress.
+    for (int i = 0; i < 9; ++i) {
+        std::fill_n(dst, 2*n, .9f);
+        route.process(src, dst, tmp, n, t + milliseconds(110));
+        if (i < 7) assert(dst[2*n-2] == .5f);
+        if (i == 7) assert(dst[2*n-2] == .7f);
+    }
+    assert(dst[2*n-2] == .9f);
+
+    route.renew(2, t + seconds(1));
+    route.process(src, dst, tmp, n, t + seconds(1));
+    route.renew(0, t + seconds(1));
+    src[3] = .2f;
+    std::fill_n(dst, 2*n, .9f);
+    route.process(src, dst, tmp, n, t + seconds(1));
+    assert(dst[0] == .9f && dst[2*n-2] == .9f);
 }

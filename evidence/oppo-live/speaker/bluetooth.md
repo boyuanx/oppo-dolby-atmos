@@ -51,3 +51,36 @@ Surround 1. The panel still showed both sliders enabled. Moving Surround
 back to 0 left speaker width and shared Bass at 0 throughout. Playback was
 paused and the original media volume restored. This verified control changes
 and routing, not audible width or the behavior of other output types.
+
+## Studio 0.28.0 output and transition checks
+
+On the Find X9 Ultra, the updated combined module passed payload and
+overlay verification. The recovery guard was running. All Apple Music
+tests below used A2DP at zero media volume. The panel showed Bluetooth.
+
+- During 48 kHz 7.1.4 playback the popup remained visible and the adapter
+  logged Dolby profile IDs 0, 1, 2 and 3 in order. **Use Studio** activated
+  12-channel rendering. Returning to Music cleared the Studio selection
+  after 164 binaural blocks. Toggling power off and on restored the Dolby
+  Music control during playback.
+- With 44.1 kHz stereo, moving Bass from 1 to 2 updated only Bluetooth.
+  The speaker value stayed at 1. Returning Bass to 1 while paused persisted.
+  Switching off Bluetooth processing left the speaker enabled. Re-enabling
+  it restored direct stereo. The speaker profile stayed unset.
+- A first-start timeout delayed retry about 2.6 seconds. After adding
+  bounded retries, the final APK logged another timeout and selected
+  direct stereo 198 ms later (193 ms to the helper's A2DP report). The
+  next two starts had no timeout. The direct path counted 86, 100 and
+  103 blocks before the three respective clears. Playback ended paused
+  with the prior Bluetooth volume restored.
+
+Host tests covered settings migration and isolation, renderer selection,
+native transition weights and source changes. The three native suites
+passed with ASan and UBSan, and all 14 module tests passed. Muted route
+tests cannot establish whether a volume spike or muffled sound is gone.
+No gapless skip, acoustic comparison or reboot was tested in this run.
+
+After Bluetooth disconnected with playback paused, the system reported the
+speaker media route. The open panel changed to **Speaker** and restored
+the saved 7.1.4 editor with no selected Dolby profile. Speaker playback
+was not started.
