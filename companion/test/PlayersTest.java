@@ -11,6 +11,10 @@ public final class PlayersTest {
                 + " mutedState:none\n";
     }
 
+    private static String key(String rows) throws Exception {
+        return Players.inspect(new BufferedReader(new StringReader("players:\n" + rows + "\n")), 10157).track;
+    }
+
     private static void expect(int expected, String rows) throws Exception {
         String dump = "  players:\n" + rows + "\n  ducked players piids:\n" + track(10157, 99);
         int actual = Players.read(new BufferedReader(new StringReader(dump)), 10157);
@@ -47,6 +51,15 @@ public final class PlayersTest {
                 .replace("mutedState:none", "mutedState:none  FormatInfo{isSpatialized=true, "
                         + "channelMask=0x2d63f, sampleRate=48000}");
         String stereo = spatial.replace("true", "false").replace("0x2d63f", "0x3");
+        String pause = stereo.replace("started", "paused");
+        String active = key(stereo);
+        if (active == null || !active.equals(key(pause)) || key(pause + pause) != null
+                || key(pause + track(10158, 17)) != null || key(pause.replace("paused", "stopped")) != null)
+            throw new AssertionError("Only explicit, unambiguous pauses are reusable");
+        for (String changed : new String[]{spatial, pause.replace("2072", "2073"),
+                pause.replace("piid:31", "piid:32"), pause.replace("[2]", "[4]"),
+                pause.replace("10157", "10158"), pause.replace("sessionId:17", "sessionId:18")})
+            if (active.equals(key(changed))) throw new AssertionError("Stale track identity");
         route(stereo, true);
         route(stereo + spatial, false);
         route(stereo + track(10158, 17), false);

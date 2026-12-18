@@ -115,6 +115,26 @@ final class DedicatedEffect implements AutoCloseable {
 
     boolean txActive() { return txAdjustable() && (txWidth > 0 || txBass > 0); }
 
+    private int baseline;
+
+    void pause() {
+        if (!enabled || !effect.hasControl() || effect.setEnabled(false) != AudioEffect.SUCCESS)
+            throw new IllegalStateException("Could not disable Studio");
+        enabled = false;
+    }
+
+    boolean readyToResume() {
+        try {
+            baseline = verify(false);
+            // STOP resets DSP state. Replay settings and wait for a new HAL start.
+            levels = null;
+            txWidth = txBass = -1;
+            return true;
+        } catch (Exception stale) {
+            return false;
+        }
+    }
+
     int blocks() throws Exception {
         if (!enabled) throw new IllegalStateException("Inactive controller");
         int blocks = verify(true);
@@ -125,7 +145,7 @@ final class DedicatedEffect implements AutoCloseable {
             adjustable = false;
             android.util.Log.i("AtmosRoot", "Routed stereo unavailable, using EQ only");
         }
-        return blocks;
+        return blocks - baseline;
     }
 
     private void send(int id, int... args) throws Exception {

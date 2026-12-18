@@ -8,6 +8,10 @@ import java.util.concurrent.*;
 final class Playback {
     private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
 
+    static ScheduledFuture<?> schedule(Runnable task, long delayMs) {
+        return timer.schedule(task, delayMs, TimeUnit.MILLISECONDS);
+    }
+
     static String codec(int pid) {
         if (pid <= 0) return "";
         try {

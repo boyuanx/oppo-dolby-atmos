@@ -10,10 +10,12 @@ import java.util.regex.Pattern;
 final class Players {
     static final int UNAVAILABLE = -1, MULTIPLE = -2;
     private static final Pattern TRACK = Pattern.compile(
-            "type:android\\.media\\.AudioTrack +u/pid:(\\d+)/(\\d+) +state:started +"
+            "type:android\\.media\\.AudioTrack +u/pid:(\\d+)/(\\d+) +state:(started|paused) +"
             + "attr:AudioAttributes: +usage=USAGE_MEDIA +.* +sessionId:(\\d+)\\b");
 
     static final class Result {
+        // Only an unambiguous live or paused AudioTrack can supply a reuse key.
+        final String track;
         final int session, pid;
         final boolean stereo, atmos, routedStereo;
         int nativeChannels() {
@@ -21,9 +23,10 @@ final class Players {
         }
 
         Result(int id, boolean stereo) {
-            this(id, stereo, false, 0, false);
+            this(id, stereo, false, 0, false, null);
         }
-        Result(int id, boolean stereo, boolean atmos, int pid, boolean routedStereo) {
+        Result(int id, boolean stereo, boolean atmos, int pid, boolean routedStereo, String track) {
+            this.track = track;
             this.pid = id > 0 ? pid : 0;
             this.session = id;
             this.atmos = id > 0 && atmos && !stereo;
@@ -87,7 +90,8 @@ final class Players {
     static Result inspect(BufferedReader reader, int uid) throws IOException {
         boolean stereo = true, atmos = true, routedStereo = true;
         boolean players = false;
-        int found = 0, pid = 0;
+        int found = 0, pid = 0, candidates = 0, candidateSession = 0;
+        String track = null;
         Set<Integer> other = new HashSet<>();
         for (String line; (line = reader.readLine()) != null;) {
             line = line.trim();
@@ -97,22 +101,31 @@ final class Players {
             }
             if (line.startsWith("(not logged)")) line = line.substring(12).trim();
             if (line.isEmpty() || line.startsWith("ducked players piids:"))
-                return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid, routedStereo);
+                return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid, routedStereo,
+                        candidates == 1 && !other.contains(candidateSession) ? track : null);
             if (!line.startsWith("AudioPlaybackConfiguration piid:")) return new Result(UNAVAILABLE, false);
             Matcher m = TRACK.matcher(line);
             if (!m.find()) continue;
+            boolean paused = m.group(3).equals("paused");
             int id, process;
             try {
                 process = Integer.parseInt(m.group(2));
-                id = Integer.parseInt(m.group(3));
+                id = Integer.parseInt(m.group(4));
             } catch (NumberFormatException e) {
                 return new Result(UNAVAILABLE, false);
             }
             if (id == 0) continue;
             if (!m.group(1).equals(Integer.toString(uid))) {
-                other.add(id);
+                if (!paused) other.add(id);
                 continue;
             }
+            candidates++;
+            candidateSession = id;
+            // Include piid, output devices, UID/PID, session ID and the full format.
+            // Unknown or changed metadata simply forces a fresh insert.
+            if (line.matches("AudioPlaybackConfiguration piid:[0-9]+ deviceIds:\\[[0-9]+\\] .*FormatInfo\\{.*\\}"))
+                track = line.substring(0, m.start(3)) + line.substring(m.end(3));
+            if (paused) continue;
             if (found != 0 && found != id) return new Result(MULTIPLE, false);
             // ColorOS can route stereo through the shared spatializer thread.
             // The player mask selects the preset. The insert can be wider.

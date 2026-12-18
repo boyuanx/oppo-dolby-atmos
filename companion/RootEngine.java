@@ -15,6 +15,8 @@ public final class RootEngine implements AutoCloseable {
     private long codecTime;
     private String codec = "";
     private DedicatedEffect dedicated;
+    private String activeTrack;
+    private final PausedInsert paused = new PausedInsert();
     private boolean confirmed, routedStereo;
 
     public static void main(String[] args) {
@@ -72,7 +74,7 @@ public final class RootEngine implements AutoCloseable {
                 android.util.Log.w("AtmosRoot", "EQ update failed", e);
                 result = Monitor.FAILED;
             }
-            if (result <= 0) close();
+            if (result < 0) close();
             out.writeInt(result);
             out.writeInt(count);
             out.writeInt(blocks);
@@ -98,19 +100,36 @@ public final class RootEngine implements AutoCloseable {
         if (id > 0 && uid == waitingUid && id == waitingSession && (direct == 0 || direct == id)
                 && Playback.inStandby(uid, id)) return Monitor.FAILED;
         waitingUid = waitingSession = 0;
-        if (id <= 0) return id;
+        String track = direct == 0 && !player.routedStereo ? player.track : null;
+        if (id == 0) {
+            if (track != null && track.equals(activeTrack)) {
+                dedicated.pause();
+                bypass.close();
+                paused.put(track, dedicated);
+                dedicated = null;
+            } else {
+                paused.discardUnless(track);
+            }
+            clearActive();
+            return 0;
+        }
+        if (id < 0) return id;
         if (direct != 0 && direct != id) return Players.UNAVAILABLE;
         int n = player.nativeChannels();
         if (n == 0) return Monitor.FAILED;
         if (session != id || owner != uid || count != n || routedStereo != player.routedStereo) {
-            close();
-            if (!DedicatedEffect.available()) return Monitor.NO_ENGINE;
-            dedicated = new DedicatedEffect(id, n, player.routedStereo);
+            clearActive();
+            dedicated = paused.take(track);
+            if (dedicated == null) {
+                if (!DedicatedEffect.available()) return Monitor.NO_ENGINE;
+                dedicated = new DedicatedEffect(id, n, player.routedStereo);
+            }
             routedStereo = player.routedStereo;
             session = id;
             owner = uid;
             count = n;
         }
+        activeTrack = track;
         // Select on the detected session, before applying even the first block of settings.
         CurveSettings curve = n == ChannelMix.CHANNELS ? atmos : stereo;
         if (bands != curve.hz.length) {
@@ -143,6 +162,12 @@ public final class RootEngine implements AutoCloseable {
     }
 
     @Override public void close() {
+        paused.close();
+        clearActive();
+    }
+
+    private void clearActive() {
+        activeTrack = null;
         if (dedicated != null) dedicated.close();
         bypass.close();
         dedicated = null;
