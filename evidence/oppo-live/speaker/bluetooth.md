@@ -84,3 +84,50 @@ After Bluetooth disconnected with playback paused, the system reported the
 speaker media route. The open panel changed to **Speaker** and restored
 the saved 7.1.4 editor with no selected Dolby profile. Speaker playback
 was not started.
+
+## Stereo level difference · 0.28.0
+
+A quiet synthetic reference reproduced the difference on the OPPO. The
+AudioFlinger SPATIALIZER output was stereo A2DP, with one active test track
+and zero reported underruns. Media volume remained 40/160. The meter is
+50 ms digital power history, before headphone hardware. It cannot resolve
+individual sample peaks or determine acoustic SPL. No microphone or audio
+recording was used.
+
+A normal synthetic stereo track went to another mixer and was excluded.
+The [probe](../../../companion/test/OutputLevelTest.java) therefore supplies
+48 kHz 7.1.4 float with only front left and right populated, matching the
+stereo representation at the spatializer input. The reference combines
+120 and 440 Hz with 1600 Hz left and 2300 Hz right. It exercises the installed
+effect and renderer directly, independent of Apple Music and UI timing.
+
+| Stage | Settled output (dBFS) |
+| --- | ---: |
+| Dolby Music, flat 10-band insert, Bass and Surround zero | −22.1 |
+| Direct stereo, same insert | −39.4 |
+| Back to Dolby Music, same insert | −22.1 |
+| Dolby Music after insert removal | −22.1 |
+| Direct stereo before, during and after flat insert | −39.4 |
+
+The first Dolby pass rose over time, so the comparison uses settled windows.
+The Music headphone tuning enables volume leveling, intelligent EQ and
+virtualization. No individual Dolby stage was disabled in isolation. The
+measured 17.3 dB difference is specific to this quiet reference.
+
+With direct stereo held during EQ removal, pause faded to silence.
+Resuming with a simulated 180 ms delay before requesting direct output gave
+−32.2, −28.0, −25.5, −29.8 and −39.4 dBFS in successive 50 ms windows.
+Two new sessions replaced the common 440 Hz tone with 660 Hz at equal
+input power. Releasing direct stereo between sessions and requesting it
+200 ms after play produced a maximum of −22.0 dBFS around the change.
+Holding the same direct selection across those sessions gave a maximum
+of −39.4 dBFS. The fixed delays model a handoff. They do not measure
+a particular Apple Music skip.
+
+Build with `bash companion/test/build-level.sh`. This is an audible lab
+test for an idle, connected A2DP device with headphones removed, low volume
+and Dolby Music selected. Run the test jar alongside the matching installed
+APK using the root lab's app_process classpath. The main class is
+`local.audio.atmos.OutputLevelTest`. No arguments compares the two renderers,
+`stable` checks EQ removal and resume, and `change` and `hold` compare session
+handoffs. The lab releases the temporary renderer selection on exit.
