@@ -2,8 +2,14 @@
 
 ## Current state · 2026-12-18
 
+Studio 0.27.1 is installed with the same Bluetooth module. The Surround slider
+now follows the selected Bluetooth media output during pauses. A muted
+[slider test](evidence/oppo-live/speaker/bluetooth.md#studio-0271-slider-check)
+confirmed that the paused change took effect on resume without changing
+speaker Surround.
+
 Studio 0.27.0 and the combined module with Studio Bluetooth rendering are
-installed. The [muted A2DP check](evidence/oppo-live/speaker/bluetooth.md)
+the baseline for the [muted A2DP check](evidence/oppo-live/speaker/bluetooth.md), which
 confirmed two Apple Music 7.1.4 starts using the Studio binaural renderer
 and two 44.1 kHz stereo starts using direct stereo with Surround off.
 Keep Spatial enabled on the Bluetooth device for multichannel routing.

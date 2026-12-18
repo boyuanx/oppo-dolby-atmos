@@ -27,11 +27,15 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Bluetooth headphones
 
-With Studio 0.27.0 and the matching [combined module](../product/effect/studio_module/README.md),
+With Studio 0.27.1 and the matching [combined module](../product/effect/studio_module/README.md),
 leave Spatial enabled for the A2DP device so Android can offer Apple Music the
 multichannel path. Studio follows a single active Apple Music track automatically.
 
-- Stereo keeps EQ and Bass, with Surround temporarily off. If Android routes
+- Stereo keeps EQ and Bass. Surround defaults to off for Bluetooth and has
+  its own slider value while playing or paused. While paused the panel follows
+  Android’s selected media output. Bass remains shared. Selecting a saved
+  stereo preset applies its Surround value to the selected output.
+  If Android routes
   stereo through the spatializer, Studio passes the front pair directly.
 - 7.1.4 uses a fixed headphone renderer with short interaural delays, head
   shadow and simple elevation filters. It includes LFE and adds no room reverb.
