@@ -59,4 +59,29 @@ stereo, 7.1.4) started within the hold window with distinct effect IDs
 and advancing block counts. Stopping released the last insert. The
 temporary player was removed. Apple Music was left paused at the
 original position, media volume zero, with Studio monitoring and OReality
-enabled. No reboot or overnight run was performed on this build.
+enabled. The following reboot test used the same build.
+
+## KernelSU soft reboot and live Apple Music retest
+
+Kernel uptime continued while Android, the audio services, Studio and
+its root helper acquired new processes. Android logged BootReceiver
+and the foreground monitor start with reason BOOT_COMPLETED. The
+recovery monitor and guard survived. Module verification passed before
+and after playback. The same boot-started helper controlled both test
+sessions and Android recorded zero Studio panel launches.
+
+* “You” played as 44.1 kHz stereo. All four active snapshots showed
+  one consistent Studio effect ID with OReality disabled and idle.
+  All four pauses showed Studio disabled and OReality enabled.
+* The 2L navigation track played as spatialized 48 kHz 7.1.4 E-AC-3
+  JOC. Studio reused a different ID across its four starts. Dolby was
+  active on every playing sample. OReality remained enabled on the
+  separate standby mixer whose frame count stayed constant.
+* Each session retained its disabled insert during short pauses and
+  released it by the check after the five-second hold. Both mixers
+  showed zero partial and empty underruns across all 16 snapshots.
+  These samples verify processing states at volume zero. They do not
+  measure audible quality or millisecond transition timing.
+
+The temporary Play Next entry was removed. The original single-song
+queue and pre-reboot position of 106.277 seconds were restored.
