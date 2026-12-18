@@ -34,6 +34,16 @@ public final class PlayersTest {
     }
 
     public static void main(String[] args) throws Exception {
+        String bt = "Output thread name X (SPATIALIZER):\n Output devices: 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)\n"
+                + " activeTracks:1 configEvents:0 standby:no\n 61 yes 27630/ 10061 645081 45 A\n Effect ID 42:\n";
+        if (!Players.bluetooth(new BufferedReader(new StringReader(bt)), 42, true, 10061, 645081)
+                || !Players.bluetooth(new BufferedReader(new StringReader(bt.replace("SPATIALIZER", "MIXER"))), 42, false, 10061, 645081))
+            throw new AssertionError("Missed A2DP");
+        for (String wrong : new String[]{bt.replace("42", "43"), bt.replace("645081", "645082"), bt.replace("Tracks:1", "Tracks:2"),
+                bt.replace("BLUETOOTH_A2DP", "SPEAKER"), bt.replace("SPATIALIZER", "MIXER"),
+                bt.replace("Effect ID", "Local log:\n Effect ID")})
+            if (Players.bluetooth(new BufferedReader(new StringReader(wrong)), 42, true, 10061, 645081))
+                throw new AssertionError("Unsafe A2DP selection");
         String song = track(10157, 17);
         String clients = "Processes:\nPid: 2072\nClient:\nName: c2.dolby.eac3.decoder.eac3-joc\n"
                 + "Resources:\nnon-secure-codec/hw-audio-codec:[]:1\n";
