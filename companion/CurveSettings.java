@@ -90,10 +90,14 @@ final class CurveSettings {
         write(prefs.edit(), preset);
     }
 
-    void restore(SharedPreferences target) {
+    void restore(SharedPreferences target, boolean bluetooth) {
         SharedPreferences.Editor out = target.edit().putString(mixKey(), mix.encode())
                 .putBoolean("advanced", advanced).putBoolean("pro", pro);
-        if (surround >= 0) out.remove("txPreset").putInt("txWidth", surround).putInt("txBass", bass);
+        if (surround >= 0) {
+            // Bluetooth presets must preserve the legacy speaker width fallback.
+            if (!bluetooth) out.remove("txPreset");
+            out.putInt(bluetooth ? "txBluetoothWidth" : "txWidth", surround).putInt("txBass", bass);
+        }
         write(out, 3);
     }
 

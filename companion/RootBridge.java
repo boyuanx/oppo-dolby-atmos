@@ -62,18 +62,19 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply sync(int uid, int session, CurveSettings curve) throws IOException {
-        return sync(uid, session, curve, curve, 0, 0, SpatialProfile.UNSET, false);
+        return sync(uid, session, curve, curve, 0, 0, 0, SpatialProfile.UNSET, false);
     }
 
-    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int bass, int profile, boolean lfe) throws IOException {
+    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass, int profile, boolean lfe) throws IOException {
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
-        if (!DedicatedEffect.validTx(width, bass)) throw new IOException("Invalid Dolby Mobile settings");
+        if (!DedicatedEffect.validTx(width, bass) || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException("Invalid Dolby Mobile settings");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
             out.writeByte(stereo.hz.length);
             out.writeInt(uid);
             out.writeInt(session);
             out.writeByte(width);
+            out.writeByte(wirelessWidth);
             out.writeByte(bass);
             out.writeByte(profile);
             out.writeBoolean(lfe);

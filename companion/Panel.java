@@ -11,6 +11,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.*;
 import static local.audio.atmos.Studio.*;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.audiofx.AudioEffect;
 import android.os.Bundle;
 import android.text.SpannableString;
@@ -591,7 +595,7 @@ public final class Panel extends Activity {
     }
 
     private void applyPreset(PresetLibrary saved, String name) {
-        if (!saved.select(Monitor.prefs(this), name)) {
+        if (!saved.select(Monitor.prefs(this), name, bluetoothStereo())) {
             notice("Presets changed. Select a preset again.");
             presetControls();
             return;
@@ -634,10 +638,28 @@ public final class Panel extends Activity {
         return card;
     }
 
+    // A paused player has no live insert. Follow the selected media route until it resumes.
+    private boolean bluetoothStereo() {
+        if (manual) return false;
+        if (Monitor.state() > 0) return Monitor.bluetooth();
+        AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
+        java.util.List<AudioDeviceInfo> devices = getSystemService(AudioManager.class).getAudioDevicesForAttributes(media);
+        return devices.size() == 1 && devices.get(0).getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
+    }
+
+    private final AudioDeviceCallback routes = new AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { if (resumed) showStatus(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { if (resumed) showStatus(); }
+    };
+
+    private int surroundValue() {
+        return bluetoothStereo() ? Monitor.bluetoothWidth(Monitor.global(this)) : Monitor.txValue(this, "txWidth");
+    }
+
     private CurveSettings snapshot() {
         CurveSettings curve = new CurveSettings(Monitor.prefs(this));
         if (!Monitor.spatial(this)) {
-            curve.surround = Monitor.txValue(this, "txWidth");
+            curve.surround = surroundValue();
             curve.bass = Monitor.txValue(this, "txBass");
         }
         return curve;
@@ -961,10 +983,13 @@ public final class Panel extends Activity {
             public void onProgressChanged(SeekBar s, int value, boolean user) {
                 s.setStateDescription("Position " + (value + 1) + " of 4");
                 if (!user || manual || surround || !s.isEnabled()) return;
-                model.surround = Monitor.bluetooth() ? Monitor.txValue(Panel.this, "txWidth") : mobileSurround.getProgress();
+                model.surround = mobileSurround.getProgress();
                 model.bass = naturalBass.getProgress();
-                Monitor.global(Panel.this).edit().remove("txPreset")
-                        .putInt("txWidth", model.surround).putInt("txBass", model.bass).apply();
+                SharedPreferences.Editor edit = Monitor.global(Panel.this).edit();
+                if (s == mobileSurround)
+                    edit.putInt(bluetoothStereo() ? "txBluetoothWidth" : "txWidth", value);
+                else edit.putInt("txBass", value);
+                edit.apply();
                 select();
                 Monitor.update();
                 refresh();
@@ -1106,6 +1131,7 @@ public final class Panel extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        getSystemService(AudioManager.class).registerAudioDeviceCallback(routes, null);
         roomClip.post(this::updateRoomBlend);
         if (editor.getChildCount() == 0) buildEditor();
         else if (boundBank == Monitor.prefs(this)) bindCurve(false);
@@ -1116,6 +1142,7 @@ public final class Panel extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        getSystemService(AudioManager.class).unregisterAudioDeviceCallback(routes);
         profilePopup.dismiss();
         stopRoomMotion();
         super.onPause();
@@ -1198,9 +1225,9 @@ public final class Panel extends Activity {
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;
         boolean adjustable = !manual && !spatial && (!stereo || Monitor.txAdjustable());
-        mobileSurround.setEnabled(adjustable && !bluetooth);
+        mobileSurround.setEnabled(adjustable);
         naturalBass.setEnabled(adjustable);
-        mobileSurround.setProgress(bluetooth ? 0 : Monitor.txValue(this, "txWidth"));
+        mobileSurround.setProgress(surroundValue());
         naturalBass.setProgress(Monitor.txValue(this, "txBass"));
         stereoRoom.setControls(stereo && !adjustable ? 0 : mobileSurround.getProgress(),
                 stereo && !adjustable ? 0 : naturalBass.getProgress());
@@ -1211,7 +1238,7 @@ public final class Panel extends Activity {
                 else if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
                 text += "  ·  Stereo";
-                if (bluetooth) text += "  ·  Surround off";
+                if (bluetooth && mobileSurround.getProgress() == 0) text += "  ·  Surround off";
                 else if (!adjustable) text += "  ·  EQ only";
                 else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
             }

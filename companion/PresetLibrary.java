@@ -85,9 +85,13 @@ final class PresetLibrary {
     }
 
     boolean select(SharedPreferences prefs, String name) {
+        return select(prefs, name, false);
+    }
+
+    boolean select(SharedPreferences prefs, String name, boolean bluetooth) {
         CurveSettings curve = entries.get(name);
         if (curve == null || !fresh(prefs)) return false;
-        curve.restore(prefs);
+        curve.restore(prefs, bluetooth);
         edit(prefs).putString(key(curve.hz.length), name).apply();
         return true;
     }

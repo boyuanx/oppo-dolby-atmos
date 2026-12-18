@@ -11,7 +11,7 @@ public final class ProfilePipeTest {
         try (RootBridge bridge = new RootBridge(child)) {
             for (int profile : new int[]{-1, 2, 1, 3, 0, -1}) {
                 boolean lfe = profile == 2 || profile == 3;
-                RootBridge.Reply reply = bridge.sync(uid, 0, flat, flat, 0, 0, profile, lfe);
+                RootBridge.Reply reply = bridge.sync(uid, 0, flat, flat, 0, 0, 0, profile, lfe);
                 int expected = profile < 0 || "dolby".equals(args[2]) ? profile : SpatialProfile.UNAVAILABLE;
                 System.out.println("request=" + profile + " reply=" + reply.profile + " session=" + reply.status);
                 if (reply.profile != expected || reply.status != 0) throw new AssertionError();

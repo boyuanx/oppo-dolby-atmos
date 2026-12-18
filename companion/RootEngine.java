@@ -4,7 +4,7 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x4551000c;
+    static final int VERSION = 0x4551000d;
     static final int PROFILE_ONLY = 1;
     private final SpatialProfile spatial = new SpatialProfile();
     private final StereoBypass bypass = new StereoBypass();
@@ -49,15 +49,16 @@ public final class RootEngine implements AutoCloseable {
                 continue;
             }
             int uid = in.readInt(), direct = in.readInt();
-            int width = in.readByte(), bass = in.readByte(), profile = in.readByte();
+            int width = in.readByte(), wirelessWidth = in.readByte(), bass = in.readByte(), profile = in.readByte();
             if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
             boolean lfe = in.readBoolean();
-            if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)) throw new IOException();
+            if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)
+                    || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
             CurveSettings stereo = readCurve(in, mode);
             CurveSettings atmos = readCurve(in, in.readUnsignedByte());
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, stereo, atmos, width, bass);
+                result = sync(uid, direct, stereo, atmos, width, wirelessWidth, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
                     if (!confirmed && blocks > 0) {
@@ -97,7 +98,7 @@ public final class RootEngine implements AutoCloseable {
         return new CurveSettings(values, in.readShort(), in.readUTF());
     }
 
-    private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int bass) throws Exception {
+    private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
         int id = player.session;
         if (id > 0 && uid == waitingUid && id == waitingSession && (direct == 0 || direct == id)
@@ -154,10 +155,11 @@ public final class RootEngine implements AutoCloseable {
         boolean spatialized = routedStereo || n == 12;
         bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id);
         int layout = bluetooth && spatialized && spatial.hasRenderer() ? n : 0;
-        dedicated.apply(levels, trims, mute, bluetooth ? 0 : width, bass);
+        int appliedWidth = bluetooth ? (n == 2 ? wirelessWidth : 0) : width;
+        dedicated.apply(levels, trims, mute, appliedWidth, bass);
         if (bluetoothLayout != layout || (!confirmed && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " renderer channels=" + layout
-                    + " surround=" + (bluetooth ? 0 : width));
+                    + " surround=" + appliedWidth);
         bluetoothLayout = layout;
         long now = android.os.SystemClock.elapsedRealtime();
         if (n != ChannelMix.CHANNELS) {

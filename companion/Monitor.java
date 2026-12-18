@@ -85,6 +85,11 @@ public final class Monitor extends Service {
         return value >= 0 && value <= 3 ? value : fallback;
     }
 
+    static int bluetoothWidth(SharedPreferences settings) {
+        int value = settings.getInt("txBluetoothWidth", 0);
+        return value >= 0 && value <= 3 ? value : 0;
+    }
+
     static String codec() { return running == null ? "" : running.codec; }
 
     static int channels() { return running == null ? 0 : running.channels; }
@@ -211,6 +216,7 @@ public final class Monitor extends Service {
         CurveSettings stereo = new CurveSettings(bank(this, false));
         CurveSettings atmos = new CurveSettings(bank(this, true));
         int width = txValue(this, "txWidth");
+        int wirelessWidth = bluetoothWidth(global(this));
         int bass = txValue(this, "txBass");
         boolean lfe = includeLfe(this);
         int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
@@ -229,7 +235,7 @@ public final class Monitor extends Service {
                     }
                 }
                 RootBridge.Reply response = uid >= 10000
-                        ? bridge.sync(uid, requested, stereo, atmos, width, bass, profile, lfe)
+                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe)
                         : bridge.profileOnly(profile, lfe);
                 sent = response.profile;
                 next = response.status;
