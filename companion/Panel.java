@@ -1177,7 +1177,9 @@ public final class Panel extends Activity {
         if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
             presets.getChildAt(i).setEnabled(!manual);
         int id = Monitor.state();
-        showSpatialProfile(on, id);
+        profileToggle.setVisibility(spatial ? View.VISIBLE : View.GONE);
+        if (spatial) showSpatialProfile(on, id);
+        else profilePopup.dismiss();
         String text;
         if (manual) text = "Turn on the equalizer for this player";
         else if (!on) text = "Off  ·  Your settings are saved";
