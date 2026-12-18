@@ -68,7 +68,13 @@ public final class PlayersTest {
         route(routedStereo, true);
         if (!Players.inspect(new BufferedReader(new StringReader("players:\n" + routedStereo + "\n")),
                 10157).routedStereo) throw new AssertionError("Expected spatializer route");
-        route(routedStereo.replace("48000", "44100"), false);
+        String bluetooth = routedStereo.replace("48000", "44100");
+        route(bluetooth, true);
+        if (!Players.inspect(new BufferedReader(new StringReader("players:\n" + bluetooth + "\n")),
+                10157).routedStereo) throw new AssertionError("Expected spatialized 44.1 kHz stereo");
+        route(bluetooth.replace("44100", "96000"), false);
+        route(bluetooth.replace("0x3", "0x3f"), false);
+        route(bluetooth + track(10158, 17), false);
         route(routedStereo + stereo, true);
         route(routedStereo + spatial, false);
         route(routedStereo + track(10158, 17), false);

@@ -129,7 +129,10 @@ final class Players {
             if (found != 0 && found != id) return new Result(MULTIPLE, false);
             // ColorOS can route stereo through the shared spatializer thread.
             // The player mask selects the preset. The insert can be wider.
-            boolean routed = line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=48000}");
+            // A2DP can spatialize a 44.1 kHz player on a 48 kHz mixer.
+            // DedicatedEffect verifies the actual insert rate and mask before enabling.
+            boolean routed = line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=48000}")
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=44100}");
             routedStereo &= routed;
             stereo &= routed || line.contains("FormatInfo{isSpatialized=false, channelMask=0x3,");
             atmos &= line.contains("FormatInfo{isSpatialized=true, channelMask=0x2d63f, sampleRate=48000}");
