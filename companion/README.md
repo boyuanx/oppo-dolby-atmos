@@ -9,11 +9,10 @@ adb install -r build/AtmosEQ.apk
 
 For initial setup, open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
 
-Studio resumes playback monitoring after Android sends
-`BOOT_COMPLETED` if the EQ switch is on. It starts the foreground service
-without opening the panel or reusing a previous audio session. Switching
-the EQ off also disables automatic startup. This was verified with the
-EQ enabled during a KernelSU soft reboot on the Find X9 Ultra.
+Studio starts the monitor after Android sends `BOOT_COMPLETED` if either
+output has processing enabled. Turning both outputs off stops automatic
+startup. With one output off, the monitor stays available to detect a route
+change. Boot behavior with separate settings has not been tested.
 
 ## Release build
 
@@ -25,31 +24,40 @@ bash companion/build.sh --release /absolute/path/to/keystore alias
 
 The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
 
+## Output settings
+
+Studio 0.28.0 shows the media output beside the app name while playing and
+paused. Bluetooth and the phone speaker have separate power, Bass, Surround,
+EQ modes, curves, presets, channel adjustments and Dolby preferences. All
+Bluetooth devices share one set. Wired, USB and other non-Bluetooth outputs
+use the speaker settings. The first launch copies existing settings into the
+Bluetooth banks, retaining the previous Bluetooth Surround value. Subsequent
+changes stay on the selected output. Preset imports and exports stay with
+the output selected when the document picker opened.
+
 ## Bluetooth headphones
 
-With Studio 0.27.1 and the matching [combined module](../product/effect/studio_module/README.md),
-leave Spatial enabled for the A2DP device so Android can offer Apple Music the
-multichannel path. Studio follows a single active Apple Music track automatically.
+Leave Spatial enabled on the A2DP device so Android can offer Apple Music
+the multichannel path. The matching [combined module](../product/effect/studio_module/README.md)
+supports these modes during single-track Apple Music playback.
 
-- Stereo keeps EQ and Bass. Surround defaults to off for Bluetooth and has
-  its own slider value while playing or paused. While paused the panel follows
-  Android’s selected media output. Bass remains shared. Selecting a saved
-  stereo preset applies its Surround value to the selected output.
-  If Android routes
-  stereo through the spatializer, Studio passes the front pair directly.
-- 7.1.4 uses a fixed headphone renderer with short interaural delays, head
-  shadow and simple elevation filters. It includes LFE and adds no room reverb.
-  Dolby profiles and the speaker LFE switch do not tune this renderer.
-- Studio does not change the system Spatial preference. The renderer has no
-  head tracking or personalized calibration. It assumes headphones even if
-  the A2DP destination is a Bluetooth speaker.
+- Stereo passes the front pair directly after EQ and optional Dolby Mobile
+  processing. Move Surround to the leftmost stop to turn off widening.
+- Bluetooth 7.1.4 starts on Dolby Music. The popup lets you switch among
+  Dynamic, Movie, Music and Voice during playback. Each uses Dolby output.
+- **Use Studio** selects the alternative fixed binaural renderer with short
+  interaural delays, head shadow and elevation filters. It includes LFE and
+  has no room reverb, personalized calibration or head tracking. Pick a Dolby
+  profile to return. **Include LFE** is a speaker-only control.
 
-The adapter still runs Dolby in parallel for fallback. A 512-frame transition
-blends in Studio after detection. There can be a brief period of Dolby processing
-at startup. A route change, stop or eight seconds without a refreshed layout
-clears or expires the selection. Unexpected non-front samples in direct mode
-send the entire block to Dolby and suppress direct mode until the selection
-changes or expires. No playback audio is recorded.
+The module keeps Dolby running for fallback. A cleared Studio layout holds
+for up to 80 ms of queued audio and fades over 512 frames at 48 kHz.
+Unexpected surround samples in stereo mode go directly to Dolby. A new
+device, stop or reset clears the selection. Layout leases expire after eight
+seconds without renewal. The companion also rechecks a Bluetooth pause after
+80 ms before releasing the insert, and requests flat EQ and zero stereo
+enhancement on shutdown before releasing it. This does not guarantee equal
+loudness between renderers or processing from the first sample of a song.
 
 ## Modes
 
@@ -81,7 +89,7 @@ those three profiles on the built-in speakers. Movie and headphones are
 unchanged. The switch is saved separately from the selected profile and
 applies while the EQ is running. Update both the module and the app.
 
-Tap **Clear** to remove the saved selection and keep the current
+On the speaker, tap **Clear** to remove the saved selection and keep the current
 setting on the effect. You can save a profile with the EQ off. Atmos EQ
 sends the command only while the EQ is on and a matching Dolby output is
 available.

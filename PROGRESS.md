@@ -2,7 +2,14 @@
 
 ## Current state · 2026-12-18
 
-Studio 0.27.1 is installed with the same Bluetooth module. The Surround slider
+Studio 0.28.0 and the updated combined module are installed. The panel
+shows the selected output. Bluetooth and speakers now have independent
+settings. Bluetooth 7.1.4 defaults to Dolby Music with Studio binaural
+available from the profile popup. See the [muted playback checks](evidence/oppo-live/speaker/bluetooth.md#studio-0280-output-and-transition-checks).
+Audible tone and transition levels, gapless song changes and startup
+after reboot remain unverified on this build.
+
+Studio 0.27.1 was tested with the previous Bluetooth module. The Surround slider
 now follows the selected Bluetooth media output during pauses. A muted
 [slider test](evidence/oppo-live/speaker/bluetooth.md#studio-0271-slider-check)
 confirmed that the paused change took effect on resume without changing
