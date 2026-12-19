@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-shell:
+    name: Python and shell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run Python unit tests
+        run: |
+          for dir in \
+            drm \
+            module \
+            product \
+            product/cross \
+            product/effect/dap \
+            product/effect/dap/dms \
+            product/effect/studio_module \
+            product/isolated \
+            public_probe \
+            runtime; do
+            echo "=== $dir ==="
+            python3 -B -m unittest discover -s "$dir" -p 'test_*.py'
+          done
+
+      - name: Run spatializer shell tests
+        run: |
+          bash product/effect/spatial/live_idle_test.sh
+          bash product/effect/spatial/oppo_spatializer_trial_test.sh
+
+      - name: Check shell script syntax
+        run: |
+          while IFS= read -r -d '' file; do
+            bash -n "$file"
+          done < <(git ls-files -z '*.sh')
+
+      - name: Check UTF-8 and LF line endings
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          text_exts = {
+              ".java", ".cpp", ".h", ".c", ".inc", ".py", ".sh", ".md",
+              ".xml", ".yml", ".yaml", ".csv", ".txt", ".json", ".cil",
+              ".rc", ".prop", ".aidl",
+          }
+          crlf, bad_utf8 = [], []
+          for name in subprocess.check_output(["git", "ls-files"]).decode().splitlines():
+              path = pathlib.Path(name)
+              if path.suffix.lower() not in text_exts or not path.is_file():
+                  continue
+              data = path.read_bytes()
+              if b"\r" in data:
+                  crlf.append(name)
+              try:
+                  data.decode("utf-8")
+              except UnicodeDecodeError:
+                  bad_utf8.append(name)
+          if crlf or bad_utf8:
+              print("CRLF:", crlf, file=sys.stderr)
+              print("Bad UTF-8:", bad_utf8, file=sys.stderr)
+              sys.exit(1)
+          print("UTF-8 and LF check passed")
+          PY
+
+  native-cpp:
+    name: Native C++ (ASan/UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure clang++ is available
+        run: |
+          if ! command -v clang++ >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang
+          fi
+          clang++ --version
+
+      - name: Run C++ host tests with sanitizers
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for test_src in \
+            product/effect/parametric_test.cpp \
+            product/effect/spatial/bluetooth_route_test.cpp \
+            product/effect/spatial/speaker_lfe_test.cpp \
+            product/effect/spatial/bluetooth_render_test.cpp \
+            product/effect/spatial/bridge_test.cpp \
+            product/effect/spatial/stock_ring_test.cpp \
+            product/effect/spatial/framework/level_test.cpp \
+            product/effect/spatial/framework/session_gate_test.cpp \
+            product/effect/spatial/profiles/reflections_test.cpp; do
+            echo "=== $test_src ==="
+            clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined "$test_src" -o "$tmp/test"
+            "$tmp/test"
+          done
+          echo "=== product/effect/spatial/profiles/render_test.cpp ==="
+          clang++ -std=c++20 -O2 -Wall -Werror -pthread -fsanitize=address,undefined \
+            product/effect/spatial/profiles/render_test.cpp -o "$tmp/render_test"
+          "$tmp/render_test"
+
+  companion:
+    name: Companion tests and APK
+    runs-on: ubuntu-latest
+    env:
+      LAYOUTLIB_URL: https://dl.google.com/dl/android/maven2/com/android/tools/layoutlib/layoutlib/16.1.0-jdk17/layoutlib-16.1.0-jdk17.jar
+      LAYOUTLIB_SHA256: cc2f6e01c9d5904b0896a3d66d8b1b169ea8163d762d1ddd3c51548c72ca6182
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK 36 and build-tools 36.0.0
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Cache layoutlib JAR
+        id: layoutlib-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ci/layoutlib.jar
+          key: layoutlib-${{ env.LAYOUTLIB_SHA256 }}
+
+      - name: Download and verify layoutlib JAR
+        run: |
+          mkdir -p "$HOME/.cache/ci"
+          jar="$HOME/.cache/ci/layoutlib.jar"
+          if [[ ! -f "$jar" ]]; then
+            curl -fsSL -o "$jar" "$LAYOUTLIB_URL"
+          fi
+          echo "$LAYOUTLIB_SHA256  $jar" | sha256sum -c -
+
+      - name: Run companion host tests
+        run: LAYOUTLIB_JAR="$HOME/.cache/ci/layoutlib.jar" bash companion/test/host.sh
+
+      - name: Build test jars and companion APK
+        run: |
+          bash companion/test/build-root.sh
+          bash companion/test/build-level.sh
+          bash companion/build.sh
+
+      - name: Upload companion APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtmosEQ-apk
+          path: build/AtmosEQ.apk
+          retention-days: 7
