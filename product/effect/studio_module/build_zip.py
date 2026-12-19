@@ -18,7 +18,7 @@ FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
-LFE_PIN = "9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d"
+LFE_PIN = "f2488fbb6d7700811582701ce8a6ba58e174ad99f606d87552cb5a4905f81933"
 LFE_LIB = "libstudiolfe.so"
 
 

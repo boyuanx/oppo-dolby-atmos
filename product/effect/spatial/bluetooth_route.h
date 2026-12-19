@@ -6,8 +6,10 @@
 namespace studio {
 class BluetoothRoute {
     using Clock = std::chrono::steady_clock;
+    static constexpr int kDrainFrames = 4800; // 100 ms at 48 kHz
     Clock::time_point hintExpires{}, stereoGraceUntil{};
     int hint = 0;
+    int drainFrames = 0;
     bool dolbyLatched = false;
     bool stereoEnteredDirect = false;
     float directWeight = 1.f;
@@ -65,12 +67,13 @@ public:
         if (hasNonFront(src, frames)) {
             dolbyLatched = true;
             if (hint == 2 && (stereoEnteredDirect || now >= stereoGraceUntil)) hint = 0;
-            directWeight = 0.f;
+            drainFrames = kDrainFrames;
             ++dolbyBlocks;
-            return Path::Dolby;
+            return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
         }
         if (hint == 12) {
             dolbyLatched = true;
+            drainFrames = kDrainFrames;
             ++dolbyBlocks;
             return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
         }
@@ -78,14 +81,15 @@ public:
             dolbyLatched = false;
             stereoEnteredDirect = true;
             ++directBlocks;
-            return directWeight < 1.f ? Path::FadeToDirect : Path::Direct;
+            return (directWeight < 1.f || drainFrames > 0) ? Path::FadeToDirect : Path::Direct;
         }
         if (dolbyLatched) {
+            drainFrames = kDrainFrames;
             ++dolbyBlocks;
             return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
         }
         ++directBlocks;
-        return directWeight < 1.f ? Path::FadeToDirect : Path::Direct;
+        return (directWeight < 1.f || drainFrames > 0) ? Path::FadeToDirect : Path::Direct;
     }
 
     void finish(Path path, const float* src, float* dst, int frames) {
@@ -116,6 +120,7 @@ public:
                 dst[j] = directWeight == 1.f ? dry : directWeight * dry + (1.f - directWeight) * safe(dst[j]);
             }
         }
+        if (drainFrames > 0) drainFrames = std::max(0, drainFrames - frames);
     }
 };
 }

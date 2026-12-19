@@ -54,8 +54,8 @@ struct SpeakerMix {
     }
 
     bool enabled() const {
-        // Movie's own virtualizer already renders the LFE channel.
-        return includeLfe && speaker && (profile == 0 || profile == 2 || profile == 3);
+        // Surround-boost speaker profiles already render LFE via Dolby's speaker virtualizer.
+        return includeLfe && speaker && profile >= 0 && profile < 8 && (profile & 1) == 0;
     }
 
     // 48 kHz float 7.1.4 only. The input LFE is already band-limited.
