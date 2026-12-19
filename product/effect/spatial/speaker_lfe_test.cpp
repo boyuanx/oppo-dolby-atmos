@@ -13,13 +13,13 @@ int main() {
     assert(!mix.enabled());
     mix.speaker = true;
     assert(!mix.enabled());
-    for (int profile : {0, 1, 2, 3, 4, -1}) {
+    for (int profile : {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8}) {
         int32_t param[]{0, 4, 4, 0x100, profile};
         assert(mix.parameter(param, sizeof(param)) == Action::Forward);
         assert(!mix.enabled());
         assert(mix.parameter(on, sizeof(on)) == Action::Local);
         assert(mix.parameter(invalid, sizeof(invalid)) == Action::Invalid);
-        assert(mix.enabled() == (profile == 0 || profile == 2 || profile == 3));
+        assert(mix.enabled() == (profile >= 0 && profile < 8 && (profile & 1) == 0));
         mix.speaker = false;
         assert(!mix.enabled());
         mix.speaker = true;

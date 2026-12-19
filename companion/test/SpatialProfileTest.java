@@ -15,15 +15,35 @@ final class SpatialProfileTest {
         check(!SpatialProfile.matches(stock, type, "Spatializer", "Dolby Laboratories"));
         check(!SpatialProfile.matches(type, type, "Spatializer", "Oplus Holdings Corp."));
         check(!SpatialProfile.matches(type, type, "Other", "Dolby Laboratories"));
-        for (int i = -128; i <= 127; ++i) check(SpatialProfile.valid(i) == (i >= 1 && i <= 3));
-        check(SpatialProfile.IDS.length == SpatialProfile.NAMES.length);
-        check(SpatialProfile.indexOf(-1) == -1 && SpatialProfile.name(-1) == null);
-        check(SpatialProfile.indexOf(0) == -1 && SpatialProfile.name(0) == null);
-        check(SpatialProfile.indexOf(1) == 0 && "Movie".equals(SpatialProfile.name(1)));
-        check(SpatialProfile.indexOf(2) == 1 && "Music".equals(SpatialProfile.name(2)));
-        check(SpatialProfile.indexOf(3) == 2 && "Voice".equals(SpatialProfile.name(3)));
-        check(SpatialProfile.indexOf(4) == -1 && SpatialProfile.name(4) == null);
+        for (int i = -128; i <= 127; ++i) check(SpatialProfile.valid(i) == (i >= 0 && i < 8));
+        check(SpatialProfile.IDS.length == 8);
+        for (int i = 0; i < 8; ++i) check(SpatialProfile.IDS[i] == i);
+        for (boolean sb : new boolean[]{false, true}) {
+            for (boolean lv : new boolean[]{false, true}) {
+                for (boolean ieq : new boolean[]{false, true}) {
+                    int id = SpatialProfile.encode(sb, lv, ieq);
+                    check(SpatialProfile.valid(id));
+                    check(SpatialProfile.hasSurround(id) == sb);
+                    check(SpatialProfile.hasLeveler(id) == lv);
+                    check(SpatialProfile.hasIeq(id) == ieq);
+                }
+            }
+        }
+        check(SpatialProfile.label(-1) == null && SpatialProfile.label(8) == null);
+        check("pure".equals(SpatialProfile.label(0)));
+        check("surround".equals(SpatialProfile.label(1)));
+        check("leveler".equals(SpatialProfile.label(2)));
+        check("surround+leveler".equals(SpatialProfile.label(3)));
+        check("ieq".equals(SpatialProfile.label(4)));
+        check("surround+ieq".equals(SpatialProfile.label(5)));
+        check("leveler+ieq".equals(SpatialProfile.label(6)));
+        check("surround+leveler+ieq".equals(SpatialProfile.label(7)));
+        check("Pure".equals(SpatialProfile.summary(false, false)));
+        check("Surround".equals(SpatialProfile.summary(true, false)));
+        check("Leveler".equals(SpatialProfile.summary(false, true)));
+        check("Surround + Level".equals(SpatialProfile.summary(true, true)));
         check(SpatialProfile.NATIVE_ROUTE_HASH.length() == 64);
+        check(SpatialProfile.NATIVE_ROUTE_HASH_V4.length() == 64);
         check(SpatialProfile.NATIVE_ROUTE_HASH_V3.length() == 64);
         check(SpatialProfile.rendererLayout(2, false) == 2 && SpatialProfile.rendererLayout(2, true) == 2);
         check(SpatialProfile.rendererLayout(12, false) == 0 && SpatialProfile.rendererLayout(12, true) == 12);
@@ -32,6 +52,8 @@ final class SpatialProfileTest {
         String legacy2 = "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829";
         check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH) == 2);
         check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH) == 12);
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V4) == 2);
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V4) == 12);
         check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V3) == 2);
         check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V3) == 12);
         check(SpatialProfile.bluetoothHint(2, legacy1) == 2);
@@ -40,9 +62,8 @@ final class SpatialProfileTest {
         check(SpatialProfile.bluetoothHint(12, legacy2) == 0);
         check(SpatialProfile.bluetoothHint(2, "unknown") == 0);
         check(SpatialProfile.bluetoothHint(12, "") == 0);
-        check(String.join(",", SpatialProfile.NAMES).equals("Movie,Music,Voice"));
-        check(new SpatialProfile().apply(0, true) == SpatialProfile.FAILED);
-        check(new SpatialProfile().apply(4, true) == SpatialProfile.FAILED);
+        check(new SpatialProfile().apply(8, true) == SpatialProfile.FAILED);
+        check(new SpatialProfile().apply(-2, true) == SpatialProfile.FAILED);
         System.out.println("Spatial profile tests passed");
     }
 }

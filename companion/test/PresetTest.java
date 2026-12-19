@@ -19,6 +19,7 @@ public final class PresetTest {
                         values.remove(args[0]);
                         return proxy;
                     }
+                    if (name.equals("contains")) return values.containsKey(args[0]);
                     if (name.equals("getAll")) return new HashMap<>(values);
                     if (name.startsWith("get")) return values.getOrDefault(args[0], args[1]);
                     if (name.startsWith("put")) {
@@ -85,9 +86,15 @@ public final class PresetTest {
         PresetLibrary old = PresetLibrary.load(stereo);
         if (!old.store(stereo, "Legacy", curve(10), false) || !old.select(stereo, "Legacy"))
             throw new AssertionError("Legacy selection");
+        stereo.edit().putBoolean("spatialToggles", true).putBoolean("spatialSurround", true)
+                .putBoolean("spatialLeveler", true).putBoolean("spatialIeq", true)
+                .putBoolean("includeLfe", true).putInt("spatialProfile", 2).apply();
         PresetLibrary.seedSpatial(stereo, spatial);
         PresetLibrary copy = PresetLibrary.load(spatial);
-        if (!"Legacy".equals(copy.selected(spatial, 10)) || new CurveSettings(spatial).hz.length != 10)
+        if (!"Legacy".equals(copy.selected(spatial, 10)) || new CurveSettings(spatial).hz.length != 10
+                || spatial.contains("spatialToggles") || spatial.contains("spatialSurround")
+                || spatial.contains("spatialLeveler") || spatial.contains("spatialIeq")
+                || spatial.contains("spatialProfile") || spatial.contains("includeLfe"))
             throw new AssertionError("Migration");
         if (!old.store(stereo, "Room", curve(5), false) || !old.select(stereo, "Room")
                 || !copy.store(spatial, "Room", curve(31), false) || !copy.select(spatial, "Room")
@@ -113,7 +120,12 @@ public final class PresetTest {
             OutputSettings.migrate(speaker, bt, spatial);
             if (bt.getInt("txBass", 0) != 2 || bt.getLong("revision", 0) != 4L
                     || !bt.getBoolean("enabled", false) || !"original".equals(bt.getString("ten.mix", ""))
-                    || (!spatial && bt.getInt("spatialProfile", -1) != 2))
+                    || (!spatial && (bt.contains("spatialProfile")
+                            || !bt.getBoolean("spatialToggles", false)
+                            || bt.getBoolean("spatialSurround", true)
+                            || bt.getBoolean("spatialLeveler", true)
+                            || bt.getBoolean("spatialIeq", true)
+                            || bt.getBoolean("includeLfe", true))))
                 throw new AssertionError("Output migration");
             bt.edit().putInt("txBass", 0).putBoolean("enabled", false).putString("ten.mix", "new").apply();
             OutputSettings.migrate(speaker, bt, spatial);

@@ -9,8 +9,8 @@ public final class ProfilePipeTest {
         CurveSettings flat = new CurveSettings(new int[10], 0, new ChannelMix(10).encode());
         Process child = new ProcessBuilder("/system/bin/sh", "-c", RootBridge.command(args[0])).start();
         try (RootBridge bridge = new RootBridge(child)) {
-            for (int profile : new int[]{-1, 2, 1, 3, -1}) {
-                boolean lfe = profile == 2 || profile == 3;
+            for (int profile : new int[]{-1, 0, 1, 2, 3, 4, 5, 6, 7, -1}) {
+                boolean lfe = profile >= 0 && (profile & 1) == 0;
                 RootBridge.Reply reply = bridge.sync(uid, 0, flat, flat, 0, 0, 0, profile, lfe);
                 int expected = profile < 0 || "dolby".equals(args[2]) ? profile : SpatialProfile.UNAVAILABLE;
                 System.out.println("request=" + profile + " reply=" + reply.profile + " session=" + reply.status);

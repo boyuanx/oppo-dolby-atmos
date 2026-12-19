@@ -45,12 +45,19 @@ int main() {
         assert(route.directBlocks == 2 && route.dolbyBlocks == 0);
     }
 
-    // 2. Non-front activity on every lane 2..11 -> immediate Dolby, latched through silence.
+    // 2. Non-front activity on every lane 2..11 -> smooth BlendToDolby (512 frames), then Dolby latched through silence.
     for (int lane = 2; lane < 12; ++lane) {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
         src[12 * 10 + lane] = .01f;
-        assert(route.prepare(src, n, t) == Path::Dolby);
+        Path p0 = route.prepare(src, n, t);
+        assert(p0 == Path::BlendToDolby);
+        std::fill_n(dst, n * 2, .42f);
+        route.finish(p0, src, dst, n);
+        assert(dst[2 * (n - 1)] == .42f);
+
+        // Next block with non-front is pure Dolby.
+        assert(route.prepare(src, n, t + milliseconds(10)) == Path::Dolby);
         std::fill_n(dst, n * 2, .42f);
         route.finish(Path::Dolby, src, dst, n);
         assert(dst[0] == .42f && dst[2 * n - 1] == .42f);
@@ -63,7 +70,7 @@ int main() {
         // renew(0) (EQ off / pause) and expired hint keep Dolby latched.
         route.renew(0, t + milliseconds(30));
         assert(route.prepare(src, n, t + seconds(10)) == Path::Dolby);
-        assert(route.directBlocks == 0 && route.dolbyBlocks == 3);
+        assert(route.directBlocks == 0 && route.dolbyBlocks == 4);
     }
 
     // 3. Confirmed 12 hint on front-only Atmos intro -> BlendToDolby over 512 frames, then Dolby.
@@ -84,11 +91,11 @@ int main() {
         assert(route.prepare(src, n, t + milliseconds(10)) == Path::Dolby);
     }
 
-    // 4. Mid-ramp non-front activity snaps immediately to Dolby (no dropped surround).
+    // 4. Mid-ramp non-front activity continues smooth BlendToDolby (no discontinuity).
     {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
-        for (int i = 0; i < n / 2; ++i) src[12 * i] = .5f;
+        for (int i = 0; i < n; ++i) src[12 * i] = .5f;
         route.renew(12, t);
         Path p1 = route.prepare(src, n / 2, t);
         assert(p1 == Path::BlendToDolby);
@@ -98,25 +105,29 @@ int main() {
 
         src[n / 2 * 12 + 4] = .1f;
         Path p2 = route.prepare(src + (n / 2) * 12, n / 2, t + milliseconds(5));
-        assert(p2 == Path::Dolby);
+        assert(p2 == Path::BlendToDolby);
         std::fill_n(dst + n, n, .2f);
         route.finish(p2, src + (n / 2) * 12, dst + n, n / 2);
-        assert(dst[n] == .2f);
+        assert(dst[n] > .34f && dst[n] < .36f);
+        assert(dst[2 * n - 2] == .2f);
+        assert(route.prepare(src + (n / 2) * 12, n / 2, t + milliseconds(10)) == Path::Dolby);
     }
 
     // 5. Gapless Atmos -> Stereo: trailing non-front within 200ms stays Dolby,
-    // then front-only enters FadeToDirect (512 frames) -> Direct.
+    // then front-only enters FadeToDirect (512-frame crossfade + 4800-frame zero drain) -> Direct.
     {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
         src[3] = .2f;
-        assert(route.prepare(src, n, t) == Path::Dolby);
+        assert(route.prepare(src, n, t) == Path::BlendToDolby);
+        route.finish(Path::BlendToDolby, src, dst, n);
+        assert(route.prepare(src, n, t + milliseconds(5)) == Path::Dolby);
 
         route.renew(2, t + milliseconds(10));
         // Trailing Atmos block within 200 ms grace goes to Dolby without invalidating hint=2.
         assert(route.prepare(src, n, t + milliseconds(50)) == Path::Dolby);
 
-        // First front-only block starts FadeToDirect over 512 frames.
+        // First front-only block starts FadeToDirect crossfade over 512 frames.
         std::fill_n(src, n * 12, 0.f);
         for (int i = 0; i < n; ++i) src[12 * i] = .6f;
         std::fill_n(dst, n * 2, .1f);
@@ -126,22 +137,35 @@ int main() {
         assert(dst[0] > .1f && dst[0] < .102f);
         assert(dst[2 * (n - 1)] == .6f);
 
-        // Next block is pure Direct.
-        assert(route.prepare(src, n, t + milliseconds(70)) == Path::Direct);
+        // Remaining drain blocks stay in FadeToDirect (feeding zeros to Dolby) while outputting pure dry src.
+        int drained = n;
+        for (; drained < 4800; drained += n) {
+            std::fill_n(dst, n * 2, -.9f);
+            Path d = route.prepare(src, n, t + milliseconds(70));
+            assert(d == Path::FadeToDirect);
+            route.finish(d, src, dst, n);
+            assert(dst[0] == .6f && dst[2 * (n - 1)] == .6f);
+        }
 
-        // Unexpected non-front after entering Direct invalidates hint=2 and latches Dolby.
+        // Once 4800 frames have drained, switch to pure Direct (zero Dolby calls).
+        assert(route.prepare(src, n, t + milliseconds(170)) == Path::Direct);
+
+        // Unexpected non-front after entering Direct invalidates hint=2, crossfades via BlendToDolby, and latches Dolby.
         src[5] = .3f;
-        assert(route.prepare(src, n, t + milliseconds(80)) == Path::Dolby);
+        Path back = route.prepare(src, n, t + milliseconds(180));
+        assert(back == Path::BlendToDolby);
+        route.finish(back, src, dst, n);
         std::fill_n(src, n * 12, 0.f);
-        assert(route.prepare(src, n, t + milliseconds(90)) == Path::Dolby);
+        assert(route.prepare(src, n, t + milliseconds(190)) == Path::Dolby);
     }
 
     // 6. Trailing non-front past 200ms grace invalidates stereo hint.
     {
         studio::BluetoothRoute route;
-        float src[n * 12]{};
+        float src[n * 12]{}, dst[n * 2]{};
         src[2] = .1f;
-        assert(route.prepare(src, n, t) == Path::Dolby);
+        assert(route.prepare(src, n, t) == Path::BlendToDolby);
+        route.finish(Path::BlendToDolby, src, dst, n);
         route.renew(2, t);
         assert(route.prepare(src, n, t + milliseconds(250)) == Path::Dolby);
         std::fill_n(src, n * 12, 0.f);
@@ -151,7 +175,7 @@ int main() {
     // 7. Stale hint expiration: hint expires after 8s, dolbyLatched preserved.
     {
         studio::BluetoothRoute route;
-        float src[n * 12]{};
+        float src[n * 12]{}, dst[n * 2]{};
         for (int i = 0; i < n / 2; ++i) src[12 * i] = .5f;
         route.renew(2, t);
         assert(route.prepare(src, n, t) == Path::Direct);
@@ -160,7 +184,8 @@ int main() {
 
         // STOP / RESET (default state) resets back to ProvisionalDirect.
         src[6] = .4f;
-        assert(route.prepare(src, n, t + seconds(9)) == Path::Dolby);
+        assert(route.prepare(src, n, t + seconds(9)) == Path::BlendToDolby);
+        route.finish(Path::BlendToDolby, src, dst, n);
         route = {};
         std::fill_n(src, n * 12, 0.f);
         for (int i = 0; i < n / 2; ++i) src[12 * i] = .5f;

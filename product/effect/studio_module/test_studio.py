@@ -189,24 +189,106 @@ class Activation(unittest.TestCase):
 
 class Combined(unittest.TestCase):
     def test_speaker_transfer(self):
+        from xml.etree import ElementTree
         speaker = build_zip.speaker
+        base_names = ("Dynamic", "Movie", "Music", "Voice", "long_video", "short_video", "navigation")
 
-        def fixture(value, voice):
-            profiles = "".join(
-                f'<profile id="{voice if name == "Voice" else i}" name="{name}">'
-                '<endpoint_type id="speaker">'
-                f'<level value="{value}"/><virtualizer-enable value="false"/>'
-                '</endpoint_type>'
-                f'<endpoint_type id="headphone">{voice}</endpoint_type></profile>'
-                for i, name in enumerate(speaker.NAMES))
-            return f"<data>{profiles}</data>".encode()
+        def ep(kind, virt, sb, vmb, dvle, ieq, ieq_amt, deon, de_amt, de_steer):
+            return (
+                f'<endpoint_type id="{kind}">'
+                f'<include ieq_preset="2"/>'
+                f'<ieq-enable value="{ieq}"/>'
+                f'<ieq-amount value="{ieq_amt}"/>'
+                f'<mi-dialog-enhancer-steering-enable value="{de_steer}"/>'
+                f'<dialog-enhancer-enable value="{deon}"/>'
+                f'<dialog-enhancer-amount value="{de_amt}"/>'
+                f'<surround-boost value="{sb}"/>'
+                f'<volmax-boost value="{vmb}"/>'
+                f'<volume-leveler-enable value="{dvle}"/>'
+                f'<volume-leveler-amount value="0"/>'
+                f'<virtualizer-enable value="{virt}"/>'
+                f'</endpoint_type>'
+            )
 
-        base, dap = fixture(1, 3), fixture(2, 8)
+        def fixture(is_dap):
+            presets = "".join(
+                f'  <preset id="{i}" type="geq"><data/></preset>\n' for i in range(7)
+            ) if not is_dap else ""
+            profiles = []
+            for i, name in enumerate(base_names):
+                is_movie = (name == "Movie")
+                if is_dap:
+                    spk = ep("speaker", "true" if is_movie else "false",
+                             "32" if is_movie else "0", "32" if is_movie else "16",
+                             "true", "false" if is_movie else "true",
+                             "6" if is_movie else "9",
+                             "true" if is_movie else "false", "6", "false")
+                else:
+                    spk = ep("speaker", "true", "96", "0", "true", "false", "6", "false", "0", "false")
+                hp = ep("headphone", "true",
+                        "96" if is_movie else "0", "32" if is_movie else "0",
+                        "false" if is_movie else "true",
+                        "false" if is_movie else "true", "6",
+                        "true" if name == "Voice" else "false",
+                        "4" if name == "Voice" else "0",
+                        "true" if name == "Voice" else "false")
+                ot = ep("other", "true",
+                        "96" if is_movie else "0", "32" if is_movie else "0",
+                        "false" if is_movie else "true",
+                        "false" if is_movie else "true", "6",
+                        "true" if name == "Voice" else "false",
+                        "4" if name == "Voice" else "0",
+                        "true" if name == "Voice" else "false")
+                cfg = "movie-cfg" if is_movie else "music-cfg"
+                profiles.append(
+                    f'  <profile id="{i}" name="{name}" group="spatializer">'
+                    f'<data><cfg value="{cfg}"/>{spk}{hp}{ot}</data></profile>'
+                )
+            tuning = (
+                '\n  <tuning name="headphone_spatializer" endpoint_type="headphone">'
+                '<data><audio-optimizer-enable value="true"/><regulator-enable value="true"/></data>'
+                '</tuning>'
+            ) if not is_dap else ""
+            return ("<data>\n" + presets + "\n".join(profiles) + tuning + "\n</data>").encode()
+
+        base, dap = fixture(False), fixture(True)
         with patch.object(speaker, "BASE", build_zip.sha(base)), \
              patch.object(speaker, "DAP", build_zip.sha(dap)):
-            expected = fixture(2, 3)
-            self.assertEqual(speaker.transfer(base, dap), expected)
-            self.assertEqual(speaker.transfer(base, dap, True), expected.replace(b"false", b"true"))
+            for keep in (False, True):
+                out = speaker.transfer(base, dap, keep)
+                root = ElementTree.fromstring(out)
+                self.assertEqual([int(e.attrib["id"]) for e in root.findall("./preset[@type='geq']")],
+                                 list(range(8)))
+                profiles = root.findall("./profile")
+                self.assertEqual([int(p.attrib["id"]) for p in profiles], list(range(8)))
+                for slot, prof in enumerate(profiles):
+                    sb = bool(slot & 1)
+                    lv = bool(slot & 2)
+                    ieq = bool(slot & 4)
+                    self.assertEqual(prof.find("./data/cfg").attrib["value"],
+                                     "movie-cfg" if sb else "music-cfg")
+                    spk = prof.find("./data/endpoint_type[@id='speaker']")
+                    self.assertEqual(spk.find("dialog-enhancer-enable").attrib["value"], "false")
+                    self.assertEqual(spk.find("dialog-enhancer-amount").attrib["value"], "0")
+                    self.assertEqual(spk.find("mi-dialog-enhancer-steering-enable").attrib["value"], "false")
+                    self.assertEqual(spk.find("volume-leveler-enable").attrib["value"], "true" if lv else "false")
+                    self.assertEqual(spk.find("volume-leveler-amount").attrib["value"], "0")
+                    self.assertEqual(spk.find("ieq-enable").attrib["value"], "true" if ieq else "false")
+                    self.assertEqual(spk.find("ieq-amount").attrib["value"], "9" if ieq else "6")
+                    self.assertEqual(spk.find("virtualizer-enable").attrib["value"],
+                                     "true" if (sb or keep) else "false")
+                    for kind in ("headphone", "other"):
+                        ep_el = prof.find(f"./data/endpoint_type[@id='{kind}']")
+                        self.assertEqual(ep_el.find("surround-boost").attrib["value"], "96" if sb else "0")
+                        self.assertEqual(ep_el.find("volmax-boost").attrib["value"], "32" if sb else "0")
+                        self.assertEqual(ep_el.find("volume-leveler-enable").attrib["value"],
+                                         "true" if lv else "false")
+                        self.assertEqual(ep_el.find("volume-leveler-amount").attrib["value"], "0")
+                        self.assertEqual(ep_el.find("ieq-enable").attrib["value"], "true" if ieq else "false")
+                        self.assertEqual(ep_el.find("dialog-enhancer-enable").attrib["value"], "false")
+                hp_tuning = root.find("./tuning[@name='headphone_spatializer']/data")
+                self.assertEqual(hp_tuning.find("audio-optimizer-enable").attrib["value"], "false")
+                self.assertEqual(hp_tuning.find("regulator-enable").attrib["value"], "true")
             for old, new in ((base + b" ", dap), (base, dap + b" ")):
                 with self.assertRaises(ValueError):
                     speaker.transfer(old, new)

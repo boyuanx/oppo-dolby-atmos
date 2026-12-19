@@ -108,7 +108,7 @@ public final class OutputLevelTest {
             for (int p : order) {
                 if (spatial.apply(p, false, 12) != p) throw new IOException("profile " + p);
                 Thread.sleep(1250);
-                sample(track, "mid-" + SpatialProfile.name(p));
+                sample(track, "mid-" + SpatialProfile.label(p));
             }
         } finally {
             track.stop();
@@ -128,7 +128,7 @@ public final class OutputLevelTest {
                         fresh.setLoopPoints(0, 48000, -1) != AudioTrack.SUCCESS) throw new IOException("fresh static");
                 fresh.play();
                 Thread.sleep(1250);
-                sample(fresh, "fresh-" + SpatialProfile.name(p));
+                sample(fresh, "fresh-" + SpatialProfile.label(p));
             } finally {
                 fresh.stop();
                 fresh.release();
