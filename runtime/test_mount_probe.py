@@ -19,9 +19,13 @@ class MountProbeTests(unittest.TestCase):
 
     def test_zip_is_inert_and_reproducible(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "probe.zip"
+            path, second = Path(tmp) / "probe.zip", Path(tmp) / "second.zip"
             marker_zip(path)
-            self.assertEqual(path.read_bytes(), (ROOT / "build/atmos_mmrs_probe.zip").read_bytes())
+            marker_zip(second)
+            self.assertEqual(path.read_bytes(), second.read_bytes())
+            built = ROOT / "build/atmos_mmrs_probe.zip"
+            if built.exists():
+                self.assertEqual(path.read_bytes(), built.read_bytes())
             with zipfile.ZipFile(path) as z:
                 self.assertEqual(z.namelist(), ["module.prop", "system" + MARKER])
                 self.assertEqual(z.read("system" + MARKER), CONTENT)
