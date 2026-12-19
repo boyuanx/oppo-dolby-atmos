@@ -26,38 +26,72 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Output settings
 
-Studio 0.28.0 shows the media output beside the app name while playing and
-paused. Bluetooth and the phone speaker have separate power, Bass, Surround,
-EQ modes, curves, presets, channel adjustments and Dolby preferences. All
-Bluetooth devices share one set. Wired, USB and other non-Bluetooth outputs
-use the speaker settings. The first launch copies existing settings into the
-Bluetooth banks, retaining the previous Bluetooth Surround value. Subsequent
-changes stay on the selected output. Preset imports and exports stay with
-the output selected when the document picker opened.
+Studio 0.30.4 shows the media output as an icon beside the app name while
+playing and paused (with the output name as its accessibility label and
+tooltip). Bluetooth, USB and Wired headphones share one settings bank
+(`power`, `Bass`, `Surround`, EQ modes, curves, presets, channel adjustments
+and Dolby preferences); the phone speaker and other non-headphone outputs stay
+separate. The first launch copies existing settings into the headphone bank,
+retaining the previous Bluetooth Surround value. Subsequent changes stay on
+the selected bank. Preset imports and exports stay with the output selected
+when the document picker opened.
 
-## Bluetooth headphones
+## Headphones (Bluetooth, USB-C and wired)
 
-Leave Spatial enabled on the A2DP device so Android can offer Apple Music
+Leave Spatial enabled on the headphone device so Android can offer Apple Music
 the multichannel path. The matching [combined module](../product/effect/studio_module/README.md)
-supports these modes during single-track Apple Music playback.
+(`Studio-bt4.zip`, with `Studio-bt3.zip` kept supported for rollback) supports
+these modes during single-track Apple Music playback across Bluetooth A2DP,
+BLE headsets/speakers, USB headsets/DAC devices and wired headphones/headsets.
+On the native adapter, direct stereo routing matches explicit AIDL
+`(type, connection)` pairs (`bt-a2dp` with `OUT_DEVICE`/`OUT_HEADPHONE`/`OUT_SPEAKER`,
+`bt-le` with `OUT_HEADSET`/`OUT_SPEAKER`, `usb` with `OUT_HEADSET`/`OUT_DEVICE`,
+and `analog` with `OUT_HEADSET`/`OUT_HEADPHONE`), while built-in speaker LFE
+folding requires `OUT_SPEAKER` with an empty connection string.
 
-- Stereo passes the front pair directly after EQ and optional Dolby Mobile
-  processing. Move Surround to the leftmost stop to turn off widening.
-- Bluetooth 7.1.4 starts on Dolby Music. The popup lets you switch among
-  Dynamic, Movie, Music and Voice during playback. Each uses Dolby output.
-- **Use Studio** selects the alternative fixed binaural renderer with short
-  interaural delays, head shadow and elevation filters. It includes LFE and
-  has no room reverb, personalized calibration or head tracking. Pick a Dolby
-  profile to return. **Include LFE** is a speaker-only control.
+- Stereo passes the front pair directly and skips Xiaomi Dolby completely,
+  independently of EQ power, pauses, resumes and song changes. Move Surround
+  and Bass to the leftmost stops for transparent stereo; Dolby Mobile is the
+  only stereo enhancement. On USB-C, spatialized Apple Music stereo routes
+  through the 48 kHz `SPATIALIZER` thread (even though non-spatialized USB
+  `MIXER` threads opened at 96 kHz, outside the 48 kHz insert check).
+- Spatialized 7.1.4 always uses Xiaomi Dolby with no Dolby Mobile (width and
+  bass forced to zero), even when no Dolby profile is saved. The popup lets
+  you switch among Movie, Music and Voice on 7.1.4 only. Music and Voice
+  differ from Movie in volume leveling, iEQ and dialog enhancer tuning.
+  **Include LFE** is a speaker-only control.
 
-The module keeps Dolby running for fallback. A cleared Studio layout holds
-for up to 80 ms of queued audio and fades over 512 frames at 48 kHz.
-Unexpected surround samples in stereo mode go directly to Dolby. A new
-device, stop or reset clears the selection. Layout leases expire after eight
-seconds without renewal. The companion also rechecks a Bluetooth pause after
-80 ms before releasing the insert, and requests flat EQ and zero stereo
-enhancement on shutdown before releasing it. This does not guarantee equal
-loudness between renderers or processing from the first sample of a song.
+## Settings menu
+
+Tap the gear button beside the power button to open the **Settings** page:
+
+- **Manage system audio** (off by default, stored in `studio_settings`) keeps
+  Android Spatial Audio enabled for 7.1.4 delivery and holds ColorOS
+  `OplusAudioX` (OReality) disabled on session `0` via `RootEngine`,
+  re-checking every 2 seconds. Prior states are snapshotted when enabled and
+  restored when turned off or when the root helper exits cleanly. It stays
+  active even if the EQ power toggle is off on the current output.
+- **Open ColorOS sound effects** launches
+  `oplus.intent.action.settings.SPATIAL_AUDIO_MAIN` through `RootEngine`
+  (since ColorOS gates that activity with `com.oplus.permission.safe.SETTINGS`).
+  Stock ColorOS Settings only disables its Sound effects dropdown when only
+  one option is available, so greying it out requires patching/hooking
+  `com.android.settings`.
+
+On A2DP, the adapter defaults to direct FL/FR without calling Xiaomi Dolby
+until either non-front activity (lanes 2–11) arrives or a confirmed 7.1.4
+layout hint is received. Any non-front activity routes the entire block
+immediately to Xiaomi Dolby and latches Dolby through quiet or front-only
+passages. A confirmed 7.1.4 hint blends from direct to Dolby over 512 frames;
+a confirmed stereo hint after Atmos allows up to 200 ms for trailing Atmos
+blocks before fading back to direct over 512 frames (feeding zeros to Dolby
+during the tail fade). Clearing the hint on pause, EQ off or session release
+preserves the latched route. A new device, stop or reset returns to
+provisional direct stereo. Layout hints expire after eight seconds without
+renewal. Legacy adapters without native routing always receive `0` for Atmos
+and never receive the `12` layout hint. The companion also rechecks a
+Bluetooth pause after 80 ms before releasing the insert, and requests flat EQ
+and zero stereo enhancement on shutdown before releasing it.
 
 ## Modes
 
@@ -73,8 +107,8 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to �
 
 ## Spatializer profiles
 
-Tap **Dolby profile** in the channel bar to show **Dynamic**, **Movie**,
-**Music** and **Voice**. The popup stays open as you switch profiles,
+Tap **Dolby profile** in the channel bar to show **Movie**, **Music** and
+**Voice**. The popup stays open as you switch profiles,
 change Include LFE or clear the selection. Tap outside it or press Back
 to close it. The channel bar shows the selected name. The profile can affect
 other apps that use the same Dolby spatializer. Audio that bypasses it is
@@ -83,11 +117,11 @@ have their own settings. The profile control is available in the main app.
 
 **Include LFE** starts off. With the matching Studio 0.25 adapter, leaving
 it off keeps Xiaomi’s speaker behavior. Movie renders the low-frequency
-effects channel itself. Dynamic, Music and Voice omit that channel from
-the stereo downmix. Switch it on to mix LFE into the front channels for
-those three profiles on the built-in speakers. Movie and headphones are
-unchanged. The switch is saved separately from the selected profile and
-applies while the EQ is running. Update both the module and the app.
+effects channel itself. Music and Voice omit that channel from the stereo
+downmix. Switch it on to mix LFE into the front channels for those two
+profiles on the built-in speakers. Movie and headphones are unchanged. The
+switch is saved separately from the selected profile and applies while the
+EQ is running. Update both the module and the app.
 
 On the speaker, tap **Clear** to remove the saved selection and keep the current
 setting on the effect. You can save a profile with the EQ off. Atmos EQ
@@ -106,7 +140,7 @@ the saved setting when monitoring starts and the effect is available.
 
 ## Stereo room
 
-The speakers move apart as **Surround** increases. **Bass** lights the woofer center, cone and outer ring in three steps. The room reflects the controls and stays still during playback. Tap **Stereo room** to fold the view.
+The speakers move apart as **Surround** increases. **Bass** lights the woofer center, cone and outer ring in three steps. The room reflects the controls and stays still during playback. Tap **STEREO** to fold the room visual while keeping the Surround and Bass sliders visible.
 
 Tap or drag **Surround** and **Bass** to any of four stops. The leftmost stop disables that effect. Both at zero bypass Dolby Mobile. The shared EQ stays active. Stereo presets save both positions, including zero. They have no effect on 7.1.4.
 

@@ -1,6 +1,176 @@
 # Project progress
 
-## Resume here · 2026-12-18 · stereo and Atmos routing
+## Resume here · 2026-12-18 · Studio 0.30.4 & Studio-bt4.zip USB-C support
+
+**Studio 0.30.4 (`versionCode=48`) and `build/Studio-bt4.zip` (`libstudiolfe.so`
+SHA-256 `9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d`) are
+installed and verified live on the OPPO with `AUDIO_DEVICE_OUT_USB_HEADSET`
+(`spatial-active`, `verified`). `build/Studio-bt3.zip` and `build/libstudiobt3.so`
+are kept for rollback.**
+
+- **Cross-layer headphone routing (`Studio-bt4.zip` + `0.30.4`)**:
+  - Fixed `ladder-verifier`'s device-matching blocker: `speaker_lfe.h`/`.cpp`
+    match explicit AIDL `(type, connection)` pairs for direct stereo routing
+    (`bt-a2dp` `OUT_DEVICE`/`OUT_HEADPHONE`/`OUT_SPEAKER`, `bt-le`
+    `OUT_HEADSET`/`OUT_SPEAKER`, `usb` `OUT_HEADSET`/`OUT_DEVICE`, `analog`
+    `OUT_HEADSET`/`OUT_HEADPHONE`), keep speaker LFE folding strictly on
+    `OUT_SPEAKER` with empty connection, sanitize logged connection strings,
+    and log `StudioBT` counters before resetting on device change.
+  - `OutputSettings` shares the headphone (`_bluetooth`) bank across
+    Bluetooth, USB, and Wired (keeping distinct icons/labels and hiding
+    `Include LFE`). `Players.bluetooth(...)` matches the same headphone device
+    set; `Players.inspect(...)` accepts spatialized stereo at standard PCM
+    rates (`44.1..192 kHz`, with `DedicatedEffect` still enforcing `48 kHz`).
+  - `SpatialProfile` pins `bt4` and retains `bt3` (`955247ec...`).
+- **Live USB-C digital verification (off-ear, muted `0/160` → restored `100/160`)**:
+  - `StudioBT` logged `dev=1 type=137 conn=usb directRoute=1`.
+  - All 6 `OutputLevelTest` modes exited `0` with `underruns=0` (`default`:
+    cold-start `direct=66 dolby=0`, `dolby-music` `direct=66 dolby=67`,
+    return/flat/release/off `direct=337 dolby=67`; `profiles`: mid-stream
+    Movie/Music/Voice `direct=0 dolby=392`).
+  - Live muted Apple Music stereo routed to the 48 kHz `SPATIALIZER` thread
+    (not the 96 kHz `MIXER`): `AtmosRoot: A2DP=true source channels=2 surround=2`,
+    `StudioBT: a2dp=1 source=2 direct=155 dolby=0`, `blocks=155 folded=0`.
+  - Live audible Apple Music playback on USB-C (`50/160`, `AudioOut_A5`
+    `48000 Hz` `SPATIALIZER`, `OplusAudioX` disabled/idle): stereo
+    (`sessionId:2510705`, `0x3`) ran `direct=508 → 2022 dolby=0` with
+    `Effect ID 75` enabled, `Underruns: 0`, and 50 ms power
+    `−60.2..−50.8 dBFS`; Atmos 7.1.4 (`sessionId:3281721`, `0x2d63f`) ran
+    `source=12 direct=2 dolby=254 → 762` with `DlbSpatializerProcess` in
+    `ProcessingMode=9` (`calls 3000 → 4500`), `Effect ID 83` enabled,
+    `Underruns: 0`, and 50 ms power `−65.9..−45.5 dBFS`.
+  - Note: first `action.sh` hit `restart-failed` (~14.5 s `audioserver` restart
+    vs 12 s timeout) and cleanly rolled back; retry succeeded.
+- **Still untested**: non-muted synthetic profile comparison on USB-C,
+  `TYPE_USB_DEVICE` / wired / `bt-le`, Atmos→stereo back-transitions, and
+  reboot with `Studio-bt4.zip`.
+
+## Prior baseline · 2026-12-18 · Studio 0.30.3 UI polish
+
+**Studio 0.30.3 (`versionCode=47`) and `build/Studio-bt3.zip` polish the
+panel header and stereo fold behavior while keeping Dolby wire IDs `1=Movie`,
+`2=Music`, `3=Voice` intact and leaving the module XML unchanged.**
+
+- **UI polish (`0.30.3`)**: removed duplicate `7.1.4` / `Stereo` suffixes from
+  the header status line, replaced the header output text label (`Speaker`,
+  `Bluetooth`, `Wired`, `USB`, `Other output`) with copper vector icons
+  (preserving the label as accessibility text and tooltip), and moved the
+  room illustrations into `visualClip` so folding **STEREO** collapses only
+  the visual while keeping the **Surround** and **Bass** sliders visible.
+
+## Prior baseline · 2026-12-18 · Studio 0.30.2 removes Dynamic profile
+
+**Studio 0.30.2 (`versionCode=46`) and `build/Studio-bt3.zip` remove the
+redundant Dynamic (`0`) Dolby profile from the companion UI and valid profile
+IDs while keeping Dolby wire IDs `1=Movie`, `2=Music`, `3=Voice` intact and
+leaving the module XML unchanged.**
+
+- **Dynamic removed (`0.30.2`)**: `SpatialProfile` now exposes only
+  `IDS={1,2,3}` (`Movie`, `Music`, `Voice`) with `indexOf()` / `name()`
+  mapping; any previously stored `0` degrades cleanly to `UNSET (-1)`.
+  `Panel`, `SpatialProfileTest`, `ProfilePipeTest`, `OutputLevelTest`, and
+  `companion/README.md` are updated to match.
+
+## Prior baseline · 2026-12-18 · Studio 0.30.1 Settings page & live Atmos 4-profile check
+
+**Studio 0.30.1 (`versionCode=45`) and `build/Studio-bt3.zip` are installed
+and verified on the OPPO (`spatial-active`, `verified`).**
+
+- **Live Apple Music E-AC-3 JOC 4-profile check (`ProcessingMode=9`)**:
+  resumed the paused 7.1.4 track (muted `0/160`, restored `40/160`) and
+  stepped through Movie (`1`), Music (`2`), Voice (`3`), and Dynamic (`0`).
+  All four delivered their exact XML headphone params via `setProfile` /
+  `getXMLProfileParams` / `setParam`, with uninterrupted processing through
+  1,500+ calls (`blocks=496 folded=0`). Dynamic and Movie remain identical
+  in Xiaomi's headphone XML; Music and Voice differed by +10.7 dB and
+  +13.0 dB on the quiet synthetic 7.1.4 check (`OutputLevelTest profiles`).
+- **Settings page & Manage system audio (`0.30.1`)**: replaced the dialog
+  with a full-screen `SettingsActivity` with concise copy and live status,
+  and moved **Open ColorOS sound effects** launch into `RootEngine`
+  (`OPEN_SOUND_EFFECTS = 2`, protocol `0x4551000f`) so it bypasses the
+  `com.oplus.permission.safe.SETTINGS` restriction. Verified live on the
+  OPPO: gear button opens `SettingsActivity`, **Open ColorOS sound effects**
+  opens `SoundEffectsActivity`, `Manage system audio` stays ON
+  (`OplusAudioX` 2 clients disabled/idle, `isSpatializerEnabled:true`).
+- **Why the ColorOS "Sound effects" dropdown is not greyed out**:
+  `SoundEffectsFragment.updateSoundEffectsMenu$lambda$4` in ColorOS
+  `Settings.apk` only calls `setEnabled(false)` when
+  `mSoundEffectValueToTitleMap.size() == 1`. There is no setting or effect
+  state hook for Studio to disable that UI without modifying/hooking
+  `com.android.settings`.
+- **Still unverified**: gapless Atmos→stereo transitions on live Apple
+  Music, soft/cold reboot with `Studio-bt3.zip` + `0.30.1`, and physical
+  headphone listening.
+
+## Prior baseline · 2026-12-18 · Studio 0.30.0 Settings menu and 4-profile A2DP check
+
+**Studio 0.30.0 (`versionCode=44`) and `build/Studio-bt3.zip` are installed
+and verified on the OPPO (`spatial-active`, `verified`).**
+
+- **4-profile digital comparison (`OutputLevelTest profiles`)**: over live
+  A2DP with `underruns=0` and zero direct blocks, Dynamic (`0`) and Movie
+  (`1`) are identical (−33.4 dBFS both mid-stream and fresh-start; identical
+  headphone XML tuning). Music (`2`) measured −25.0..−25.1 dBFS mid-stream /
+  −22.7 dBFS fresh (+10.7 dB); Voice (`3`) measured −25.2 dBFS mid-stream /
+  −20.4..−20.5 dBFS fresh (+13.0 dB). `logcat` confirmed `setProfile`,
+  `getXMLProfileParams`, and `setParam` applied. Note that the user's saved
+  `spatialProfile` was `-1` (unset) and louder mastered Apple Music Atmos
+  tracks (`ProcessingMode=9`) trigger less leveler gain than quiet tones.
+- **Settings menu & Manage system audio (`0.30.0`)**: added header gear
+  icon, `Settings` dialog, `SystemAudioManager` (`RootEngine` protocol
+  `0x4551000e`), and `SystemAudioTest`. Fixed all blocking review findings
+  (retry `closeEffect()`, `StereoBypass` handle adoption, dead-handle
+  recovery, `spatializerChangedByUs`, `Monitor` `!enabled` `pending`/thread
+  safety, and `SecurityException` handling). Live OPPO UI test verified
+  ON → OFF → ON (`OplusAudioX` clients `1 → 2 → 1 → 2`, disabled/idle,
+  clean snapshot/restore) and left **Manage system audio** ON as requested.
+  `SPATIAL_AUDIO_MAIN` is permission-gated by
+  `com.oplus.permission.safe.SETTINGS`.
+- **Still unverified**: live Apple Music E-AC-3 JOC (`ProcessingMode=9`)
+  four-profile switching while A2DP is connected, gapless Atmos→stereo
+  transitions, soft/cold reboot with `Studio-bt3.zip` + `0.30.0`, and
+  greying out ColorOS Settings UI itself.
+
+## Prior baseline · 2026-12-18 · Studio 0.29.0 routing separation verified digitally
+
+**Stereo/Atmos routing separation and volume spike fixes are implemented,
+deployed, and digitally verified on the OPPO.**
+
+- Studio 0.29.0 (`versionCode=43`) and `build/Studio-bt3.zip`
+  (`libstudiolfe.so` SHA-256 `955247ec3bb2b69848d940d8fa4716f0e6b526789d5d29468122a5b963e0553a`)
+  are installed and active (`spatial-active`, `verified`). `build/Studio-bt2.zip`
+  and `build/libstudiobt.so` remain untouched for rollback.
+- On A2DP, stereo now defaults to direct FL/FR and skips Xiaomi Dolby
+  completely (`direct` path, zero FMQ calls) independently of EQ power,
+  pauses, resumes and song changes. Atmos / 7.1.4 always routes to Xiaomi
+  Dolby with TX width and bass forced to zero, even with no saved profile.
+  The Bluetooth **Use Studio** binaural option is removed; Dynamic, Movie,
+  Music and Voice stay available on 7.1.4 only.
+- Fixed a stereo status subtitle precedence bug in `Panel.java` flagged by
+  adversarial diff review (`Surround=0, Bass>0` and `!adjustable` were masked
+  by `Surround off`).
+- All three native tests (`bluetooth_route_test`, `speaker_lfe_test`,
+  `bluetooth_render_test`) passed with clang++ C++20 `-Wall -Wextra -Werror -fsanitize=address,undefined`;
+  `companion/test/host.sh`, `build-root.sh`, `build-level.sh`, `build.sh`, and
+  `product.effect.studio_module.test_studio` (14 tests) all passed.
+- See [the 0.29.0 digital measurements and Apple Music check](evidence/oppo-live/speaker/bluetooth.md#stereo-and-atmos-routing-separation--0290).
+  `OutputLevelTest` passed all 5 modes (`default`, `stable`, `change`, `hold`,
+  `atmos`) with `underruns=0`: stereo stayed at −39.4 dBFS with **zero**
+  pause/resume (+13.9 dB) or session-change (+17.4 dB) spikes and zero Dolby
+  blocks; unhinted non-front 7.1.4 latched to Xiaomi Dolby (`direct=0 dolby=89`)
+  and faded cleanly back to direct stereo on `source=2` (`direct=64 dolby=89`).
+  Two muted live Apple Music 44.1 kHz stereo starts ran `direct=146 dolby=0`
+  and `direct=94 dolby=0` (even across initial start timeouts).
+- **Note on module reload**: restarting `audioserver` while A2DP is
+  disconnected can leave `AudioPolicyManager` attached to a closed speaker
+  `SPATIALIZER` handle when A2DP reconnects; toggling
+  `setSpatializerEnabled(false)` then `(true)` reopened a live A2DP thread.
+- **Still unverified on 0.29.0**: live Apple Music 7.1.4 track switching and
+  gapless Atmos-to-stereo transitions (user queue was preserved), live Apple
+  Music Atmos with `spatialProfile` unset, soft/cold reboot with
+  `Studio-bt3.zip`, and physical headphone listening.
+
+## Prior handoff · 2026-12-18 · stereo and Atmos routing
 
 **Next task is implementation.** The user's latest audio requirement supersedes
 the optional Studio binaural renderer described below.
