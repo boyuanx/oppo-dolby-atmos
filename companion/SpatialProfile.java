@@ -9,40 +9,82 @@ import java.util.UUID;
 /** Controls the shared Dolby spatializer for audio routed through its output. */
 final class SpatialProfile {
     static final int UNSET = -1, UNAVAILABLE = -2, FAILED = -3;
-    static final String[] NAMES = {"Dynamic", "Movie", "Music", "Voice"};
+    static final int[] IDS = {1, 2, 3};
+    static final String[] NAMES = {"Movie", "Music", "Voice"};
     private static final UUID DOLBY = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
     private static final int INCLUDE_LFE = 0x53544c46;
     private static final int BLUETOOTH = 0x53544254;
+    static final String NATIVE_ROUTE_HASH =
+            "9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d";
+    static final String NATIVE_ROUTE_HASH_V3 =
+            "955247ec3bb2b69848d940d8fa4716f0e6b526789d5d29468122a5b963e0553a";
+    private static final String LEGACY_HASH_1 =
+            "23893e9182bbfee05242fab28239e4ff5284cbe0258a2b163b8c6edee28c9ce2";
+    private static final String LEGACY_HASH_2 =
+            "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829";
     private int layout;
     private boolean included;
     private int sent = UNSET, output;
     private IBinder audio, flinger;
 
-    // Older speaker-only adapters forward unknown vendor parameters to Dolby.
-    boolean hasRenderer() {
+    String adapterHash() {
         java.io.File library = new java.io.File("/vendor/lib64/soundfx/libstudiolfe.so");
         try (java.io.InputStream input = new java.io.FileInputStream(library)) {
             java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[16384];
             for (int n; (n = input.read(buffer)) > 0;) sha.update(buffer, 0, n);
-            String hash = new java.math.BigInteger(1, sha.digest()).toString(16);
-            return hash.equals("23893e9182bbfee05242fab28239e4ff5284cbe0258a2b163b8c6edee28c9ce2")
-                    || hash.equals("e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829");
+            return String.format("%064x", new java.math.BigInteger(1, sha.digest()));
         } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
-            return false;
+            return "";
         }
     }
 
-    static int rendererLayout(int channels, int profile) {
-        // Dolby profiles require the actual Dolby output. Stereo stays direct.
-        return channels == 12 && valid(profile) ? 0 : channels;
+    boolean hasNativeRoute() {
+        String hash = adapterHash();
+        return NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V3.equals(hash);
+    }
+
+    // Older speaker-only adapters forward unknown vendor parameters to Dolby.
+    boolean hasRenderer() {
+        String hash = adapterHash();
+        return NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V3.equals(hash)
+                || LEGACY_HASH_1.equals(hash)
+                || LEGACY_HASH_2.equals(hash);
+    }
+
+    static int rendererLayout(int channels, boolean nativeRoute) {
+        if (channels == 2) return 2;
+        if (channels == 12) return nativeRoute ? 12 : 0;
+        return 0;
+    }
+
+    int bluetoothHint(int channels) {
+        return bluetoothHint(channels, adapterHash());
+    }
+
+    static int bluetoothHint(int channels, String hash) {
+        if (NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V3.equals(hash))
+            return rendererLayout(channels, true);
+        if (LEGACY_HASH_1.equals(hash) || LEGACY_HASH_2.equals(hash)) return rendererLayout(channels, false);
+        return 0;
     }
 
     void releaseRenderer() {
         if (layout != 0) send(UNSET, included, 0);
     }
 
-    static boolean valid(int value) { return value >= 0 && value < NAMES.length; }
+    static int indexOf(int value) {
+        for (int i = 0; i < IDS.length; i++) if (IDS[i] == value) return i;
+        return -1;
+    }
+
+    static String name(int value) {
+        int index = indexOf(value);
+        return index < 0 ? null : NAMES[index];
+    }
+
+    static boolean valid(int value) { return indexOf(value) >= 0; }
 
     static boolean matches(UUID type, UUID uuid, String name, String implementor) {
         return DOLBY.equals(type) && DOLBY.equals(uuid) && "Spatializer".equals(name)
@@ -50,9 +92,11 @@ final class SpatialProfile {
     }
 
     static boolean available() {
-        for (AudioEffect.Descriptor d : AudioEffect.queryEffects()) {
-            if (matches(d.type, d.uuid, d.name, d.implementor)) return true;
-        }
+        try {
+            for (AudioEffect.Descriptor d : AudioEffect.queryEffects()) {
+                if (matches(d.type, d.uuid, d.name, d.implementor)) return true;
+            }
+        } catch (RuntimeException ignored) { }
         return false;
     }
 

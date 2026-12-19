@@ -119,6 +119,48 @@ public final class Monitor extends Service {
 
     private int direct;
     private int status = CHECKING;
+    private volatile boolean lastManaged;
+
+    static SharedPreferences studioSettings(Context context) {
+        return context.getSharedPreferences("studio_settings", Context.MODE_PRIVATE);
+    }
+
+    static void openColorOsSoundEffects(Context context, Runnable onFailure) {
+        String apk = context.getPackageCodePath();
+        Handler main = new Handler(Looper.getMainLooper());
+        worker.execute(() -> {
+            boolean ok = false;
+            Monitor m = running;
+            if (m != null && m.bridge != null) {
+                try {
+                    ok = m.bridge.openSoundEffects();
+                } catch (IOException | RuntimeException e) {
+                    m.disconnect();
+                }
+            } else {
+                try (RootBridge temp = RootBridge.launch(apk)) {
+                    ok = temp.openSoundEffects();
+                } catch (IOException | RuntimeException ignored) { }
+            }
+            if (!ok) main.post(onFailure);
+        });
+    }
+
+    static boolean manageSystemAudio(Context context) {
+        return studioSettings(context).getBoolean("manageSystemAudio", false);
+    }
+
+    static void setManageSystemAudio(Context context, boolean enabled) {
+        studioSettings(context).edit().putBoolean("manageSystemAudio", enabled).apply();
+        Monitor m = running;
+        if (m != null) {
+            m.generation++;
+            if (m.status == DENIED) m.report(CHECKING, 0);
+            m.schedule(0);
+        } else if (enabled) {
+            context.startForegroundService(new Intent(context, Monitor.class));
+        }
+    }
 
     static SharedPreferences global(Context context) {
         return OutputSettings.file(context, OutputSettings.bluetooth(), false);
@@ -149,7 +191,8 @@ public final class Monitor extends Service {
 
     static boolean anyEnabled(Context context) {
         return OutputSettings.file(context, false, false).getBoolean("enabled", true)
-                || OutputSettings.file(context, true, false).getBoolean("enabled", true);
+                || OutputSettings.file(context, true, false).getBoolean("enabled", true)
+                || manageSystemAudio(context);
     }
 
     static int state() {
@@ -213,10 +256,11 @@ public final class Monitor extends Service {
     private void disconnect() {
         if (bridge != null) bridge.close();
         bridge = null;
+        lastManaged = false;
     }
 
     private void schedule(long delay) {
-        if (status == DENIED || (status == MISSING && delay > 0 && profile(this) < 0)) return;
+        if (status == DENIED || (status == MISSING && delay > 0 && profile(this) < 0 && !manageSystemAudio(this))) return;
         if (busy) {
             pending = true;
             return;
@@ -237,7 +281,46 @@ public final class Monitor extends Service {
             sentProfile = SpatialProfile.UNSET;
             Panel.refresh();
         }
+        boolean manage = manageSystemAudio(this);
         if (!enabled(this)) {
+            if (manage || lastManaged) {
+                boolean keepManaging = manage;
+                int token = generation;
+                busy = true;
+                worker.execute(() -> {
+                    int next = 0;
+                    try {
+                        if (keepManaging) {
+                            if (bridge == null) bridge = RootBridge.launch(getPackageCodePath());
+                            bridge.profileOnly(SpatialProfile.UNSET, false, true);
+                            lastManaged = true;
+                        } else if (bridge != null) {
+                            try {
+                                bridge.profileOnly(SpatialProfile.UNSET, false, false);
+                            } finally {
+                                disconnect();
+                            }
+                        } else {
+                            lastManaged = false;
+                        }
+                    } catch (IOException | RuntimeException denied) {
+                        disconnect();
+                        if (keepManaging) next = DENIED;
+                    }
+                    final int state = next;
+                    handler.post(() -> {
+                        busy = false;
+                        if (running != this) return;
+                        if (state == DENIED || token == generation) report(state, 0);
+                        boolean rerun = token != generation || pending;
+                        pending = false;
+                        if (rerun) schedule(0);
+                        else if (keepManaging && state != DENIED) schedule(5000);
+                        else if (anyEnabled(this) && state != DENIED) schedule(2000);
+                    });
+                });
+                return;
+            }
             worker.execute(this::disconnect);
             report(0, 0);
             if (anyEnabled(this)) schedule(2000);
@@ -270,8 +353,9 @@ public final class Monitor extends Service {
                     }
                 }
                 RootBridge.Reply response = uid >= 10000
-                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe)
-                        : bridge.profileOnly(profile, lfe);
+                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manage)
+                        : bridge.profileOnly(profile, lfe, manage);
+                lastManaged = manage;
                 sent = response.profile;
                 next = response.status;
                 count = response.channels;
@@ -289,7 +373,13 @@ public final class Monitor extends Service {
             handler.post(() -> {
                 busy = false;
                 if (running != this) return;
+                if (result == DENIED) {
+                    report(DENIED, 0);
+                    pending = false;
+                    return;
+                }
                 if (!enabled(this) || outputBluetooth != OutputSettings.bluetooth()) {
+                    pending = false;
                     schedule(0);
                     return;
                 }
@@ -300,11 +390,12 @@ public final class Monitor extends Service {
                 boolean quickRetry = result == CHECKING && startRetries < 2;
                 if (quickRetry) startRetries++;
                 int display = result == CHECKING && !quickRetry ? FAILED : result;
-                if (result == DENIED || token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
-                if (token != generation || (pending && (result != MISSING || profile >= 0))) schedule(0);
+                if (token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
+                if (token != generation || (pending && (result != MISSING || profile >= 0 || manage))) schedule(0);
                 else if (quickRetry) schedule(80);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
                     schedule(result < 0 ? 2500 : 5000);
+                else if (manage) schedule(5000);
                 else if (profile >= 0) schedule(30000);
                 pending = false;
             });
@@ -331,5 +422,6 @@ public final class Monitor extends Service {
         status = value;
         channels = count;
         Panel.refresh();
+        SettingsActivity.refresh();
     }
 }

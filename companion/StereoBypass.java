@@ -97,6 +97,13 @@ final class StereoBypass implements AutoCloseable {
         }
     }
 
+    AudioEffect takeHeld() {
+        AudioEffect effect = held;
+        held = null;
+        nextCheck = 0;
+        return effect;
+    }
+
     @Override public void close() {
         nextCheck = 0;
         release();

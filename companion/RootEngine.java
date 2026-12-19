@@ -4,10 +4,12 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x4551000d;
+    static final int VERSION = 0x4551000f;
     static final int PROFILE_ONLY = 1;
+    static final int OPEN_SOUND_EFFECTS = 2;
     private final SpatialProfile spatial = new SpatialProfile();
     private final StereoBypass bypass = new StereoBypass();
+    private final SystemAudioManager systemAudio = new SystemAudioManager();
     private int session, count, bands, owner;
     private int codecPid, pendingPid;
     // Survives release of a failed insert, only until this playback ends or changes.
@@ -42,12 +44,30 @@ public final class RootEngine implements AutoCloseable {
                 if (dedicated != null) dedicated.fadeOut();
                 return;
             }
+            if (mode == OPEN_SOUND_EFFECTS) {
+                boolean ok = false;
+                try {
+                    Process p = new ProcessBuilder("/system/bin/am", "start", "--user", "0",
+                            "-a", "oplus.intent.action.settings.SPATIAL_AUDIO_MAIN").start();
+                    boolean finished = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+                    if (!finished) p.destroyForcibly();
+                    ok = finished && p.exitValue() == 0;
+                } catch (Exception e) {
+                    android.util.Log.w("AtmosRoot", "Could not open ColorOS sound effects", e);
+                }
+                out.writeBoolean(ok);
+                out.flush();
+                continue;
+            }
             if (mode == PROFILE_ONLY) {
                 waitingUid = waitingSession = 0;
-                close();
+                closeEffect();
                 int profile = in.readByte();
                 if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
-                out.writeByte(spatial.apply(profile, in.readBoolean()));
+                boolean lfe = in.readBoolean();
+                boolean manageSystem = in.readBoolean();
+                systemAudio.sync(manageSystem);
+                out.writeByte(spatial.apply(profile, lfe));
                 out.flush();
                 continue;
             }
@@ -55,11 +75,14 @@ public final class RootEngine implements AutoCloseable {
             int width = in.readByte(), wirelessWidth = in.readByte(), bass = in.readByte(), profile = in.readByte();
             if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
             boolean lfe = in.readBoolean();
+            boolean manageSystem = in.readBoolean();
             if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)
                     || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
             CurveSettings stereo = readCurve(in, mode);
             CurveSettings atmos = readCurve(in, in.readUnsignedByte());
             if (direct != 0) spatial.releaseRenderer();
+            if (direct == 0 && manageSystem) systemAudio.adoptOReality(bypass.takeHeld());
+            systemAudio.sync(direct == 0 && manageSystem);
             int result, blocks = 0;
             try {
                 result = sync(uid, direct, stereo, atmos, width, wirelessWidth, bass);
@@ -81,9 +104,8 @@ public final class RootEngine implements AutoCloseable {
                 android.util.Log.w("AtmosRoot", "EQ update failed", e);
                 result = Monitor.FAILED;
             }
-            if (result < 0) close();
-            int sent = direct == 0 ? spatial.apply(profile, lfe,
-                    SpatialProfile.rendererLayout(bluetoothLayout, profile)) : SpatialProfile.UNSET;
+            if (result < 0) closeEffect();
+            int sent = direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET;
             // Codec discovery is informational and can block on a service dump.
             if (result > 0 && count == ChannelMix.CHANNELS &&
                     (pendingPid != codecPid || android.os.SystemClock.elapsedRealtime() - codecTime >= 1500)) {
@@ -172,10 +194,14 @@ public final class RootEngine implements AutoCloseable {
         // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
         boolean spatialized = routedStereo || n == 12;
         bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id);
-        int layout = bluetooth && spatialized && spatial.hasRenderer() ? n : 0;
-        if (n == 2 && !routedStereo) bypass.update(dedicated.id());
-        int appliedWidth = bluetooth ? (n == 2 ? wirelessWidth : 0) : width;
-        dedicated.apply(levels, trims, mute, appliedWidth, bass);
+        int layout = bluetooth && spatialized ? spatial.bluetoothHint(n) : 0;
+        if (n == 2 && !routedStereo) {
+            if (systemAudio.isManaging()) bypass.close();
+            else bypass.update(dedicated.id());
+        }
+        int appliedWidth = n == 2 ? (bluetooth ? wirelessWidth : width) : 0;
+        int appliedBass = n == 2 ? bass : 0;
+        dedicated.apply(levels, trims, mute, appliedWidth, appliedBass);
         if (bluetoothLayout != layout || (!confirmed && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
                     + " surround=" + appliedWidth);
@@ -188,10 +214,15 @@ public final class RootEngine implements AutoCloseable {
         return session;
     }
 
-    @Override public void close() {
+    private void closeEffect() {
         spatial.releaseRenderer();
         paused.close();
         clearActive();
+    }
+
+    @Override public void close() {
+        closeEffect();
+        systemAudio.close();
     }
 
     private void clearActive() {

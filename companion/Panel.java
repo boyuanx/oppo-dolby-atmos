@@ -52,7 +52,9 @@ public final class Panel extends Activity {
     private boolean documentSpatial, documentBluetooth;
     private static final int IMPORT = 31, EXPORT = 32;
     private LinearLayout body;
-    private TextView status, outputLabel;
+    private TextView status;
+    private ImageView outputIcon;
+    private String shownOutputIcon = "";
     private ToggleButton power;
     private ResponseView graph;
     private HorizontalScrollView graphScroll;
@@ -72,12 +74,13 @@ public final class Panel extends Activity {
     private boolean collapsed;
     private FrameLayout plot;
     private PopupWindow picker;
-    private FrameLayout roomClip;
+    private FrameLayout roomClip, visualClip;
     private ValueAnimator foldMotion, roomMotion;
     private static final PathInterpolator EASE = new PathInterpolator(.2f, 0, 0, 1);
 
     static void refresh() {
         for (Panel panel : panels) panel.showStatus();
+        SettingsActivity.refresh();
     }
 
     static void sessionEnded(int id) {
@@ -181,8 +184,11 @@ public final class Panel extends Activity {
         LinearLayout title = row(heading);
         title.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand = label(title, "Atmos EQ", 23, WHITE);
-        outputLabel = label(title, "", 13, COPPER);
-        outputLabel.setPadding(dp(12), 0, 0, 0);
+        outputIcon = new ImageView(this);
+        outputIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        ilp.leftMargin = dp(10);
+        title.addView(outputIcon, ilp);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         brand.setLetterSpacing(-.035f);
         status = label(heading, "", 12, MUTED);
@@ -191,6 +197,15 @@ public final class Panel extends Activity {
         status.setOnClickListener(v -> {
             if (!manual && Monitor.enabled(this) && Monitor.state() == Monitor.DENIED) start();
         });
+        ImageButton settings = new ImageButton(this);
+        settings.setContentDescription("Settings");
+        settings.setTooltipText("Settings");
+        settings.setBackgroundResource(drawable("studio_settings"));
+        settings.setElevation(dp(3));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        slp.rightMargin = dp(8);
+        header.addView(settings, slp);
+        settings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         power = new ToggleButton(this);
         power.setContentDescription("Equalizer");
         power.setTextOff("");
@@ -265,7 +280,7 @@ public final class Panel extends Activity {
                 {android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}
         }, new int[]{0xfff2c295, 0xff928b85, WHITE});
         for (int i = 0; i < SpatialProfile.NAMES.length; i++) {
-            int choice = i;
+            int choice = SpatialProfile.IDS[i];
             RadioButton option = new RadioButton(this);
             option.setId(View.generateViewId());
             option.setButtonDrawable((Drawable) null);
@@ -279,7 +294,7 @@ public final class Panel extends Activity {
 
         includeLfe = new Switch(this);
         String name = "Include LFE";
-        SpannableString text = new SpannableString(name + "\nSpeakers · Dynamic, Music and Voice");
+        SpannableString text = new SpannableString(name + "\nSpeakers · Music and Voice");
         text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         text.setSpan(new RelativeSizeSpan(12f / 14), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         includeLfe.setSingleLine(false);
@@ -389,24 +404,25 @@ public final class Panel extends Activity {
     private void showSpatialProfile(boolean on, int monitorState) {
         boolean editable = !manual && direct == 0;
         int choice = Monitor.profile(this);
+        int index = SpatialProfile.indexOf(choice);
         int result = Monitor.sentProfile();
-        boolean sent = editable && on && choice >= 0 && result == choice;
-        if (choice < 0) profileChoices.clearCheck();
-        else profileChoices.check(profileChoices.getChildAt(choice).getId());
+        boolean sent = editable && on && index >= 0 && result == choice;
+        if (index < 0) profileChoices.clearCheck();
+        else profileChoices.check(profileChoices.getChildAt(index).getId());
         for (int i = 0; i < profileChoices.getChildCount(); i++)
             profileChoices.getChildAt(i).setEnabled(editable);
-        leaveProfile.setVisibility(editable && choice >= 0 ? View.VISIBLE : View.GONE);
+        leaveProfile.setVisibility(editable && index >= 0 ? View.VISIBLE : View.GONE);
         boolean wireless = OutputSettings.bluetooth();
-        leaveProfile.setText(wireless ? "Use Studio" : "Clear");
-        String action = wireless ? "Use Studio binaural rendering" : "Clear saved profile and keep the current Dolby setting";
+        leaveProfile.setText("Clear");
+        String action = "Clear saved profile and keep the current Dolby setting";
         leaveProfile.setContentDescription(action);
         leaveProfile.setTooltipText(action);
         includeLfe.setVisibility(wireless ? View.GONE : View.VISIBLE);
         includeLfe.setEnabled(editable && !wireless);
         includeLfe.setChecked(Monitor.includeLfe(this));
 
-        String text = wireless && choice < 0 ? "Studio binaural" : "";
-        if (editable && (choice >= 0 || includeLfe.isChecked())) {
+        String text = "";
+        if (editable && (index >= 0 || includeLfe.isChecked())) {
             if (!on) text = "Turn on the equalizer to apply changes";
             else if (monitorState == Monitor.DENIED) text = "Allow access in KernelSU to apply changes";
             else if (result == SpatialProfile.UNAVAILABLE) text = "Dolby audio is unavailable";
@@ -416,7 +432,7 @@ public final class Panel extends Activity {
         profileStatus.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         if (!editable) profilePopup.dismiss();
         boolean expanded = profilePopup.isShowing();
-        String title = choice < 0 ? "Dolby profile" : "Dolby · " + SpatialProfile.NAMES[choice];
+        String title = index < 0 ? "Dolby profile" : "Dolby · " + SpatialProfile.NAMES[index];
         String caption = title + (expanded ? "  ▴" : "  ▾");
         if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
         profileToggle.setEnabled(editable);
@@ -964,9 +980,11 @@ public final class Panel extends Activity {
         room = new SpeakerMap(this, this::chooseChannel);
         // Clip at the original aspect ratio instead of stretching the room during the fold.
         roomClip = new FrameLayout(this);
-        roomClip.addView(room, -1, -2);
+        visualClip = new FrameLayout(this);
+        visualClip.addView(room, -1, -2);
         stereoRoom = new StereoRoom(this);
-        roomClip.addView(stereoRoom, -1, -2);
+        visualClip.addView(stereoRoom, -1, -2);
+        roomClip.addView(visualClip, -1, -2);
         txControls = new LinearLayout(this);
         txControls.setBackgroundColor(0xf0141210);
         txControls.setPadding(dp(8), dp(5), dp(8), 0);
@@ -1081,17 +1099,22 @@ public final class Panel extends Activity {
     private void showMap(boolean animate) {
         if (foldMotion != null) foldMotion.cancel();
         int height = Math.round(body.getWidth() * 360f / 420);
-        if (animate && height > 0 && ValueAnimator.areAnimatorsEnabled()) {
-            room.getLayoutParams().height = stereoRoom.getLayoutParams().height = height;
+        int collapsedHeight = surround ? 0 : dp(66);
+        if (animate && height > collapsedHeight && ValueAnimator.areAnimatorsEnabled()) {
+            room.getLayoutParams().height = stereoRoom.getLayoutParams().height = visualClip.getLayoutParams().height = height;
             int start = roomClip.getVisibility() == View.GONE ? 0 : roomClip.getHeight();
+            int end = collapsed ? collapsedHeight : height;
+            int span = Math.max(1, height - collapsedHeight);
             roomClip.setVisibility(View.VISIBLE);
-            foldMotion = ValueAnimator.ofInt(start, collapsed ? 0 : height);
+            visualClip.setVisibility(View.VISIBLE);
+            roomClip.setAlpha(1f);
+            foldMotion = ValueAnimator.ofInt(start, end);
             foldMotion.setDuration(280);
             foldMotion.setInterpolator(EASE);
             foldMotion.addUpdateListener(animation -> {
                 int h = (int) animation.getAnimatedValue();
                 roomClip.getLayoutParams().height = h;
-                roomClip.setAlpha((float) h / height);
+                visualClip.setAlpha(Math.max(0f, Math.min(1f, (float) (h - collapsedHeight) / span)));
                 if (animation.getAnimatedFraction() == 1f) finishFold();
                 roomClip.requestLayout();
             });
@@ -1103,9 +1126,12 @@ public final class Panel extends Activity {
     }
 
     private void finishFold() {
-        roomClip.setVisibility(collapsed ? View.GONE : View.VISIBLE);
-        roomClip.setAlpha(1);
-        roomClip.getLayoutParams().height = room.getLayoutParams().height = stereoRoom.getLayoutParams().height = -2;
+        visualClip.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+        visualClip.setAlpha(1f);
+        roomClip.setVisibility(collapsed && surround ? View.GONE : View.VISIBLE);
+        roomClip.setAlpha(1f);
+        roomClip.getLayoutParams().height = visualClip.getLayoutParams().height =
+                room.getLayoutParams().height = stereoRoom.getLayoutParams().height = -2;
         roomClip.requestLayout();
     }
 
@@ -1192,7 +1218,14 @@ public final class Panel extends Activity {
 
     private void showStatus() {
         if (model == null) return;
-        outputLabel.setText(OutputSettings.label());
+        String icon = OutputSettings.icon();
+        if (!icon.equals(shownOutputIcon)) {
+            shownOutputIcon = icon;
+            outputIcon.setImageResource(drawable(icon));
+            String name = OutputSettings.label();
+            outputIcon.setContentDescription(name);
+            outputIcon.setTooltipText(name);
+        }
         boolean spatial = !manual && Monitor.spatial(this);
         if (!roomInitialized || surround != spatial) switchRoom(spatial);
         SharedPreferences prefs = Monitor.prefs(this);
@@ -1261,14 +1294,11 @@ public final class Panel extends Activity {
                 stereo && !adjustable ? 0 : naturalBass.getProgress());
         if (on && id > 0) {
             if (spatial) {
-                text += "  ·  7.1.4";
-                if (bluetooth && Monitor.profile(this) < 0 && Monitor.bluetooth()) text += "  ·  Studio binaural";
-                else if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
+                if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
-                text += "  ·  Stereo";
-                if (bluetooth && mobileSurround.getProgress() == 0) text += "  ·  Surround off";
-                else if (!adjustable) text += "  ·  EQ only";
+                if (!adjustable) text += "  ·  EQ only";
                 else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
+                else if (bluetooth && mobileSurround.getProgress() == 0) text += "  ·  Surround off";
             }
         }
         if (selected < 0) showTrim();

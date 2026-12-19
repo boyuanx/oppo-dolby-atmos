@@ -78,7 +78,7 @@ final class Players {
             if (line.startsWith("Local log:")) output = false;
             else if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
             else if (line.startsWith("Output devices:"))
-                a2dp = line.matches("Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?[)]");
+                a2dp = line.matches("Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_(BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?|BLE_(HEADSET|SPEAKER)|USB_(HEADSET|DEVICE)|WIRED_(HEADSET|HEADPHONES))[)]");
             else if (line.equals(effect)) return single && a2dp && owner;
             else if (line.contains("yes") && active.matcher(line).matches()) owner = true;
         }
@@ -152,10 +152,14 @@ final class Players {
             if (found != 0 && found != id) return new Result(MULTIPLE, false);
             // ColorOS can route stereo through the shared spatializer thread.
             // The player mask selects the preset. The insert can be wider.
-            // A2DP can spatialize a 44.1 kHz player on a 48 kHz mixer.
+            // A2DP/USB/wired can spatialize non-48 kHz players on a 48 kHz mixer.
             // DedicatedEffect verifies the actual insert rate and mask before enabling.
             boolean routed = line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=48000}")
-                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=44100}");
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=44100}")
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=88200}")
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=96000}")
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=176400}")
+                    || line.contains("FormatInfo{isSpatialized=true, channelMask=0x3, sampleRate=192000}");
             routedStereo &= routed;
             stereo &= routed || line.contains("FormatInfo{isSpatialized=false, channelMask=0x3,");
             atmos &= line.contains("FormatInfo{isSpatialized=true, channelMask=0x2d63f, sampleRate=48000}");

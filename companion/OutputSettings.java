@@ -43,12 +43,24 @@ final class OutputSettings {
         }
         boolean changed = !next.equals(label);
         label = next;
-        wireless = next.equals("Bluetooth");
+        wireless = headphoneFor(next);
         return changed;
     }
 
     static boolean bluetooth() { return wireless; }
+    static boolean headphoneFor(String name) {
+        return "Bluetooth".equals(name) || "USB".equals(name) || "Wired".equals(name);
+    }
     static String label() { return label; }
+    static String icon() { return iconFor(label); }
+
+    static String iconFor(String name) {
+        if ("Bluetooth".equals(name)) return "output_bluetooth";
+        if ("Speaker".equals(name)) return "output_speaker";
+        if ("Wired".equals(name)) return "output_wired";
+        if ("USB".equals(name)) return "output_usb";
+        return "output_other";
+    }
 
     static SharedPreferences file(Context context, boolean bluetooth, boolean spatial) {
         String name = spatial ? "equalizer714" : "equalizer";
