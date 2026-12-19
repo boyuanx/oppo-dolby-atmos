@@ -9,12 +9,14 @@ import java.util.UUID;
 /** Controls the shared Dolby spatializer for audio routed through its output. */
 final class SpatialProfile {
     static final int UNSET = -1, UNAVAILABLE = -2, FAILED = -3;
-    static final int[] IDS = {1, 2, 3};
-    static final String[] NAMES = {"Movie", "Music", "Voice"};
+    static final int SURROUND = 1, LEVELER = 2, IEQ = 4, COUNT = 8;
+    static final int[] IDS = {0, 1, 2, 3, 4, 5, 6, 7};
     private static final UUID DOLBY = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
     private static final int INCLUDE_LFE = 0x53544c46;
     private static final int BLUETOOTH = 0x53544254;
     static final String NATIVE_ROUTE_HASH =
+            "f2488fbb6d7700811582701ce8a6ba58e174ad99f606d87552cb5a4905f81933";
+    static final String NATIVE_ROUTE_HASH_V4 =
             "9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d";
     static final String NATIVE_ROUTE_HASH_V3 =
             "955247ec3bb2b69848d940d8fa4716f0e6b526789d5d29468122a5b963e0553a";
@@ -41,13 +43,16 @@ final class SpatialProfile {
 
     boolean hasNativeRoute() {
         String hash = adapterHash();
-        return NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V3.equals(hash);
+        return NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V4.equals(hash)
+                || NATIVE_ROUTE_HASH_V3.equals(hash);
     }
 
     // Older speaker-only adapters forward unknown vendor parameters to Dolby.
     boolean hasRenderer() {
         String hash = adapterHash();
         return NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V4.equals(hash)
                 || NATIVE_ROUTE_HASH_V3.equals(hash)
                 || LEGACY_HASH_1.equals(hash)
                 || LEGACY_HASH_2.equals(hash);
@@ -64,7 +69,9 @@ final class SpatialProfile {
     }
 
     static int bluetoothHint(int channels, String hash) {
-        if (NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V3.equals(hash))
+        if (NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V4.equals(hash)
+                || NATIVE_ROUTE_HASH_V3.equals(hash))
             return rendererLayout(channels, true);
         if (LEGACY_HASH_1.equals(hash) || LEGACY_HASH_2.equals(hash)) return rendererLayout(channels, false);
         return 0;
@@ -74,17 +81,38 @@ final class SpatialProfile {
         if (layout != 0) send(UNSET, included, 0);
     }
 
-    static int indexOf(int value) {
-        for (int i = 0; i < IDS.length; i++) if (IDS[i] == value) return i;
-        return -1;
+    static int encode(boolean surround, boolean leveler, boolean ieq) {
+        return (surround ? SURROUND : 0) | (leveler ? LEVELER : 0) | (ieq ? IEQ : 0);
     }
 
-    static String name(int value) {
-        int index = indexOf(value);
-        return index < 0 ? null : NAMES[index];
+    static boolean hasSurround(int value) { return valid(value) && (value & SURROUND) != 0; }
+    static boolean hasLeveler(int value) { return valid(value) && (value & LEVELER) != 0; }
+    static boolean hasIeq(int value) { return valid(value) && (value & IEQ) != 0; }
+
+    static String label(int value) {
+        if (!valid(value)) return null;
+        if (value == 0) return "pure";
+        StringBuilder out = new StringBuilder();
+        if ((value & SURROUND) != 0) out.append("surround");
+        if ((value & LEVELER) != 0) {
+            if (out.length() > 0) out.append('+');
+            out.append("leveler");
+        }
+        if ((value & IEQ) != 0) {
+            if (out.length() > 0) out.append('+');
+            out.append("ieq");
+        }
+        return out.toString();
     }
 
-    static boolean valid(int value) { return indexOf(value) >= 0; }
+    static String summary(boolean surround, boolean leveler) {
+        if (surround && leveler) return "Surround + Level";
+        if (surround) return "Surround";
+        if (leveler) return "Leveler";
+        return "Pure";
+    }
+
+    static boolean valid(int value) { return value >= 0 && value < COUNT; }
 
     static boolean matches(UUID type, UUID uuid, String name, String implementor) {
         return DOLBY.equals(type) && DOLBY.equals(uuid) && "Spatializer".equals(name)

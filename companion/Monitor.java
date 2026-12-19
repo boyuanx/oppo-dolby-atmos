@@ -34,7 +34,7 @@ public final class Monitor extends Service {
         schedule(0);
     }
 
-    private int generation, channels, startRetries;
+    private int generation, channels, startRetries, overlapRetries, drainingBtRetries;
     private boolean busy, pending;
     private String player = PLAYER;
     // Access only on worker. No APK-side effect is ever created.
@@ -43,15 +43,63 @@ public final class Monitor extends Service {
     private String codec = "";
     private int sentProfile = SpatialProfile.UNSET;
     static int sentProfile() { return running == null ? SpatialProfile.UNSET : running.sentProfile; }
-    static int profile(Context context) {
-        int value = global(context).getInt("spatialProfile", SpatialProfile.UNSET);
-        return SpatialProfile.valid(value) ? value : SpatialProfile.UNSET;
+
+    private static SharedPreferences migrateToggles(SharedPreferences prefs) {
+        if (!prefs.getBoolean("spatialToggles", false)) {
+            int legacy = prefs.getInt("spatialProfile", SpatialProfile.UNSET);
+            boolean surround = legacy == 1;
+            boolean leveler = legacy == 2 || legacy == 3;
+            boolean ieq = legacy == 2;
+            prefs.edit()
+                    .putBoolean("spatialToggles", true)
+                    .putBoolean("spatialSurround", surround)
+                    .putBoolean("spatialLeveler", leveler)
+                    .putBoolean("spatialIeq", ieq)
+                    .remove("spatialProfile")
+                    .apply();
+        }
+        return prefs;
     }
 
-    static void selectProfile(Context context, int value) {
-        if (value != SpatialProfile.UNSET && !SpatialProfile.valid(value)) return;
-        global(context).edit().putInt("spatialProfile", value).apply();
+    static boolean surroundBoost(Context context) {
+        return migrateToggles(global(context)).getBoolean("spatialSurround", false);
+    }
+
+    static void setSurroundBoost(Context context, boolean enabled) {
+        SharedPreferences prefs = migrateToggles(global(context));
+        if (prefs.getBoolean("spatialSurround", false) == enabled) return;
+        prefs.edit().putBoolean("spatialSurround", enabled).apply();
         refreshProfile();
+    }
+
+    static boolean volumeLeveler(Context context) {
+        return migrateToggles(global(context)).getBoolean("spatialLeveler", false);
+    }
+
+    static void setVolumeLeveler(Context context, boolean enabled) {
+        SharedPreferences prefs = migrateToggles(global(context));
+        if (prefs.getBoolean("spatialLeveler", false) == enabled) return;
+        prefs.edit().putBoolean("spatialLeveler", enabled).apply();
+        refreshProfile();
+    }
+
+    static boolean intelligentEq(Context context) {
+        return migrateToggles(global(context)).getBoolean("spatialIeq", false);
+    }
+
+    static void setIntelligentEq(Context context, boolean enabled) {
+        SharedPreferences prefs = migrateToggles(global(context));
+        if (prefs.getBoolean("spatialIeq", false) == enabled) return;
+        prefs.edit().putBoolean("spatialIeq", enabled).apply();
+        refreshProfile();
+    }
+
+    static int profile(Context context) {
+        SharedPreferences prefs = migrateToggles(global(context));
+        return SpatialProfile.encode(
+                prefs.getBoolean("spatialSurround", false),
+                prefs.getBoolean("spatialLeveler", false),
+                prefs.getBoolean("spatialIeq", false));
     }
 
     static boolean includeLfe(Context context) {
@@ -331,7 +379,10 @@ public final class Monitor extends Service {
         boolean outputBluetooth = OutputSettings.bluetooth();
         String target = player;
         CurveSettings stereo = new CurveSettings(bank(this, false));
-        CurveSettings atmos = new CurveSettings(bank(this, true));
+        boolean ieq = requested == 0 && intelligentEq(this);
+        CurveSettings atmos = ieq
+                ? new CurveSettings(new int[10], 0, new ChannelMix(10).encode())
+                : new CurveSettings(bank(this, true));
         // A failed single-track probe must not reintroduce speaker widening.
         int wirelessWidth = outputBluetooth ? bluetoothWidth(global(this)) : 0;
         int width = outputBluetooth ? wirelessWidth : txValue(this, "txWidth");
@@ -379,6 +430,7 @@ public final class Monitor extends Service {
                     return;
                 }
                 if (!enabled(this) || outputBluetooth != OutputSettings.bluetooth()) {
+                    overlapRetries = drainingBtRetries = 0;
                     pending = false;
                     schedule(0);
                     return;
@@ -389,12 +441,22 @@ public final class Monitor extends Service {
                 if (result != CHECKING) startRetries = 0;
                 boolean quickRetry = result == CHECKING && startRetries < 2;
                 if (quickRetry) startRetries++;
-                int display = result == CHECKING && !quickRetry ? FAILED : result;
+                if (result != Players.MULTIPLE) overlapRetries = 0;
+                boolean overlapRetry = result == Players.MULTIPLE && overlapRetries < 5;
+                if (overlapRetry) overlapRetries++;
+                boolean btMissing = result > 0 && requested == 0 && outputBluetooth && !wireless;
+                if (!btMissing) drainingBtRetries = 0;
+                boolean drainingBtRetry = btMissing && drainingBtRetries < 5;
+                if (drainingBtRetry) drainingBtRetries++;
+                int display = (result == CHECKING && !quickRetry) ? FAILED
+                        : overlapRetry ? CHECKING : result;
                 if (token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
                 if (token != generation || (pending && (result != MISSING || profile >= 0 || manage))) schedule(0);
                 else if (quickRetry) schedule(80);
+                else if (overlapRetry) schedule(180);
+                else if (drainingBtRetry) schedule(250);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
-                    schedule(result < 0 ? 2500 : 5000);
+                    schedule(result < 0 ? 2500 : 1500);
                 else if (manage) schedule(5000);
                 else if (profile >= 0) schedule(30000);
                 pending = false;

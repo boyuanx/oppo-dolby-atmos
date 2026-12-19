@@ -22,7 +22,8 @@ final class PresetLibrary {
         if (spatial.getBoolean("initialized", false)) return;
         SharedPreferences.Editor out = spatial.edit();
         stereo.getAll().forEach((key, value) -> {
-            if (key.equals("enabled") || key.startsWith("tx") || key.equals("spatialLayout")) return;
+            if (key.equals("enabled") || key.startsWith("tx") || key.startsWith("spatial")
+                    || key.equals("includeLfe")) return;
             if (key.equals(FORMAT)) {
                 try {
                     PresetLibrary copy = new PresetLibrary();

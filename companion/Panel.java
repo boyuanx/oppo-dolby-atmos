@@ -39,14 +39,16 @@ public final class Panel extends Activity {
     private TextView headroom;
     private int viewportHeight;
     private LinearLayout presets;
+    private boolean presetsSpatial;
     private PresetLibrary savedPresets;
     private Button mode, library;
     private Button profileToggle;
     private PopupWindow profilePopup;
-    private RadioGroup profileChoices;
-    private Switch includeLfe;
-    private Button leaveProfile;
+    private Switch surroundBoost, volumeLeveler, includeLfe;
+    private boolean updatingSwitches;
     private TextView profileStatus;
+    private static final Object PRESET_FLAT = new Object(),
+            PRESET_INTELLIGENT = new Object(), PRESET_ADD = new Object();
     private Dialog presetDialog;
     private SharedPreferences boundBank;
     private boolean documentSpatial, documentBluetooth;
@@ -245,194 +247,105 @@ public final class Panel extends Activity {
         });
 
         LinearLayout heading = row(card);
-        heading.setPadding(dp(7), 0, 0, 0);
-        heading.setMinimumHeight(dp(48));
+        heading.setPadding(dp(7), dp(6), dp(7), dp(2));
         LinearLayout summary = column(heading);
         weight(summary);
-        TextView title = label(summary, "Dolby profile", 14, WHITE);
+        TextView title = label(summary, "Dolby processing", 14, WHITE);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setAccessibilityHeading(true);
         profileStatus = label(summary, "", 12, MUTED);
         profileStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        leaveProfile = new Button(this);
-        styleProfileButton(leaveProfile, "Clear", 12);
-        leaveProfile.setMinimumWidth(dp(56));
-        leaveProfile.setTextColor(new ColorStateList(new int[][]{
-                {-android.R.attr.state_enabled}, {}
-        }, new int[]{0xff928b85, COPPER}));
-        leaveProfile.setContentDescription("Clear saved profile and keep the current Dolby setting");
-        leaveProfile.setTooltipText("Forget the saved profile and keep the current sound");
-        leaveProfile.setOnClickListener(v -> selectSpatialProfile(SpatialProfile.UNSET));
-        heading.addView(leaveProfile, -2, -2);
 
-        HorizontalScrollView strip = new HorizontalScrollView(this);
-        strip.setFillViewport(true);
-        card.addView(strip, -1, -2);
-        profileChoices = new ProfileChoices();
-        profileChoices.setOrientation(RadioGroup.HORIZONTAL);
-        profileChoices.setMotionEventSplittingEnabled(false);
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(INK);
-        track.setCornerRadius(dp(9));
-        profileChoices.setBackground(new InsetDrawable(track, 0, dp(4), 0, dp(4)));
-        strip.addView(profileChoices, -2, -2);
-        ColorStateList optionColors = new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}
-        }, new int[]{0xfff2c295, 0xff928b85, WHITE});
-        for (int i = 0; i < SpatialProfile.NAMES.length; i++) {
-            int choice = SpatialProfile.IDS[i];
-            RadioButton option = new RadioButton(this);
-            option.setId(View.generateViewId());
-            option.setButtonDrawable((Drawable) null);
-            styleProfileButton(option, SpatialProfile.NAMES[i], 13);
-            option.setMinWidth(dp(58));
-            option.setMinimumWidth(dp(58));
-            option.setTextColor(optionColors);
-            option.setOnClickListener(v -> selectSpatialProfile(choice));
-            profileChoices.addView(option, new RadioGroup.LayoutParams(-2, -2, 1));
-        }
+        surroundBoost = dolbySwitch("Surround boost", "Wider surround and height cues");
+        surroundBoost.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitches || manual || direct != 0) return;
+            Monitor.setSurroundBoost(this, checked);
+            refresh();
+        });
+        card.addView(surroundBoost, -1, -2);
 
-        includeLfe = new Switch(this);
-        String name = "Include LFE";
-        SpannableString text = new SpannableString(name + "\nSpeakers · Music and Voice");
-        text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new RelativeSizeSpan(12f / 14), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        includeLfe.setSingleLine(false);
-        includeLfe.setText(text);
-        includeLfe.setTextColor(WHITE);
-        includeLfe.setTextSize(14);
-        includeLfe.setMinHeight(dp(48));
-        includeLfe.setPadding(dp(7), dp(4), dp(7), dp(4));
-        includeLfe.setSwitchPadding(dp(8));
-        includeLfe.setThumbTintList(new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {}
-        }, new int[]{COPPER, MUTED}));
-        includeLfe.setTrackTintList(new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {}
-        }, new int[]{0xff795638, 0xff504b46}));
+        volumeLeveler = dolbySwitch("Volume leveler", "Even out quiet and loud audio");
+        volumeLeveler.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitches || manual || direct != 0) return;
+            Monitor.setVolumeLeveler(this, checked);
+            refresh();
+        });
+        card.addView(volumeLeveler, -1, -2);
+
+        includeLfe = dolbySwitch("Include LFE", "Speakers · when Surround boost is off");
         includeLfe.setOnCheckedChangeListener((button, checked) -> {
-            if (manual || direct != 0 || checked == Monitor.includeLfe(this)) return;
+            if (updatingSwitches || manual || direct != 0 || checked == Monitor.includeLfe(this)) return;
             Monitor.includeLfe(this, checked);
             refresh();
         });
         card.addView(includeLfe, -1, -2);
     }
 
-    // Draw a single selection behind the radio buttons so their hit areas and focus never move.
-    private final class ProfileChoices extends RadioGroup {
-        private final GradientDrawable pill = new GradientDrawable();
-        private final ValueAnimator motion = ValueAnimator.ofFloat(0, 1);
-        private int fromLeft, fromRight, fromAlpha;
-
-        ProfileChoices() {
-            super(Panel.this);
-            pill.setColor(0xff392d25);
-            pill.setStroke(dp(1), 0xff825c40);
-            pill.setCornerRadius(dp(7));
-            pill.setAlpha(0);
-            motion.setInterpolator(EASE);
-            motion.addUpdateListener(a -> {
-                position(a.getAnimatedFraction());
-                invalidate();
-            });
-            setOnCheckedChangeListener((group, id) -> {
-                motion.cancel();
-                if (!isShown() || !isLaidOut() || !ValueAnimator.areAnimatorsEnabled()) {
-                    position(1);
-                    invalidate();
-                    return;
-                }
-                fromLeft = pill.getBounds().left;
-                fromRight = pill.getBounds().right;
-                fromAlpha = pill.getAlpha();
-                motion.setDuration(id == View.NO_ID || fromAlpha == 0 ? 150 : 220);
-                motion.start();
-            });
-        }
-
-        private void position(float fraction) {
-            View target = findViewById(getCheckedRadioButtonId());
-            if (target != null) {
-                int left = target.getLeft() + dp(2);
-                int right = target.getRight() - dp(2);
-                if (fromAlpha != 0) {
-                    left = fromLeft + Math.round((left - fromLeft) * fraction);
-                    right = fromRight + Math.round((right - fromRight) * fraction);
-                }
-                pill.setBounds(left, target.getTop() + dp(6), right, target.getBottom() - dp(6));
-            }
-            int alpha = target == null ? 0 : 255;
-            pill.setAlpha(fromAlpha + Math.round((alpha - fromAlpha) * fraction));
-        }
-
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            super.onLayout(changed, l, t, r, b);
-            if (!motion.isStarted()) position(1);
-        }
-
-        @Override protected void dispatchDraw(Canvas canvas) {
-            pill.draw(canvas);
-            super.dispatchDraw(canvas);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            motion.cancel();
-            position(1);
-            super.onDetachedFromWindow();
-        }
+    private Switch dolbySwitch(String name, String subtitle) {
+        Switch toggle = new Switch(this);
+        SpannableString text = new SpannableString(name + "\n" + subtitle);
+        text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new RelativeSizeSpan(12f / 14), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        toggle.setSingleLine(false);
+        toggle.setText(text);
+        toggle.setTextColor(WHITE);
+        toggle.setTextSize(14);
+        toggle.setMinHeight(dp(48));
+        toggle.setPadding(dp(7), dp(4), dp(7), dp(4));
+        toggle.setSwitchPadding(dp(8));
+        toggle.setThumbTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{COPPER, MUTED}));
+        toggle.setTrackTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{0xff795638, 0xff504b46}));
+        return toggle;
     }
 
-    private void styleProfileButton(Button button, String text, int size) {
-        button.setText(text);
-        button.setTextSize(size);
-        button.setAllCaps(false);
-        button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
-        button.setBackgroundResource(drawable("profile_option"));
-        button.setBackgroundTintList(null);
-        button.setPadding(dp(8), dp(4), dp(8), dp(4));
-        button.setStateListAnimator(null);
+    private boolean isIntelligentActive() {
+        return surround && !manual && direct == 0 && Monitor.intelligentEq(this);
     }
 
-    private void selectSpatialProfile(int choice) {
-        if (manual || direct != 0) return;
-        Monitor.selectProfile(this, choice);
-        refresh();
+    private boolean eqLocked() {
+        return manual || isIntelligentActive();
     }
 
     private void showSpatialProfile(boolean on, int monitorState) {
         boolean editable = !manual && direct == 0;
-        int choice = Monitor.profile(this);
-        int index = SpatialProfile.indexOf(choice);
+        boolean sb = Monitor.surroundBoost(this);
+        boolean lv = Monitor.volumeLeveler(this);
+        boolean ieq = Monitor.intelligentEq(this);
+        int choice = SpatialProfile.encode(sb, lv, ieq);
         int result = Monitor.sentProfile();
-        boolean sent = editable && on && index >= 0 && result == choice;
-        if (index < 0) profileChoices.clearCheck();
-        else profileChoices.check(profileChoices.getChildAt(index).getId());
-        for (int i = 0; i < profileChoices.getChildCount(); i++)
-            profileChoices.getChildAt(i).setEnabled(editable);
-        leaveProfile.setVisibility(editable && index >= 0 ? View.VISIBLE : View.GONE);
+        boolean sent = editable && on && result == choice;
         boolean wireless = OutputSettings.bluetooth();
-        leaveProfile.setText("Clear");
-        String action = "Clear saved profile and keep the current Dolby setting";
-        leaveProfile.setContentDescription(action);
-        leaveProfile.setTooltipText(action);
-        includeLfe.setVisibility(wireless ? View.GONE : View.VISIBLE);
-        includeLfe.setEnabled(editable && !wireless);
-        includeLfe.setChecked(Monitor.includeLfe(this));
+        updatingSwitches = true;
+        try {
+            surroundBoost.setEnabled(editable);
+            surroundBoost.setChecked(sb);
+            volumeLeveler.setEnabled(editable);
+            volumeLeveler.setChecked(lv);
+            includeLfe.setVisibility(wireless ? View.GONE : View.VISIBLE);
+            includeLfe.setEnabled(editable && !wireless);
+            includeLfe.setChecked(Monitor.includeLfe(this));
+        } finally {
+            updatingSwitches = false;
+        }
 
         String text = "";
-        if (editable && (index >= 0 || includeLfe.isChecked())) {
-            if (!on) text = "Turn on the equalizer to apply changes";
-            else if (monitorState == Monitor.DENIED) text = "Allow access in KernelSU to apply changes";
-            else if (result == SpatialProfile.UNAVAILABLE) text = "Dolby audio is unavailable";
-            else if (result == SpatialProfile.FAILED) text = "Couldn’t apply the profile";
+        if (editable) {
+            if (result == SpatialProfile.UNAVAILABLE) text = "Dolby audio is unavailable";
+            else if (result == SpatialProfile.FAILED) text = "Couldn’t apply the setting";
+            else if (choice != 0 || includeLfe.isChecked()) {
+                if (!on) text = "Turn on the equalizer to apply changes";
+                else if (monitorState == Monitor.DENIED) text = "Allow access in KernelSU to apply changes";
+            }
         }
         if (!text.contentEquals(profileStatus.getText())) profileStatus.setText(text);
         profileStatus.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         if (!editable) profilePopup.dismiss();
         boolean expanded = profilePopup.isShowing();
-        String title = index < 0 ? "Dolby profile" : "Dolby · " + SpatialProfile.NAMES[index];
+        String title = "Dolby · " + SpatialProfile.summary(sb, lv);
         String caption = title + (expanded ? "  ▴" : "  ▾");
         if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
         profileToggle.setEnabled(editable);
@@ -515,7 +428,7 @@ public final class Panel extends Activity {
     }
 
     private void showModes() {
-        if (picker != null || manual) return;
+        if (picker != null || eqLocked()) return;
         int current = model.pro ? 2 : model.advanced ? 1 : 0;
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -559,6 +472,7 @@ public final class Panel extends Activity {
     }
 
     private void switchMode(int index) {
+        if (eqLocked()) return;
         boolean advanced = index > 0, pro = index == 2;
         if (model.advanced == advanced && model.pro == pro) return;
         Monitor.changeMode(this, advanced, pro);
@@ -581,13 +495,41 @@ public final class Panel extends Activity {
             scroll.addView(presets);
             editor.addView(scroll, -1, dp(44));
         }
+        presetsSpatial = surround;
         presets.removeAllViews();
-        presetChip("Flat").setOnClickListener(v -> choosePreset(0));
+        Button flatChip = presetChip("Flat");
+        flatChip.setTag(PRESET_FLAT);
+        flatChip.setOnClickListener(v -> choosePreset(0));
+        if (surround) {
+            Button ieqChip = presetChip("Intelligent");
+            ieqChip.setTag(PRESET_INTELLIGENT);
+            ieqChip.setContentDescription("Dolby Intelligent EQ");
+            ieqChip.setEnabled(!manual && direct == 0);
+            ieqChip.setOnClickListener(v -> {
+                if (manual || direct != 0) return;
+                boolean next = !Monitor.intelligentEq(this);
+                Monitor.setIntelligentEq(this, next);
+                if (next && selected >= 0) {
+                    selected = -1;
+                    activeBand = -1;
+                    buildEditor();
+                } else if (selected < 0 && activeBand < 0) {
+                    selectBand(-1);
+                }
+                refresh();
+            });
+        }
         Button add = presetChip("+");
+        add.setTag(PRESET_ADD);
         add.setMinWidth(dp(44));
         add.setTextSize(21);
         add.setContentDescription("Save current settings as a new preset");
-        add.setOnClickListener(v -> savePreset(snapshot(), () -> presetDialog.dismiss()));
+        add.setEnabled(!eqLocked());
+        add.setAlpha(eqLocked() ? 0.38f : 1f);
+        add.setOnClickListener(v -> {
+            if (eqLocked()) return;
+            savePreset(snapshot(), () -> presetDialog.dismiss());
+        });
         try {
             savedPresets = PresetLibrary.load(Monitor.prefs(this));
             savedPresets.entries.forEach((name, curve) -> {
@@ -616,10 +558,12 @@ public final class Panel extends Activity {
     }
 
     private void choosePreset(int index) {
+        if (surround && direct == 0) Monitor.setIntelligentEq(this, false);
         PresetLibrary.clearSelection(Monitor.prefs(this), model.hz.length);
         model.choose(index);
         Monitor.update();
         load();
+        refresh();
     }
 
     private void applyPreset(PresetLibrary saved, String name) {
@@ -628,6 +572,7 @@ public final class Panel extends Activity {
             presetControls();
             return;
         }
+        if (surround && direct == 0) Monitor.setIntelligentEq(this, false);
         CurveSettings curve = saved.entries.get(name);
         Monitor.changeMode(this, curve.advanced, curve.pro);
         activeBand = -1;
@@ -714,37 +659,43 @@ public final class Panel extends Activity {
             notice("Couldn't read saved presets");
             return;
         }
+        boolean intelligent = isIntelligentActive();
         CurveSettings current = snapshot();
         String target = saved.selected(prefs, current.hz.length);
-        boolean edited = target != null && !samePreset(current, saved.entries.get(target));
+        boolean edited = !intelligent && target != null && !samePreset(current, saved.entries.get(target));
         LinearLayout card = sheet(Monitor.spatial(this) ? "7.1.4 presets" : "Stereo presets");
-        boolean upgrade = target != null && current.surround >= 0 && saved.entries.get(target).surround < 0;
-        if (edited || upgrade) {
-            Button update = action(row(card), "Update  ·  " + target, () -> {
-                LinearLayout confirm = sheet("Update preset?");
-                label(confirm, target, 16, WHITE).setPadding(dp(6), dp(8), dp(6), dp(4));
-                label(confirm, current.surround >= 0 ? "Save the current EQ, Surround and Bass settings."
-                        : "Replace the saved EQ and all channel settings with your edits.", 14, MUTED)
-                        .setPadding(dp(6), 0, dp(6), dp(14));
-                LinearLayout actions = row(confirm);
-                action(actions, "Cancel", this::showPresets);
-                action(actions, "Update", () -> {
-                    if (samePreset(current, snapshot()) && saved.store(prefs, target, current, true))
-                        notice("Updated " + target);
-                    else notice("Settings changed. Review the preset and try again.");
-                    presetControls();
-                    showPresets();
+        if (intelligent) {
+            TextView note = label(card, "Dolby Intelligent EQ is active. Choose a preset to return to manual EQ.", 13, MUTED);
+            note.setPadding(dp(6), dp(4), dp(6), dp(8));
+        } else {
+            boolean upgrade = target != null && current.surround >= 0 && saved.entries.get(target).surround < 0;
+            if (edited || upgrade) {
+                Button update = action(row(card), "Update  ·  " + target, () -> {
+                    LinearLayout confirm = sheet("Update preset?");
+                    label(confirm, target, 16, WHITE).setPadding(dp(6), dp(8), dp(6), dp(4));
+                    label(confirm, current.surround >= 0 ? "Save the current EQ, Surround and Bass settings."
+                            : "Replace the saved EQ and all channel settings with your edits.", 14, MUTED)
+                            .setPadding(dp(6), 0, dp(6), dp(14));
+                    LinearLayout actions = row(confirm);
+                    action(actions, "Cancel", this::showPresets);
+                    action(actions, "Update", () -> {
+                        if (samePreset(current, snapshot()) && saved.store(prefs, target, current, true))
+                            notice("Updated " + target);
+                        else notice("Settings changed. Review the preset and try again.");
+                        presetControls();
+                        showPresets();
+                    });
+                    presetDialog.show();
                 });
-                presetDialog.show();
-            });
-            update.setSingleLine();
-            update.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            update.setContentDescription("Update current preset, " + target);
-            update.setSelected(true);
+                update.setSingleLine();
+                update.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                update.setContentDescription("Update current preset, " + target);
+                update.setSelected(true);
+            }
+            Button save = action(row(card), "+  Save as new  ·  " + current.hz.length + " bands",
+                    () -> savePreset(current, this::showPresets));
+            save.setSelected(!edited && !upgrade);
         }
-        Button save = action(row(card), "+  Save as new  ·  " + current.hz.length + " bands",
-                () -> savePreset(current, this::showPresets));
-        save.setSelected(!edited && !upgrade);
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int w, int h) {
                 int height = Math.min(dp(312), MeasureSpec.getSize(h));
@@ -770,7 +721,7 @@ public final class Panel extends Activity {
                 presetDialog.dismiss();
                 applyPreset(saved, name);
             });
-            boolean active = name.equals(target);
+            boolean active = !intelligent && name.equals(target);
             label(entry, name, 15, active ? COPPER : WHITE);
             String state = !active ? "" : edited ? "  ·  Edited" : "  ·  Current";
             label(entry, curve.hz.length + " bands" + state, 12, MUTED);
@@ -933,11 +884,13 @@ public final class Panel extends Activity {
         weight(name);
         mute = tool(bar, "studio_mute", "Mute channel");
         mute.setOnClickListener(v -> {
+            if (eqLocked()) return;
             model.mix.setMuted(selected, !model.mix.muted(selected));
             saveChannel();
         });
         reset = tool(bar, "studio_reset", "Reset " + SpeakerMap.name(selected));
         reset.setOnClickListener(v -> {
+            if (eqLocked()) return;
             model.mix.setAttenuation(selected, model.preamp = 0);
             model.mix.setMuted(selected, false);
             for (int i = 0; i < model.hz.length; i++) model.mix.setOverlay(selected, i, model.levels[i] = 0);
@@ -965,6 +918,8 @@ public final class Panel extends Activity {
         profileToggle.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
         profileToggle.setPadding(dp(10), 0, dp(10), 0);
         profileToggle.setTextSize(12);
+        profileToggle.setSingleLine(true);
+        profileToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         profileToggle.setBackgroundResource(drawable("mode_item"));
         buildSpatialProfile(bar);
         LinearLayout channel = row(bar);
@@ -1136,7 +1091,7 @@ public final class Panel extends Activity {
     }
 
     private void chooseChannel(int channel) {
-        if (manual || !surround) return;
+        if (eqLocked() || !surround) return;
         if (channel == selected) {
             selectBand(-1);
             return;
@@ -1237,7 +1192,9 @@ public final class Panel extends Activity {
             lastBand = 0;
         }
         // Replacing the old controls cancels in-flight drags before changing banks.
-        if (changed || (!spatial && selected >= 0)) {
+        boolean intelligent = spatial && !manual && direct == 0 && Monitor.intelligentEq(this);
+        if (intelligent && picker != null) picker.dismiss();
+        if (changed || (!spatial && selected >= 0) || (intelligent && selected >= 0)) {
             selected = activeBand = -1;
             buildEditor();
         }
@@ -1247,23 +1204,51 @@ public final class Panel extends Activity {
             lastBand = 0;
             bindCurve(true);
         }
-        graph.setEnabled(!manual);
-        all.setEnabled(!manual);
-        room.setEnabled(!manual && spatial);
+        boolean locked = manual || intelligent;
+        float dim = locked ? 0.38f : 1f;
+        graph.setEnabled(!locked);
+        graph.setAlpha(locked ? 0.32f : 1f);
+        all.setEnabled(!locked);
+        all.setAlpha(dim);
+        room.setEnabled(!locked && spatial);
+        room.setAlpha(dim);
         if (mute != null) {
-            mute.setEnabled(!manual);
-            reset.setEnabled(!manual);
+            mute.setEnabled(!locked);
+            mute.setAlpha(dim);
+            reset.setEnabled(!locked);
+            reset.setAlpha(dim);
         }
-        mode.setEnabled(!manual);
+        mode.setEnabled(!locked);
+        mode.setAlpha(dim);
         library.setEnabled(!manual);
         boolean on = Monitor.enabled(this) && !manual;
         power.setChecked(on);
-        slider.setEnabled(!manual);
-        gain.setEnabled(!manual);
-        if (level != null) level.setEnabled(!manual);
-        band.setEnabled(!manual);
-        if (presets != null) for (int i = 0; i < presets.getChildCount(); i++)
-            presets.getChildAt(i).setEnabled(!manual);
+        slider.setEnabled(!locked);
+        slider.setAlpha(dim);
+        gain.setEnabled(!locked);
+        gain.setAlpha(dim);
+        if (level != null) {
+            level.setEnabled(!locked);
+            level.setAlpha(dim);
+        }
+        band.setEnabled(!locked);
+        band.setAlpha(dim);
+        if (presets != null && selected < 0 && presetsSpatial != spatial) rebuildPresets();
+        if (presets != null) for (int i = 0; i < presets.getChildCount(); i++) {
+            View child = presets.getChildAt(i);
+            Object tag = child.getTag();
+            if (tag == PRESET_ADD) {
+                child.setEnabled(!locked);
+                child.setAlpha(dim);
+            } else if (tag == PRESET_INTELLIGENT) {
+                child.setEnabled(!manual && direct == 0);
+                child.setAlpha(!manual && direct == 0 ? 1f : 0.38f);
+            } else {
+                child.setEnabled(!manual);
+                child.setAlpha(manual ? 0.38f : 1f);
+            }
+        }
+        if (presets != null && selected < 0) select();
         int id = Monitor.state();
         boolean bluetooth = OutputSettings.bluetooth();
         profileToggle.setVisibility(spatial ? View.VISIBLE : View.GONE);
@@ -1328,14 +1313,18 @@ public final class Panel extends Activity {
     }
 
     private void select() {
+        boolean intelligent = isIntelligentActive();
         String name = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), model.hz.length);
-        boolean flat = name == null && model.preset == 0;
-        boolean edited = name != null && !samePreset(model, savedPresets.entries.get(name));
+        boolean flat = !intelligent && name == null && model.preset == 0;
+        boolean edited = !intelligent && name != null && !samePreset(model, savedPresets.entries.get(name));
         for (int i = 0; i < presets.getChildCount(); i++) {
             Button b = (Button) presets.getChildAt(i);
-            boolean active = name == null ? flat && i == 0 : name.equals(b.getTag());
-            if (b.getTag() != null) {
-                String title = (String) b.getTag();
+            Object tag = b.getTag();
+            boolean active = tag == PRESET_INTELLIGENT ? intelligent
+                    : tag == PRESET_FLAT ? flat
+                    : tag instanceof String && !intelligent && tag.equals(name);
+            if (tag instanceof String) {
+                String title = (String) tag;
                 String display = active && edited ? "• " + title : title;
                 if (!display.contentEquals(b.getText())) {
                     b.setText(display);
@@ -1363,6 +1352,7 @@ public final class Panel extends Activity {
     }
 
     private void edit(int i, int mb) {
+        if (eqLocked() || (selected < 0 && i < 0)) return;
         model.edit(i, mb);
         Monitor.update();
         if (selected < 0) select();
@@ -1402,7 +1392,7 @@ public final class Panel extends Activity {
         gain.setText(text);
         slider.setProgress(value / 10);
         slider.setStateDescription(text);
-        boolean canReset = !manual && i >= 0 && value != 0;
+        boolean canReset = !eqLocked() && i >= 0 && value != 0;
         gain.setClickable(canReset);
         gain.setTooltipText(canReset ? "Reset this band" : null);
         gain.setContentDescription(canReset ? text + ", reset " + band.getText() : text);
@@ -1410,6 +1400,10 @@ public final class Panel extends Activity {
     }
 
     private void showTrim() {
+        if (isIntelligentActive()) {
+            headroom.setText("Dolby Intelligent EQ active   ·   Manual EQ disabled");
+            return;
+        }
         int trim = model.trim();
         if (Monitor.channels() == ChannelMix.CHANNELS) {
             ChannelMix.Effective mix = model.mix.effective(model.levels, model.preamp);
@@ -1437,7 +1431,9 @@ public final class Panel extends Activity {
             level = chip(bar, "Channel level", 44);
             level.setMinWidth(0);
             level.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
-            level.setOnClickListener(v -> selectBand(-1));
+            level.setOnClickListener(v -> {
+                if (!eqLocked()) selectBand(-1);
+            });
         }
         band = chip(bar, "", 44);
         band.setOnClickListener(v -> selectBand(lastBand));
@@ -1448,7 +1444,7 @@ public final class Panel extends Activity {
         gain = label(bar, "", 17, 0xffefbd8b);
         gain.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1));
         gain.setOnClickListener(v -> {
-            if (!manual && activeBand >= 0 && model.levels[activeBand] != 0) edit(activeBand, 0);
+            if (!eqLocked() && activeBand >= 0 && model.levels[activeBand] != 0) edit(activeBand, 0);
         });
         gain.setMinWidth(dp(88));
         gain.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1463,7 +1459,7 @@ public final class Panel extends Activity {
             public void onStartTrackingTouch(SeekBar s) {}
             public void onStopTrackingTouch(SeekBar s) {}
             public void onProgressChanged(SeekBar s, int progress, boolean user) {
-                if (user) edit(activeBand, progress * 10);
+                if (user && !eqLocked()) edit(activeBand, progress * 10);
             }
         });
     }

@@ -79,8 +79,13 @@ final class OutputSettings {
             else if (value instanceof Float) out.putFloat(key, (Float) value);
         });
         if (!spatial) {
-            // Bluetooth previously ignored the speaker profile. Start on Dolby Music.
-            out.putInt("spatialProfile", 2).putBoolean("includeLfe", false);
+            // Start headphones cleanly on Pure 7.1.4 with all extra Dolby processing off.
+            out.remove("spatialProfile")
+                    .putBoolean("spatialToggles", true)
+                    .putBoolean("spatialSurround", false)
+                    .putBoolean("spatialLeveler", false)
+                    .putBoolean("spatialIeq", false)
+                    .putBoolean("includeLfe", false);
         }
         out.putBoolean("outputInitialized", true).apply();
     }

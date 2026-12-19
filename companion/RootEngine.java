@@ -204,7 +204,8 @@ public final class RootEngine implements AutoCloseable {
         dedicated.apply(levels, trims, mute, appliedWidth, appliedBass);
         if (bluetoothLayout != layout || (!confirmed && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
-                    + " surround=" + appliedWidth);
+                    + " surround=" + appliedWidth + " bass=" + appliedBass
+                    + " adjustable=" + dedicated.txAdjustable());
         bluetoothLayout = layout;
         pendingPid = player.pid;
         if (n != ChannelMix.CHANNELS) {
