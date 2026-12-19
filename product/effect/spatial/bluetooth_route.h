@@ -1,83 +1,119 @@
 #pragma once
-#include "bluetooth_render.h"
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 
 namespace studio {
 class BluetoothRoute {
     using Clock = std::chrono::steady_clock;
-    BluetoothRender renderer;
-    Clock::time_point expires{};
-    int layout = 0;
-    bool blocked = false;
-    static constexpr int holdFrames = 48 * 80;
-    int drain = -1;
-    float blend = 0, direct = 0;
+    Clock::time_point hintExpires{}, stereoGraceUntil{};
+    int hint = 0;
+    bool dolbyLatched = false;
+    bool stereoEnteredDirect = false;
+    float directWeight = 1.f;
 
     static float step(float weight, bool up) {
         return std::clamp(weight + (up ? 1.f : -1.f) / 512.f, 0.f, 1.f);
     }
+
     static float safe(float x) {
         return std::isfinite(x) ? std::clamp(x, -1.f, 1.f) : 0.f;
     }
+
+    static bool hasNonFront(const float* src, int frames) {
+        for (int i = 0; i < frames; ++i, src += 12) {
+            for (int ch = 2; ch < 12; ++ch) {
+                if (src[ch] != 0.f) return true;
+            }
+        }
+        return false;
+    }
+
 public:
-    unsigned stereoBlocks = 0, surroundBlocks = 0;
+    enum class Path { Direct, FadeToDirect, Dolby, BlendToDolby };
+
+    unsigned directBlocks = 0, dolbyBlocks = 0;
 
     void renew(int channels, Clock::time_point now = Clock::now()) {
         if (!channels) {
-            // Player notifications can precede the last queued audio. Duplicate
-            // clears must not extend the hold, even if processing stalls.
-            if (drain < 0) {
-                drain = blend > 0 ? holdFrames : 0;
-                expires = std::min(expires, now + std::chrono::milliseconds(80));
-            }
+            hint = 0;
+            hintExpires = {};
             return;
         }
-        if (channels != layout || drain >= 0 || now >= expires) blocked = false;
-        drain = -1;
-        layout = channels;
-        // Studio refreshes every five seconds, and immediately on player changes.
-        expires = now + std::chrono::seconds(8);
+        if (channels == 12) {
+            hint = 12;
+            hintExpires = now + std::chrono::seconds(8);
+            dolbyLatched = true;
+            stereoEnteredDirect = false;
+            return;
+        }
+        if (channels == 2) {
+            bool wasDolby = dolbyLatched;
+            hint = 2;
+            hintExpires = now + std::chrono::seconds(8);
+            if (wasDolby) {
+                stereoGraceUntil = now + std::chrono::milliseconds(200);
+                stereoEnteredDirect = false;
+            } else {
+                stereoEnteredDirect = true;
+            }
+        }
     }
-    void process(const float* src, float* dst, float* scratch, int frames,
-                 Clock::time_point now = Clock::now()) {
-        if (layout == 2 && !blocked) {
-            // A source change can reach the audio thread before the monitor.
-            for (int i = 0; i < frames * 12; ++i)
-                if (i % 12 >= 2 && src[i] != 0.f) { blocked = true; break; }
+
+    Path prepare(const float* src, int frames, Clock::time_point now = Clock::now()) {
+        if (hint != 0 && now >= hintExpires) hint = 0;
+        if (hasNonFront(src, frames)) {
+            dolbyLatched = true;
+            if (hint == 2 && (stereoEnteredDirect || now >= stereoGraceUntil)) hint = 0;
+            directWeight = 0.f;
+            ++dolbyBlocks;
+            return Path::Dolby;
         }
-        // Never fade through a stale stereo path over unexpected surround.
-        if (blocked) {
-            if (blend > 0) renderer.reset();
-            blend = 0;
+        if (hint == 12) {
+            dolbyLatched = true;
+            ++dolbyBlocks;
+            return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
+        }
+        if (hint == 2) {
+            dolbyLatched = false;
+            stereoEnteredDirect = true;
+            ++directBlocks;
+            return directWeight < 1.f ? Path::FadeToDirect : Path::Direct;
+        }
+        if (dolbyLatched) {
+            ++dolbyBlocks;
+            return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
+        }
+        ++directBlocks;
+        return directWeight < 1.f ? Path::FadeToDirect : Path::Direct;
+    }
+
+    void finish(Path path, const float* src, float* dst, int frames) {
+        if (path == Path::Direct) {
+            for (int i = 0; i < frames; ++i) {
+                dst[2 * i] = safe(src[12 * i]);
+                dst[2 * i + 1] = safe(src[12 * i + 1]);
+            }
             return;
         }
-        const bool active = layout && now < expires && drain != 0;
-        if (!active && blend == 0) return;
-        if (active) {
-            if (layout == 2) ++stereoBlocks;
-            else ++surroundBlocks;
-        }
-        if (blend == 0) direct = layout == 2 ? 1.f : 0.f;
-        const bool dry = layout == 2 && direct == 1.f;
-        renderer.process(src, scratch, frames, dry);
-        for (int i = 0; i < frames; ++i) {
-            // Freeze the current mix during drain. Both ramps are convex so
-            // coherent paths never add a gain bump during handoff.
-            if (!active || drain == 0) blend = step(blend, false);
-            else if (drain < 0) {
-                blend = step(blend, true);
-                direct = step(direct, layout == 2);
-            } else --drain;
-            if (blend == 0) {
-                renderer.reset();
-                break;
+        if (path == Path::Dolby) return;
+        if (path == Path::BlendToDolby) {
+            for (int i = 0; i < frames; ++i) {
+                directWeight = step(directWeight, false);
+                if (directWeight == 0.f) break;
+                for (int ear = 0; ear < 2; ++ear) {
+                    int j = 2 * i + ear;
+                    dst[j] = directWeight * safe(src[12 * i + ear]) + (1.f - directWeight) * safe(dst[j]);
+                }
             }
+            return;
+        }
+        for (int i = 0; i < frames; ++i) {
+            directWeight = step(directWeight, true);
             for (int ear = 0; ear < 2; ++ear) {
-                int j = 2*i + ear;
-                float local = scratch[j];
-                if (!dry && direct > 0)
-                    local = direct*safe(src[12*i+ear]) + (1.f-direct)*local;
-                dst[j] = blend == 1.f ? local : blend*local + (1.f-blend)*safe(dst[j]);
+                int j = 2 * i + ear;
+                float dry = safe(src[12 * i + ear]);
+                dst[j] = directWeight == 1.f ? dry : directWeight * dry + (1.f - directWeight) * safe(dst[j]);
             }
         }
     }

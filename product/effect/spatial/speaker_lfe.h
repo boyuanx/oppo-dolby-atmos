@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string_view>
 
 namespace studio {
 struct SpeakerMix {
@@ -10,6 +11,27 @@ struct SpeakerMix {
     int profile = -1;
 
     bool includeLfe = false;
+
+    static constexpr int kOutDevice = 133, kOutHeadphone = 136, kOutHeadset = 137, kOutSpeaker = 140;
+
+    static const char* connectionLabel(std::string_view conn) {
+        if (conn.empty()) return "";
+        if (conn == "bt-a2dp") return "bt-a2dp";
+        if (conn == "bt-le") return "bt-le";
+        if (conn == "usb") return "usb";
+        if (conn == "analog") return "analog";
+        return "other";
+    }
+
+    void setDevice(bool single, int type, std::string_view conn) {
+        speaker = single && type == kOutSpeaker && conn.empty();
+        a2dp = single && (
+            (conn == "bt-a2dp" && (type == kOutDevice || type == kOutHeadphone || type == kOutSpeaker))
+            || (conn == "bt-le" && (type == kOutHeadset || type == kOutSpeaker))
+            || (conn == "usb" && (type == kOutHeadset || type == kOutDevice))
+            || (conn == "analog" && (type == kOutHeadset || type == kOutHeadphone)));
+        bluetooth = 0;
+    }
 
     enum class Action { Forward, Local, Bluetooth, Invalid };
     Action parameter(const void* data, size_t size) {

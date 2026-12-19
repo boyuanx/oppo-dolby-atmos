@@ -55,19 +55,35 @@ struct Bridge {
     bool process(const float* src, float* dst, int n) {
         std::lock_guard guard(audio);
         if (retired) return false;
+        ++blocks;
+        if (mix.a2dp) {
+            auto path = bluetooth.prepare(src, n);
+            if (path == studio::BluetoothRoute::Path::Direct) {
+                bluetooth.finish(path, src, dst, n);
+                return true;
+            }
+            const float* dolbyInput = src;
+            if (path == studio::BluetoothRoute::Path::FadeToDirect) {
+                std::fill_n(scratch.data(), n*12, 0.f);
+                dolbyInput = scratch.data();
+            }
+            IEffect::Status reply{};
+            bool ok = input.write(dolbyInput, n*12) && !event->wake(Port::ready) &&
+                status.readBlocking(&reply, 1, 80000000) && !reply.status &&
+                reply.fmqConsumed == n*12 && reply.fmqProduced == n*2 && output.read(dst, n*2);
+            if (ok) bluetooth.finish(path, src, dst, n);
+            return ok;
+        }
         if (mix.enabled()) {
             std::copy_n(src, n*12, scratch.data());
             studio::SpeakerMix::fold(scratch.data(), n);
             src = scratch.data();
             ++folded;
         }
-        ++blocks;
         IEffect::Status reply{};
-        bool ok = input.write(src, n*12) && !event->wake(Port::ready) &&
+        return input.write(src, n*12) && !event->wake(Port::ready) &&
             status.readBlocking(&reply, 1, 80000000) && !reply.status &&
             reply.fmqConsumed == n*12 && reply.fmqProduced == n*2 && output.read(dst, n*2);
-        if (ok && mix.a2dp) bluetooth.process(src, dst, scratch.data(), n);
-        return ok;
     }
     ~Bridge() {
         port.stop = true;
@@ -78,12 +94,17 @@ struct Bridge {
 };
 
 using Action = studio::SpeakerMix::Action;
+static_assert(int(AudioDeviceType::OUT_DEVICE) == studio::SpeakerMix::kOutDevice);
+static_assert(int(AudioDeviceType::OUT_HEADPHONE) == studio::SpeakerMix::kOutHeadphone);
+static_assert(int(AudioDeviceType::OUT_HEADSET) == studio::SpeakerMix::kOutHeadset);
+static_assert(int(AudioDeviceType::OUT_SPEAKER) == studio::SpeakerMix::kOutSpeaker);
+
 Action update(studio::SpeakerMix& mix, const Parameter& p) {
     if (p.getTag() == Parameter::deviceDescription) {
         const auto& devices = p.get<Parameter::deviceDescription>();
-        mix.a2dp = devices.size() == 1 && devices[0].connection == "bt-a2dp";
-        mix.bluetooth = 0;
-        mix.speaker = devices.size() == 1 && devices[0].type == AudioDeviceType::OUT_SPEAKER;
+        const bool single = devices.size() == 1;
+        mix.setDevice(single, single ? int(devices[0].type) : 0,
+                single ? std::string_view(devices[0].connection) : std::string_view{});
     } else if (p.getTag() == Parameter::specific) {
         const auto& s = p.get<Parameter::specific>();
         if (s.getTag() != Parameter::Specific::spatializer) return Action::Forward;
@@ -133,8 +154,10 @@ class Adapter final : public IEffectDelegator {
             block.unlock();
             bridge.reset();
         }
-        if (out) negotiate(out);
-        else route = {};
+        if (out) {
+            route.bluetooth = 0;
+            negotiate(out);
+        } else route = {};
         return result;
     }
 public:
@@ -169,15 +192,22 @@ public:
             if (next.speaker != route.speaker || next.profile != route.profile || action == Action::Local)
                 __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "speaker=%d profile=%d fold=%d include=%d",
                                     next.speaker, next.profile, next.enabled(), next.includeLfe);
+            if (p.getTag() == Parameter::deviceDescription) {
+                const auto& devices = p.get<Parameter::deviceDescription>();
+                const bool single = devices.size() == 1;
+                __android_log_print(ANDROID_LOG_INFO, "StudioBT", "dev=%zu type=%d conn=%s directRoute=%d",
+                    devices.size(), single ? int(devices[0].type) : 0,
+                    single ? studio::SpeakerMix::connectionLabel(devices[0].connection) : "", next.a2dp);
+            }
             if (p.getTag() == Parameter::deviceDescription || action == Action::Bluetooth) {
+                if (next.a2dp != route.a2dp || next.bluetooth != route.bluetooth || action == Action::Bluetooth)
+                    __android_log_print(ANDROID_LOG_INFO, "StudioBT", "a2dp=%d source=%d direct=%u dolby=%u",
+                        next.a2dp, next.bluetooth, bridge ? bridge->bluetooth.directBlocks : 0,
+                        bridge ? bridge->bluetooth.dolbyBlocks : 0);
                 if (bridge) {
                     if (action == Action::Bluetooth) bridge->bluetooth.renew(next.bluetooth);
                     else bridge->bluetooth = {};
                 }
-                if (next.a2dp != route.a2dp || next.bluetooth != route.bluetooth || action == Action::Bluetooth)
-                    __android_log_print(ANDROID_LOG_INFO, "StudioBT", "a2dp=%d source=%d dry=%u binaural=%u",
-                        next.a2dp, next.bluetooth, bridge ? bridge->bluetooth.stereoBlocks : 0,
-                        bridge ? bridge->bluetooth.surroundBlocks : 0);
             }
             route = next;
             if (bridge) bridge->mix = route;
@@ -190,14 +220,18 @@ public:
         std::lock_guard block(bridge->audio);
         if (id == CommandId::START && bridge->port.stop)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
-        if (id == CommandId::STOP || id == CommandId::RESET) {
-            bridge->bluetooth = {};
-            route.bluetooth = 0;
-        }
         if (id == CommandId::STOP) {
+            if (route.a2dp)
+                __android_log_print(ANDROID_LOG_INFO, "StudioBT", "a2dp=%d source=%d direct=%u dolby=%u",
+                    route.a2dp, route.bluetooth, bridge->bluetooth.directBlocks,
+                    bridge->bluetooth.dolbyBlocks);
             __android_log_print(ANDROID_LOG_INFO, "StudioLFE", "blocks=%u folded=%u",
                                 bridge->blocks, bridge->folded);
             bridge->blocks = bridge->folded = 0;
+        }
+        if (id == CommandId::STOP || id == CommandId::RESET) {
+            bridge->bluetooth = {};
+            route.bluetooth = 0;
         }
         return original->command(id);
     }
