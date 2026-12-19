@@ -39,6 +39,23 @@ public final class PlayersTest {
         if (!Players.bluetooth(new BufferedReader(new StringReader(bt)), 42, true, 10061, 645081)
                 || !Players.bluetooth(new BufferedReader(new StringReader(bt.replace("SPATIALIZER", "MIXER"))), 42, false, 10061, 645081))
             throw new AssertionError("Missed A2DP");
+        for (String dev : new String[]{"BLUETOOTH_A2DP_HEADPHONES", "BLUETOOTH_A2DP_SPEAKER",
+                "BLE_HEADSET", "BLE_SPEAKER", "USB_HEADSET", "USB_DEVICE",
+                "WIRED_HEADSET", "WIRED_HEADPHONES"}) {
+            if (!Players.bluetooth(new BufferedReader(new StringReader(
+                    bt.replace("BLUETOOTH_A2DP", dev))), 42, true, 10061, 645081))
+                throw new AssertionError("Missed headphone output: " + dev);
+        }
+        for (String rejected : new String[]{"LINE", "HDMI", "USB_ACCESSORY", "BLE_BROADCAST",
+                "BLUETOOTH_SCO", "SPEAKER_SAFE", "ANLG_DOCK_HEADSET"}) {
+            if (Players.bluetooth(new BufferedReader(new StringReader(
+                    bt.replace("BLUETOOTH_A2DP", rejected))), 42, true, 10061, 645081))
+                throw new AssertionError("Unexpected headphone match: " + rejected);
+        }
+        if (Players.bluetooth(new BufferedReader(new StringReader(
+                bt.replace("0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)", "0x82 (AUDIO_DEVICE_OUT_SPEAKER, AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)"))),
+                42, true, 10061, 645081))
+            throw new AssertionError("Unexpected multi-device match");
         for (String wrong : new String[]{bt.replace("42", "43"), bt.replace("645081", "645082"), bt.replace("Tracks:1", "Tracks:2"),
                 bt.replace("BLUETOOTH_A2DP", "SPEAKER"), bt.replace("SPATIALIZER", "MIXER"),
                 bt.replace("Effect ID", "Local log:\n Effect ID")})
@@ -82,7 +99,14 @@ public final class PlayersTest {
         route(bluetooth, true);
         if (!Players.inspect(new BufferedReader(new StringReader("players:\n" + bluetooth + "\n")),
                 10157).routedStereo) throw new AssertionError("Expected spatialized 44.1 kHz stereo");
-        route(bluetooth.replace("44100", "96000"), false);
+        route(bluetooth.replace("44100", "88200"), true);
+        String hiRes = bluetooth.replace("44100", "96000");
+        route(hiRes, true);
+        if (!Players.inspect(new BufferedReader(new StringReader("players:\n" + hiRes + "\n")),
+                10157).routedStereo) throw new AssertionError("Expected spatialized 96 kHz stereo");
+        route(bluetooth.replace("44100", "176400"), true);
+        route(bluetooth.replace("44100", "192000"), true);
+        route(bluetooth.replace("44100", "32000"), false);
         route(bluetooth.replace("0x3", "0x3f"), false);
         route(bluetooth + track(10158, 17), false);
         route(routedStereo + stereo, true);
@@ -94,6 +118,7 @@ public final class PlayersTest {
         route(spatial, false, true);
         route(spatial + spatial, false, true);
         route(spatial.replace("48000", "44100"), false);
+        route(spatial.replace("48000", "96000"), false);
         route(spatial.replace("true", "false"), false);
         route(spatial.replace("0x2d63f", "0x3f"), false);
         route(spatial.replace("started", "paused"), false);

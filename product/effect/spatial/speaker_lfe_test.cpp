@@ -33,6 +33,48 @@ int main() {
         assert(!mix.enabled());
     }
 
+    int32_t btInvalid[]{0, 4, 4, 0x53544254, 4};
+    assert(mix.parameter(btInvalid, sizeof(btInvalid)) == Action::Invalid);
+    for (int value : {0, 2, 12}) {
+        int32_t hint[]{0, 4, 4, 0x53544254, value};
+        mix.a2dp = false;
+        assert(mix.parameter(hint, sizeof(hint)) == Action::Bluetooth);
+        assert(mix.bluetooth == 0);
+        mix.a2dp = true;
+        assert(mix.parameter(hint, sizeof(hint)) == Action::Bluetooth);
+        assert(mix.bluetooth == value);
+    }
+
+    using S = studio::SpeakerMix;
+    mix.setDevice(true, S::kOutSpeaker, "");
+    assert(mix.speaker && !mix.a2dp && mix.bluetooth == 0);
+    struct DevCase { bool single; int type; const char* conn; bool speaker; bool a2dp; };
+    const DevCase cases[] = {
+        {true, S::kOutDevice, "bt-a2dp", false, true},
+        {true, S::kOutHeadphone, "bt-a2dp", false, true},
+        {true, S::kOutSpeaker, "bt-a2dp", false, true},
+        {true, S::kOutHeadset, "bt-le", false, true},
+        {true, S::kOutSpeaker, "bt-le", false, true},
+        {true, S::kOutHeadset, "usb", false, true},
+        {true, S::kOutDevice, "usb", false, true},
+        {true, S::kOutHeadset, "analog", false, true},
+        {true, S::kOutHeadphone, "analog", false, true},
+        {true, 130 /*OUT_ACCESSORY*/, "usb", false, false},
+        {true, 146 /*OUT_BROADCAST*/, "bt-le", false, false},
+        {true, 139 /*OUT_LINE_AUX*/, "analog", false, false},
+        {true, 142 /*OUT_SPEAKER_SAFE*/, "", false, false},
+        {true, S::kOutSpeaker, "hdmi", false, false},
+        {false, S::kOutHeadset, "usb", false, false},
+    };
+    for (const auto& c : cases) {
+        mix.bluetooth = 12;
+        mix.setDevice(c.single, c.type, c.conn);
+        assert(mix.speaker == c.speaker && mix.a2dp == c.a2dp && mix.bluetooth == 0);
+    }
+    assert(std::string_view(S::connectionLabel("")) == "");
+    assert(std::string_view(S::connectionLabel("usb")) == "usb");
+    assert(std::string_view(S::connectionLabel("vendor-secret")) == "other");
+
     float frames[4][12] = {{0,0,0,1}, {.75f,0,0,1}, {-.75f,0,0,-1}, {.2f,-.2f}};
     float before[4][12];
     std::memcpy(before, frames, sizeof(frames));

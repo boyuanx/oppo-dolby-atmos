@@ -123,11 +123,25 @@ public final class PresetTest {
                     || !"new".equals(bt.getString("ten.mix", "")))
                 throw new AssertionError("Independent outputs");
         }
-        for (int choice = -1; choice < 4; choice++) {
-            if (SpatialProfile.rendererLayout(2, choice) != 2
-                    || SpatialProfile.rendererLayout(12, choice) != (choice == -1 ? 12 : 0))
+        for (int channels : new int[]{0, 2, 12}) {
+            if (SpatialProfile.rendererLayout(channels, false) != (channels == 2 ? 2 : 0)
+                    || SpatialProfile.rendererLayout(channels, true) != channels)
                 throw new AssertionError("Wrong renderer");
         }
+        if (!"output_bluetooth".equals(OutputSettings.iconFor("Bluetooth"))
+                || !"output_speaker".equals(OutputSettings.iconFor("Speaker"))
+                || !"output_wired".equals(OutputSettings.iconFor("Wired"))
+                || !"output_usb".equals(OutputSettings.iconFor("USB"))
+                || !"output_other".equals(OutputSettings.iconFor("Other output"))
+                || !"output_other".equals(OutputSettings.iconFor(null)))
+            throw new AssertionError("Wrong output icon");
+        if (!OutputSettings.headphoneFor("Bluetooth")
+                || !OutputSettings.headphoneFor("USB")
+                || !OutputSettings.headphoneFor("Wired")
+                || OutputSettings.headphoneFor("Speaker")
+                || OutputSettings.headphoneFor("Other output")
+                || OutputSettings.headphoneFor(null))
+            throw new AssertionError("Wrong headphone classification");
     }
 
     private static void mobile() throws Exception {
