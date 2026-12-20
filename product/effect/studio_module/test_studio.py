@@ -158,7 +158,7 @@ class Activation(unittest.TestCase):
 
     def test_idle_gate_rejects_partial_or_busy_dumps(self):
         shell = TRIAL.read_text().split("idle() {", 1)[1].split("\nverify() {", 1)[0]
-        for scenario in ("idle", "partial", "call", "mode", "playing", "recording", "missing"):
+        for scenario in ("idle", "partial", "call", "mode", "playing", "recording", "missing", "duplicate", "malformed"):
             with self.subTest(scenario=scenario):
                 result = subprocess.run(["sh", "-c", "idle() {" + shell + """
                     timeout() {
@@ -173,6 +173,8 @@ class Activation(unittest.TestCase):
                             media.audio_flinger)
                                 echo 'Output thread 1'
                                 if [ "$scenario" != missing ]; then echo '  0 Tracks'; fi
+                                if [ "$scenario" = duplicate ]; then echo '  0 Tracks'; echo 'Output thread 2'; fi
+                                if [ "$scenario" = malformed ]; then echo '1 Tracks of which 1 are active'; fi
                                 if [ "$scenario" = recording ]; then echo 'Record thread 1'; fi
                                 return 0 ;;
                         esac

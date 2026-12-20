@@ -39,6 +39,23 @@ public final class PlayersTest {
         if (!Players.bluetooth(new BufferedReader(new StringReader(bt)), 42, true, 10061, 645081)
                 || !Players.bluetooth(new BufferedReader(new StringReader(bt.replace("SPATIALIZER", "MIXER"))), 42, false, 10061, 645081))
             throw new AssertionError("Missed A2DP");
+        String mixer = bt.replace("SPATIALIZER", "MIXER");
+        String oppo = " Effect ID 19:\n - name: OplusAudioX\n";
+        for (String dump : new String[]{mixer + oppo, mixer.replace(" Effect ID", oppo + " Effect ID"),
+                mixer + "Output thread Y (MIXER):\n" + oppo}) {
+            StereoBypass.Probe probe = new StereoBypass.Probe(42, -1);
+            if (!Players.bluetooth(new BufferedReader(new StringReader(dump)), 42, false, 10061, 645081, probe)
+                    || probe.result != (dump.contains("thread Y") ? -1 : 19))
+                throw new AssertionError("Wrong shared mixer result");
+        }
+        for (String boundary : new String[]{"Input thread Y", "Record thread Y", " Local log:",
+                "- Output thread Y", "MMAP thread Y"}) {
+            String dump = mixer + boundary + "\n" + oppo;
+            StereoBypass.Probe probe = new StereoBypass.Probe(42, -1);
+            if (!Players.bluetooth(new BufferedReader(new StringReader(dump)), 42, false, 10061, 645081, probe)
+                    || probe.result != -1 || StereoBypass.find(new BufferedReader(new StringReader(dump)), 42, -1) != -1)
+                throw new AssertionError("Bypass crossed " + boundary);
+        }
         for (String dev : new String[]{"BLUETOOTH_A2DP_HEADPHONES", "BLUETOOTH_A2DP_SPEAKER",
                 "BLE_HEADSET", "BLE_SPEAKER", "USB_HEADSET", "USB_DEVICE",
                 "WIRED_HEADSET", "WIRED_HEADPHONES"}) {
@@ -61,6 +78,23 @@ public final class PlayersTest {
                 bt.replace("Effect ID", "Local log:\n Effect ID")})
             if (Players.bluetooth(new BufferedReader(new StringReader(wrong)), 42, true, 10061, 645081))
                 throw new AssertionError("Unsafe A2DP selection");
+        Playback.CodecPoll poll = new Playback.CodecPoll();
+        poll.record(7, "first", "AAC", 0);
+        if (poll.due(7, "first", 1499) || !poll.due(7, "first", 1500)) throw new AssertionError();
+        poll.record(7, "first", "AAC", 1500);
+        if (poll.due(7, "first", 7499) || !poll.due(7, "first", 7500)
+                || !poll.due(7, "next", 1501) || !poll.due(8, "first", 1501)
+                || !poll.due(7, null, 1501)) throw new AssertionError("Stale codec identity");
+        poll.record(7, "next", "AAC", 1600);
+        if (!poll.due(7, "next", 3100)) throw new AssertionError("Confirm after track change");
+        poll.record(7, "next", "", 3100);
+        if (!poll.due(7, "next", 4600)) throw new AssertionError("Retry unknown codec");
+        poll.record(7, null, "AAC", 4600);
+        poll.record(7, null, "AAC", 6100);
+        if (!poll.due(7, null, 7600)) throw new AssertionError("Keep direct sessions fresh");
+        poll.clear();
+        if (!poll.name.isEmpty() || !poll.due(7, null, 6101)) throw new AssertionError("Clear on stop");
+
         String song = track(10157, 17);
         String clients = "Processes:\nPid: 2072\nClient:\nName: c2.dolby.eac3.decoder.eac3-joc\n"
                 + "Resources:\nnon-secure-codec/hw-audio-codec:[]:1\n";

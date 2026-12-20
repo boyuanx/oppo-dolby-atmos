@@ -1,5 +1,8 @@
 package local.audio.atmos;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
 final class SpatialProfileTest {
@@ -7,7 +10,36 @@ final class SpatialProfileTest {
         if (!ok) throw new AssertionError();
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        Path dir = Files.createTempDirectory("studio-adapter");
+        Path adapter = dir.resolve("adapter.so");
+        Path swap = dir.resolve("swap.so");
+        try {
+            SpatialProfile profile = new SpatialProfile(adapter);
+            check(profile.adapterHash().isEmpty());
+            Files.writeString(adapter, "old");
+            String first = profile.adapterHash();
+            check(first.length() == 64 && !profile.hasMeter());
+            check(profile.adapterHash() == first); // Reuse the digest even for unsupported adapters.
+            var modified = Files.getLastModifiedTime(adapter);
+            Thread.sleep(20); // Allow a filesystem timestamp tick before restoring mtime.
+            Files.writeString(adapter, "new");
+            Files.setLastModifiedTime(adapter, modified);
+            String rewritten = profile.adapterHash();
+            check(!first.equals(rewritten));
+            Files.writeString(swap, "old");
+            Files.setLastModifiedTime(swap, modified);
+            Files.move(swap, adapter, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            check(first.equals(profile.adapterHash()));
+            Files.writeString(adapter, "replacement");
+            check(!first.equals(profile.adapterHash()));
+            Files.delete(adapter);
+            check(profile.adapterHash().isEmpty());
+        } finally {
+            Files.deleteIfExists(adapter);
+            Files.deleteIfExists(swap);
+            Files.delete(dir);
+        }
         UUID type = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
         UUID stock = UUID.fromString("de4d6aaf-4e9d-473d-8168-4ce92d50a637");
         check(SpatialProfile.matches(type, type, "Spatializer", "Dolby Laboratories"));

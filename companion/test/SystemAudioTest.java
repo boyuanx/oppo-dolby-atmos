@@ -12,6 +12,7 @@ final class SystemAudioTest {
         boolean orealityEnabled;
         boolean orealityAvailable = true;
         boolean allowSetSpatializer = true;
+        int failedEnables;
         int setSpatCalls, disableCalls, restoreCalls;
         Boolean lastRestoreArg;
 
@@ -25,6 +26,10 @@ final class SystemAudioTest {
         @Override public boolean setSpatializerEnabled(boolean enabled) {
             setSpatCalls++;
             if (!allowSetSpatializer) return false;
+            if (enabled && failedEnables > 0) {
+                failedEnables--;
+                return false;
+            }
             spatializer = enabled;
             return true;
         }
@@ -136,6 +141,56 @@ final class SystemAudioTest {
         b6.spatializer = null;
         check(!m6.recoverStaleSpatializer(20000), "no bounce when unavailable");
         check(b6.setSpatCalls == 0, "no calls when unavailable");
+
+        // A failed re-enable must be retried even with management off.
+        FakeBackend retry = new FakeBackend(true, false);
+        SystemAudioManager unmanaged = new SystemAudioManager(retry);
+        retry.failedEnables = 1;
+        check(!unmanaged.recoverStaleSpatializer(1000), "simulate interrupted bounce");
+        unmanaged.sync(false, 2000);
+        check(retry.spatializer && retry.setSpatCalls == 3, "retry without a second disable");
+        check(!unmanaged.recoverStaleSpatializer(3000), "recovery preserves cooldown");
+        retry.failedEnables = 1;
+        unmanaged.recoverStaleSpatializer(17000);
+        unmanaged.close();
+        check(retry.spatializer, "close repairs interrupted bounce");
+
+        FakeBackend off = new FakeBackend(false, false);
+        SystemAudioManager managed = new SystemAudioManager(off);
+        managed.sync(true, 0);
+        off.failedEnables = 1;
+        managed.recoverStaleSpatializer(1000);
+        managed.sync(false, 2000);
+        check(!off.spatializer, "restore original off state after failed bounce");
+
+        // OReality management must continue even while spatializer repair keeps failing.
+        FakeBackend adopted = new FakeBackend(true, true);
+        SystemAudioManager handoff = new SystemAudioManager(adopted);
+        adopted.failedEnables = 2;
+        handoff.recoverStaleSpatializer(0);
+        handoff.sync(true, 1000);
+        check(handoff.isHoldingOReality(), "manage OReality independently of spatializer repair");
+        handoff.close();
+        check(adopted.orealityEnabled && adopted.spatializer, "restore both after interrupted handoff");
+
+        FakeBackend original = new FakeBackend(false, true);
+        SystemAudioManager restoring = new SystemAudioManager(original);
+        restoring.sync(true, 0);
+        original.allowSetSpatializer = false;
+        restoring.sync(false, 1000);
+        original.allowSetSpatializer = true;
+        restoring.sync(false, 2000);
+        check(!original.spatializer && original.restoreCalls == 1, "retry only the failed off restore");
+
+        restoring.sync(true, 3000);
+        original.allowSetSpatializer = false;
+        restoring.sync(false, 4000);
+        original.allowSetSpatializer = true;
+        int writes = original.setSpatCalls;
+        restoring.sync(true, 5000);
+        check(original.setSpatCalls == writes, "resume management without a needless toggle");
+        restoring.close();
+        check(!original.spatializer, "retain original off preference across failed restore");
 
         System.out.println("System audio tests passed");
     }

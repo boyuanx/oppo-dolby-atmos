@@ -65,8 +65,14 @@ activate
             self.assertEqual(self.simulate(fail=fail), ["ctl.restart media.swcodec", expected])
 
     def test_activity(self):
-        for summary, idle in (("0 Tracks", True), ("1 Tracks of which 0 are active", True),
-                              ("0 Tracks\n- Input thread 2\n  0 Tracks", True), ("1 Tracks", False), ("1 Tracks of which 1 are active", False),
+        for summary, idle in (("0 Tracks", True),
+                              ("0 Tracks\nOutput thread 2\n  0 Tracks", True),
+                              ("0 Tracks\n  0 Tracks\nOutput thread 2", False),
+                              ("\nOutput thread 2\n  0 Tracks\n  0 Tracks", False),
+                              ("0 Tracks\n\t1 Tracks of which 1 are active", False),
+                              ("1 Tracks of which 0 are active", True),
+                              ("0 Tracks\n- Input thread 2\n  0 Tracks", True),
+                              ("1 Tracks", False), ("1 Tracks of which 1 are active", False),
                               ("0 Tracks\nRecord thread 1", False), ("", False)):
             result = subprocess.run(["sh", "-c", '. "$1/refresh.sh"; idle_summary',
                                      "test", str(HOOKS.resolve())],
