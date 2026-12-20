@@ -175,7 +175,11 @@ public final class RootEngine implements AutoCloseable {
         if (id < 0) return id;
         if (direct != 0 && direct != id) return Players.UNAVAILABLE;
         int n = player.nativeChannels();
-        if (n == 0) return Monitor.FAILED;
+        if (n == 0) {
+            if (player.unspatializedAtmos && direct == 0 && systemAudio.recoverStaleSpatializer())
+                return Monitor.CHECKING;
+            return Monitor.FAILED;
+        }
         if (session != id || owner != uid || count != n || routedStereo != player.routedStereo) {
             clearActive();
             dedicated = paused.take(track);

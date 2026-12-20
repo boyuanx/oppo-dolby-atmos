@@ -152,13 +152,7 @@ public final class Panel extends Activity {
             documentSpatial = state.getBoolean("documentSpatial");
             documentBluetooth = state.getBoolean("documentBluetooth");
         }
-        String caller = getCallingPackage();
-        if (AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL.equals(getIntent().getAction())
-                && caller != null && !caller.isEmpty() && !Monitor.PLAYER.equals(caller)) {
-            direct = Math.max(0, getIntent().getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0));
-        }
-        // An external activity can supply any ID. Only auto-attach to verified Apple Music.
-        manual = direct > 0 && !Monitor.authorized(caller, direct);
+        applyLaunchIntent(getIntent());
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int width, int height) {
                 viewportHeight = MeasureSpec.getSize(height) - getPaddingTop() - getPaddingBottom();
@@ -205,6 +199,25 @@ public final class Panel extends Activity {
         setContentView(scroll);
         setResult(RESULT_OK);
         panels.add(this);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyLaunchIntent(intent);
+        if (!manual && Monitor.enabled(this)) start();
+        refresh();
+    }
+
+    private void applyLaunchIntent(Intent intent) {
+        direct = 0;
+        String caller = getCallingPackage();
+        if (intent != null && AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL.equals(intent.getAction())
+                && caller != null && !caller.isEmpty() && !Monitor.PLAYER.equals(caller)) {
+            direct = Math.max(0, intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0));
+        }
+        // An external activity can supply any ID. Only auto-attach to verified Apple Music.
+        manual = direct > 0 && !Monitor.authorized(caller, direct);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -441,6 +454,12 @@ public final class Panel extends Activity {
             presets.setGravity(Gravity.CENTER_VERTICAL);
             scroll.addView(presets, -2, dp(40));
             presetBar.addView(scroll, new LinearLayout.LayoutParams(0, dp(40), 1));
+            saveNewPreset = inlineAction(presetBar, "Save", COPPER, () -> {
+                if (!eqLocked()) savePreset(snapshot(), () -> presetDialog.dismiss());
+            });
+            saveNewPreset.setPadding(dp(8), 0, dp(8), 0);
+            ((LinearLayout.LayoutParams) saveNewPreset.getLayoutParams()).leftMargin = dp(4);
+            saveNewPreset.setVisibility(View.GONE);
             LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(-2, dp(40));
             modeLp.leftMargin = dp(4);
             presetBar.addView(mode, modeLp);
@@ -467,11 +486,13 @@ public final class Panel extends Activity {
         updatePreset.setVisibility(View.GONE);
         revertPreset = inlineAction(inline, "Revert", MUTED, this::revertActivePreset);
         revertPreset.setVisibility(View.GONE);
-        saveNewPreset = inlineAction(inline, "Save", COPPER, () -> {
-            if (!eqLocked()) savePreset(snapshot(), () -> presetDialog.dismiss());
-        });
-        ((LinearLayout.LayoutParams) saveNewPreset.getLayoutParams()).leftMargin = 0;
-        saveNewPreset.setVisibility(View.GONE);
+        if (saveNewPreset == null) {
+            saveNewPreset = inlineAction(inline, "Save", COPPER, () -> {
+                if (!eqLocked()) savePreset(snapshot(), () -> presetDialog.dismiss());
+            });
+            ((LinearLayout.LayoutParams) saveNewPreset.getLayoutParams()).leftMargin = 0;
+            saveNewPreset.setVisibility(View.GONE);
+        }
         plot = new FrameLayout(this);
         editor.addView(plot, -1, dp(126));
         gainControls();
@@ -710,7 +731,7 @@ public final class Panel extends Activity {
         revertPreset.setVisibility(showRevert ? View.VISIBLE : View.GONE);
         saveNewPreset.setVisibility(showSave ? View.VISIBLE : View.GONE);
         if (inlineBar != null)
-            inlineBar.setVisibility((selected >= 0 || showUpdate || showRevert || showSave)
+            inlineBar.setVisibility((selected >= 0 || showUpdate || showRevert)
                     ? View.VISIBLE : View.GONE);
         if (showUpdate) updatePreset.setContentDescription("Update " + target);
         if (showRevert) revertPreset.setContentDescription("Revert to " + target);

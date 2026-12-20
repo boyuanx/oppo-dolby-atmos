@@ -42,6 +42,14 @@ final class DedicatedEffect implements AutoCloseable {
         return null;
     }
 
+    static String displayImplementor(String raw) {
+        if (raw == null) return null;
+        if ("Atmos EQ + Dolby Mobile".equals(raw)) return "Studio + Dolby Mobile";
+        if ("Atmos EQ Studio".equals(raw)) return "Studio";
+        if (raw.startsWith("Atmos EQ")) return "Studio" + raw.substring(8);
+        return raw;
+    }
+
     DedicatedEffect(int session, int channels) throws Exception {
         this(session, channels, false);
     }

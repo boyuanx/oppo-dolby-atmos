@@ -448,7 +448,7 @@ public final class SettingsActivity extends Activity {
         String decoder = atmosDecoderName();
         diagDecoder.setText(decoder != null ? decoder : "Unavailable");
         diagSpatial.setText(spatializerSummary());
-        String engine = DedicatedEffect.implementor();
+        String engine = DedicatedEffect.displayImplementor(DedicatedEffect.implementor());
         diagEq.setText(engine != null ? engine : DedicatedEffect.available() ? "Ready" : "Unavailable");
         String stream;
         if (monitorState > 0) {

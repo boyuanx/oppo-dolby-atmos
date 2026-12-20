@@ -12,6 +12,7 @@ import java.util.UUID;
 final class SystemAudioManager implements AutoCloseable {
     private static final UUID OPPO = UUID.fromString("41f6c0f4-5d8f-11ec-bf63-0242ac130002");
     private static final long CHECK_INTERVAL_MS = 2000L;
+    private static final long SPATIALIZER_BOUNCE_COOLDOWN_MS = 15000L;
 
     enum ORealityState { UNAVAILABLE, ALREADY_OFF, DISABLED_BY_US, FAILED }
 
@@ -23,12 +24,13 @@ final class SystemAudioManager implements AutoCloseable {
         boolean isORealityDisabled();
         boolean restoreOReality(boolean reenable);
         void log(String message);
+        default void pauseMs(long ms) {}
     }
 
     private final Backend backend;
     private boolean managing, spatializerSnapshotted, priorSpatializer, spatializerChangedByUs;
     private boolean orealitySnapshotted, priorOReality, holdingOReality;
-    private long nextCheckMs;
+    private long nextCheckMs, nextBounceMs;
 
     SystemAudioManager() {
         this(new AndroidBackend());
@@ -95,6 +97,21 @@ final class SystemAudioManager implements AutoCloseable {
         if (!holdingOReality || !backend.isORealityDisabled()) {
             enforceOReality();
         }
+    }
+
+    boolean recoverStaleSpatializer() {
+        return recoverStaleSpatializer(SystemClock.elapsedRealtime());
+    }
+
+    boolean recoverStaleSpatializer(long nowMs) {
+        if (nowMs < nextBounceMs) return false;
+        if (!Boolean.TRUE.equals(backend.isSpatializerEnabled())) return false;
+        nextBounceMs = nowMs + SPATIALIZER_BOUNCE_COOLDOWN_MS;
+        if (!backend.setSpatializerEnabled(false)) return false;
+        backend.pauseMs(60);
+        boolean ok = backend.setSpatializerEnabled(true);
+        backend.log("Bounced stale spatializer output (re-enabled=" + ok + ")");
+        return ok;
     }
 
     private void enforceOReality() {
@@ -261,6 +278,10 @@ final class SystemAudioManager implements AutoCloseable {
 
         @Override public void log(String message) {
             Log.i("AtmosRoot", message);
+        }
+
+        @Override public void pauseMs(long ms) {
+            SystemClock.sleep(ms);
         }
     }
 }

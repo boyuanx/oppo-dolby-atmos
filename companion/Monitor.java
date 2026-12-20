@@ -369,7 +369,8 @@ public final class Monitor extends Service {
     }
 
     private Notification buildNotification(StatusNotification.Content content) {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Panel.class),
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, Panel.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE);
         int icon = getResources().getIdentifier("studio_notify", "drawable", getPackageName());
         return new Notification.Builder(this, "eq")
