@@ -2,6 +2,7 @@
 #include "effect_port.h"
 #include "speaker_lfe.h"
 #include "bluetooth_route.h"
+#include "channel_meter.h"
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <android/log.h>
 #include <dlfcn.h>
@@ -36,12 +37,13 @@ struct Bridge {
     std::mutex audio;
     studio::SpeakerMix mix;
     studio::BluetoothRoute bluetooth;
+    studio::ChannelMeter* meter = nullptr;
     unsigned blocks = 0, folded = 0;
     bool retired = false;
 
-    Bridge(const IEffect::OpenEffectReturn& mq, int n)
+    Bridge(const IEffect::OpenEffectReturn& mq, int n, studio::ChannelMeter* m)
         : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false),
-          port(n), scratch(n*12) {}
+          port(n), scratch(n*12), meter(m) {}
     bool bind(IEffect::OpenEffectReturn& mq) {
         if (!status.isValid() || !input.isValid() || !output.isValid() ||
             !status.getEventFlagWord() ||
@@ -56,6 +58,7 @@ struct Bridge {
         std::lock_guard guard(audio);
         if (retired) return false;
         ++blocks;
+        if (meter) meter->push(src, n);
         if (mix.a2dp) {
             auto path = bluetooth.prepare(src, n);
             if (path == studio::BluetoothRoute::Path::Direct) {
@@ -120,6 +123,7 @@ Action update(studio::SpeakerMix& mix, const Parameter& p) {
 class Adapter final : public IEffectDelegator {
     Effect original;
     std::mutex control;
+    studio::ChannelMeter meter;
     std::unique_ptr<Bridge> bridge;
     Parameter::Common config;
     studio::SpeakerMix route;
@@ -132,7 +136,7 @@ class Adapter final : public IEffectDelegator {
             config.output == expected && b.sampleRate == 48000 && b.format.type == AudioFormatType::PCM &&
             b.format.pcm == PcmType::FLOAT_32_BIT &&
             b.channelMask == AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f)) {
-            auto candidate = std::make_unique<Bridge>(*out, config.input.frameCount);
+            auto candidate = std::make_unique<Bridge>(*out, config.input.frameCount, &meter);
             candidate->mix = route;
             OpenEffectReturn mq;
             if (candidate->bind(mq)) {
@@ -154,6 +158,7 @@ class Adapter final : public IEffectDelegator {
             block.unlock();
             bridge.reset();
         }
+        meter.reset();
         if (out) {
             route.bluetooth = 0;
             negotiate(out);
@@ -214,6 +219,32 @@ public:
         }
         return result;
     }
+    Result getParameter(const Parameter::Id& id, Parameter* out) override {
+        const VendorExtension* ext = nullptr;
+        if (id.getTag() == Parameter::Id::spatializerTag) {
+            const auto& sp = id.get<Parameter::Id::spatializerTag>();
+            if (sp.getTag() == Spatializer::Id::vendorExtensionTag)
+                ext = &sp.get<Spatializer::Id::vendorExtensionTag>();
+        } else if (id.getTag() == Parameter::Id::vendorEffectTag) {
+            ext = &id.get<Parameter::Id::vendorEffectTag>();
+        }
+        if (ext) {
+            std::optional<DefaultExtension> req;
+            if (!ext->extension.getParcelable(&req) && req
+                    && studio::ChannelMeter::parseRequest(req->bytes.data(), req->bytes.size())) {
+                if (!out) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+                DefaultExtension rep;
+                meter.writeReply(rep.bytes);
+                VendorExtension v;
+                if (v.extension.setParcelable(rep) != STATUS_OK)
+                    return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+                *out = Parameter::make<Parameter::specific>(
+                        Parameter::Specific::make<Parameter::Specific::vendorEffect>(v));
+                return Result::ok();
+            }
+        }
+        return original->getParameter(id, out);
+    }
     Result command(CommandId id) override {
         std::lock_guard guard(control);
         if (!bridge) return original->command(id);
@@ -232,6 +263,7 @@ public:
         if (id == CommandId::STOP || id == CommandId::RESET) {
             bridge->bluetooth = {};
             route.bluetooth = 0;
+            meter.reset();
         }
         return original->command(id);
     }
