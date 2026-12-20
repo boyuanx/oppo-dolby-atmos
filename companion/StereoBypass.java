@@ -15,20 +15,38 @@ final class StereoBypass implements AutoCloseable {
     private long nextCheck;
 
     static int find(BufferedReader lines, int studioId, int idleId) throws IOException {
-        boolean mixer = false, single = false, studio = false;
-        int id = -1, oppo = -1;
-        boolean idle = false;
-        String studioLine = "Effect ID " + studioId + ":";
-        for (String line; (line = lines.readLine()) != null;) {
+        Probe probe = new Probe(studioId, idleId);
+        for (String line; probe.result < 0 && (line = lines.readLine()) != null;) probe.accept(line);
+        return probe.result;
+    }
+
+    // Feed the route and bypass checks from the same AudioFlinger snapshot.
+    static final class Probe {
+        private final String studioLine;
+        private final int idleId;
+        private boolean mixer, single, studio, idle;
+        private int id = -1, oppo = -1;
+        int result = -1;
+
+        Probe(int studioId, int idleId) {
+            studioLine = "Effect ID " + studioId + ":";
+            this.idleId = idleId;
+        }
+
+        void accept(String line) {
+            if (result >= 0) return;
             if (line.startsWith("Output thread ")) {
                 mixer = line.endsWith("(MIXER):");
                 single = studio = false;
                 id = oppo = -1;
             }
-            if (!mixer) continue;
+            if (!mixer) return;
+            if (Players.endsOutput(line)) {
+                mixer = false;
+                return;
+            }
             line = line.trim();
-            if (line.startsWith("Local log:")) mixer = false;
-            else if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
+            if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
             else if (line.startsWith("Effect ID ")) {
                 idle = false;
                 id = -1;
@@ -41,15 +59,16 @@ final class StereoBypass implements AutoCloseable {
                 // Session zero, IDLE, registered, external, disabled, unsuspended.
                 idle = line.matches("00000\\s+000\\s+y\\s+n\\s+n\\s+n");
             }
-            if (single && studio && oppo > 0) return oppo;
+            if (single && studio && oppo > 0) result = oppo;
         }
-        return -1;
     }
 
-    void update(int studioId) throws IOException {
-        if (SystemClock.elapsedRealtime() < nextCheck) return;
+    Probe probe(int studioId) {
+        return SystemClock.elapsedRealtime() < nextCheck ? null : new Probe(studioId, -1);
+    }
+
+    void update(int studioId, int id) throws IOException {
         nextCheck = SystemClock.elapsedRealtime() + 1000;
-        int id = Playback.oppoOnMixer(studioId, -1);
         try {
             if (held != null && held.getId() == id && held.hasControl() && !held.getEnabled()) return;
             release();

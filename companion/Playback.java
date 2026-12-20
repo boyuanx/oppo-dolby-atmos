@@ -12,6 +12,34 @@ final class Playback {
         return timer.schedule(task, delayMs, TimeUnit.MILLISECONDS);
     }
 
+    static final class CodecPoll {
+        private int pid;
+        private String track;
+        private long next;
+        String name = "";
+
+        boolean due(int process, String key, long now) {
+            return process != pid || !java.util.Objects.equals(key, track) || now >= next;
+        }
+
+        void record(int process, String key, String value, long now) {
+            // A new AudioTrack can briefly overlap the old decoder. Confirm before backing off.
+            boolean stable = process == pid && key != null && key.equals(track)
+                    && !value.isEmpty() && value.equals(name);
+            pid = process;
+            track = key;
+            name = value;
+            next = now + (stable ? 6000 : 1500);
+        }
+
+        void clear() {
+            pid = 0;
+            track = null;
+            name = "";
+            next = 0;
+        }
+    }
+
     static String codec(int pid) {
         if (pid <= 0) return "";
         try {
@@ -32,10 +60,11 @@ final class Playback {
         return mixer(lines -> StereoBypass.find(lines, studioId, idleId));
     }
 
-    static boolean bluetooth(int effectId, boolean spatial, int uid, int session) {
+    static boolean bluetooth(int effectId, boolean spatial, int uid, int session, StereoBypass.Probe probe) throws IOException {
         try {
-            return mixer(lines -> Players.bluetooth(lines, effectId, spatial, uid, session));
-        } catch (IOException | SecurityException ignored) {
+            return mixer(lines -> Players.bluetooth(lines, effectId, spatial, uid, session, probe));
+        } catch (IOException | SecurityException failure) {
+            if (probe != null) throw new IOException("Cannot verify stereo bypass", failure);
             return false;
         }
     }

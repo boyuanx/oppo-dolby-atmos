@@ -13,11 +13,10 @@ public final class RootEngine implements AutoCloseable {
     private final StereoBypass bypass = new StereoBypass();
     private final SystemAudioManager systemAudio = new SystemAudioManager();
     private int session, count, bands, owner;
-    private int codecPid, pendingPid;
+    private int pendingPid;
     // Survives release of a failed insert, only until this playback ends or changes.
     private int waitingUid, waitingSession;
-    private long codecTime;
-    private String codec = "";
+    private final Playback.CodecPoll codec = new Playback.CodecPoll();
     private DedicatedEffect dedicated;
     private String activeTrack;
     private final PausedInsert paused = new PausedInsert();
@@ -122,10 +121,9 @@ public final class RootEngine implements AutoCloseable {
             int sent = direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET;
             // Codec discovery is informational and can block on a service dump.
             if (result > 0 && count == ChannelMix.CHANNELS &&
-                    (pendingPid != codecPid || android.os.SystemClock.elapsedRealtime() - codecTime >= 1500)) {
-                codec = Playback.codec(pendingPid);
-                codecPid = pendingPid;
-                codecTime = android.os.SystemClock.elapsedRealtime();
+                    codec.due(pendingPid, activeTrack, android.os.SystemClock.elapsedRealtime())) {
+                codec.record(pendingPid, activeTrack, Playback.codec(pendingPid),
+                        android.os.SystemClock.elapsedRealtime());
             }
             out.writeInt(result);
             out.writeInt(count);
@@ -133,7 +131,7 @@ public final class RootEngine implements AutoCloseable {
             out.writeBoolean(dedicated != null && dedicated.txActive());
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
-            out.writeUTF(result > 0 ? codec : "");
+            out.writeUTF(result > 0 ? codec.name : "");
             // The spatializer belongs to the output, independent of this player's insert.
             out.writeByte(sent);
             out.flush();
@@ -211,11 +209,14 @@ public final class RootEngine implements AutoCloseable {
         }
         // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
         boolean spatialized = routedStereo || n == 12;
-        bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id);
+        StereoBypass.Probe probe = !spatialized && !systemAudio.isManaging()
+                ? bypass.probe(dedicated.id()) : null;
+        bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id, probe);
+        if (direct != 0 && probe != null) probe.result = Playback.oppoOnMixer(dedicated.id(), -1);
         int layout = bluetooth && spatialized ? spatial.bluetoothHint(n) : 0;
         if (n == 2 && !routedStereo) {
             if (systemAudio.isManaging()) bypass.close();
-            else bypass.update(dedicated.id());
+            else if (probe != null) bypass.update(dedicated.id(), probe.result);
         }
         int appliedWidth = n == 2 ? (bluetooth ? wirelessWidth : width) : 0;
         int appliedBass = n == 2 ? bass : 0;
@@ -226,10 +227,6 @@ public final class RootEngine implements AutoCloseable {
                     + " adjustable=" + dedicated.txAdjustable());
         bluetoothLayout = layout;
         pendingPid = player.pid;
-        if (n != ChannelMix.CHANNELS) {
-            codec = "";
-            codecPid = 0;
-        }
         return session;
     }
 
@@ -252,7 +249,7 @@ public final class RootEngine implements AutoCloseable {
         bypass.close();
         dedicated = null;
         confirmed = false;
-        session = owner = bands = count = codecPid = 0;
-        codec = "";
+        session = owner = bands = count = 0;
+        codec.clear();
     }
 }

@@ -2,8 +2,12 @@ package local.audio.atmos;
 
 import android.media.audiofx.AudioEffect;
 import android.os.IBinder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Map;
 import java.util.UUID;
 
 /** Controls the shared Dolby spatializer for audio routed through its output. */
@@ -34,7 +38,9 @@ final class SpatialProfile {
     private boolean included;
     private int sent = UNSET, output;
     private IBinder audio, flinger, meterAudio;
-    private Boolean meterSupported;
+    private final Path library;
+    private Map<String, Object> hashedFile;
+    private String digest;
     private Object meterProxy;
     private java.lang.reflect.Method meterGet;
     private int volCachedType = -1;
@@ -42,15 +48,47 @@ final class SpatialProfile {
     private boolean volCachedSw;
     private long volCachedAtMs;
 
+    SpatialProfile() {
+        this(Paths.get("/vendor/lib64/soundfx/libstudiolfe.so"));
+    }
+
+    SpatialProfile(Path library) {
+        this.library = library;
+    }
+
+    // Recheck identity on each use so a module hot-swap invalidates both capabilities.
     String adapterHash() {
-        java.io.File library = new java.io.File("/vendor/lib64/soundfx/libstudiolfe.so");
-        try (java.io.InputStream input = new java.io.FileInputStream(library)) {
+        try {
+            Map<String, Object> file = adapterVersion();
+            if (file != null && file.equals(hashedFile)) return digest;
+            hashedFile = null;
+            String hash = hashLibrary();
+            // Do not publish a digest across a replacement or concurrent in-place write.
+            if (file != null && !file.equals(adapterVersion())) return "";
+            digest = hash;
+            hashedFile = file;
+            return digest;
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
+            hashedFile = null;
+            return "";
+        }
+    }
+
+    private Map<String, Object> adapterVersion() throws java.io.IOException {
+        try {
+            // ctime also changes when an in-place update preserves size and mtime.
+            return Files.readAttributes(library, "unix:dev,ino,size,lastModifiedTime,ctime");
+        } catch (UnsupportedOperationException | IllegalArgumentException ignored) {
+            return null; // No reliable version available. Hash on every use.
+        }
+    }
+
+    private String hashLibrary() throws java.io.IOException, java.security.NoSuchAlgorithmException {
+        try (java.io.InputStream input = Files.newInputStream(library)) {
             java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[16384];
             for (int n; (n = input.read(buffer)) > 0;) sha.update(buffer, 0, n);
             return String.format("%064x", new java.math.BigInteger(1, sha.digest()));
-        } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
-            return "";
         }
     }
 
@@ -59,12 +97,11 @@ final class SpatialProfile {
     }
 
     boolean hasMeter() {
-        if (meterSupported == null) meterSupported = hasMeter(adapterHash());
-        return meterSupported;
+        return hasMeter(adapterHash());
     }
 
     boolean readMeters(byte[] out) {
-        if (out == null || out.length != METER_BYTES) return false;
+        if (out == null || out.length != METER_BYTES || !hasMeter()) return false;
         try {
             java.lang.reflect.Method lookup = Class.forName("android.os.ServiceManager")
                     .getMethod("checkService", String.class);
@@ -73,19 +110,14 @@ final class SpatialProfile {
                 meterAudio = null;
                 meterProxy = null;
                 meterGet = null;
-                meterSupported = null;
                 return false;
             }
             if (binder != meterAudio || meterProxy == null || meterGet == null) {
                 meterAudio = binder;
-                meterSupported = hasMeter(adapterHash());
-                if (!meterSupported) return false;
                 Class<?> service = Class.forName("android.media.IAudioService");
                 meterProxy = Class.forName("android.media.IAudioService$Stub")
                         .getMethod("asInterface", IBinder.class).invoke(null, binder);
                 meterGet = service.getMethod("getSpatializerParameter", int.class, byte[].class);
-            } else if (!Boolean.TRUE.equals(meterSupported)) {
-                return false;
             }
             java.util.Arrays.fill(out, (byte) 0);
             meterGet.invoke(meterProxy, METER, out);
@@ -94,7 +126,6 @@ final class SpatialProfile {
             meterAudio = null;
             meterProxy = null;
             meterGet = null;
-            meterSupported = null;
             return false;
         }
     }
@@ -263,7 +294,7 @@ final class SpatialProfile {
                 if (changed || included != lfe)
                     set.invoke(proxy, INCLUDE_LFE, data.putInt(0, lfe ? 1 : 0).array());
                 // Renew only during confirmed playback. The adapter expires stale hints.
-                if (layout != 0 || channels != 0)
+                if (channels != 0 || (layout != 0 && hasRenderer()))
                     set.invoke(proxy, BLUETOOTH, data.putInt(0, channels).array());
                 layout = channels;
                 included = lfe;

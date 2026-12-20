@@ -67,25 +67,46 @@ final class Players {
         return codec;
     }
 
-    // Require the actual insert on one active A2DP output, never a connected-device list.
+    static boolean endsOutput(String line) {
+        return line.startsWith("Input thread ") || line.startsWith("Record thread ")
+                || line.startsWith("Mmap thread ") || line.startsWith("MMAP thread ")
+                || line.startsWith("- Output thread ") || line.startsWith("- Input thread ")
+                || line.trim().startsWith("Local log:");
+    }
+
+    // Require the actual insert on one active headphone output, never a connected-device list.
     static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session) throws IOException {
+        return bluetooth(lines, effectId, spatial, uid, session, null);
+    }
+
+    static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session,
+                             StereoBypass.Probe probe) throws IOException {
         Pattern active = Pattern.compile("^(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*"
                 + uid + "\\s+" + session + "\\s+.*");
         boolean output = false, single = false, a2dp = false, owner = false;
         String effect = "Effect ID " + effectId + ":";
         for (String line; (line = lines.readLine()) != null;) {
+            if (probe != null) probe.accept(line);
             if (line.startsWith("Output thread ")) {
                 output = line.endsWith(spatial ? "(SPATIALIZER):" : "(MIXER):");
                 single = a2dp = owner = false;
             }
             if (!output) continue;
+            if (endsOutput(line)) {
+                output = false;
+                continue;
+            }
             line = line.trim();
-            if (line.startsWith("Local log:")) output = false;
-            else if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
+            if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
             else if (line.startsWith("Output devices:"))
                 a2dp = line.matches("Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_(BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?|BLE_(HEADSET|SPEAKER)|USB_(HEADSET|DEVICE)|WIRED_(HEADSET|HEADPHONES))[)]");
-            else if (line.equals(effect)) return single && a2dp && owner;
-            else if (line.contains("yes") && active.matcher(line).matches()) owner = true;
+            else if (line.equals(effect)) {
+                while (probe != null && probe.result < 0 && (line = lines.readLine()) != null) {
+                    if (line.startsWith("Output thread ") || endsOutput(line)) break;
+                    probe.accept(line);
+                }
+                return single && a2dp && owner;
+            } else if (line.contains("yes") && active.matcher(line).matches()) owner = true;
         }
         return false;
     }
