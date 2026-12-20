@@ -26,13 +26,17 @@ discovery() {
 idle_summary() {
     awk '
         /^- (Output|Input) thread / { history=1 }
-        /^Output thread / { history=0; outputs++ }
+        /^Output thread / {
+            if (outputs && summaries != 1) unsafe=1
+            history=0; outputs++; summaries=0
+        }
         /^(Input|Record|Mmap|MMAP) thread / { unsafe=1 }
-        !history && /^ +[0-9]+ Tracks/ {
+        !history && /^[[:space:]]*[0-9]+[[:space:]]+Tracks/ {
+            if (!outputs) unsafe=1
             summaries++
             if ($0 !~ /^ +0 Tracks *$/ && $0 !~ /^ +[0-9]+ Tracks of which 0 are active *$/) unsafe=1
         }
-        END { exit (unsafe || !outputs || summaries != outputs) }
+        END { exit (unsafe || !outputs || summaries != 1) }
     '
 }
 idle() {

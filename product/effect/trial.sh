@@ -19,13 +19,17 @@ idle() {
     flinger=$(timeout 6 dumpsys media.audio_flinger) || return 1
     echo "$flinger" | awk '
         /^- (Output|Input) thread / {history=1}
-        /^Output thread / {history=0; outputs++}
+        /^Output thread / {
+            if (outputs && summaries != 1) bad=1
+            history=0; outputs++; summaries=0
+        }
         /^(Input|Record|Mmap|MMAP) thread / {bad=1}
-        !history && /^ +[0-9]+ Tracks/ {
+        !history && /^[[:space:]]*[0-9]+[[:space:]]+Tracks/ {
+            if (!outputs) bad=1
             summaries++
             if ($0 !~ /^ +0 Tracks *$/ && $0 !~ /^ +[0-9]+ Tracks of which 0 are active *$/) bad=1
         }
-        END {exit(bad || !outputs || summaries != outputs)}'
+        END {exit(bad || !outputs || summaries != 1)}'
 }
 verify() {
     [ "$(getprop init.svc.audioserver)" = running ] &&
