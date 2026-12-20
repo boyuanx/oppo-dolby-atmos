@@ -4,7 +4,7 @@
 
 # Dolby Atmos & Studio for OPPO Find X9 Ultra
 
-This KernelSU module lets Apple Music play Dolby Atmos tracks on a rooted OPPO Find X9 Ultra. The optional Studio app gives you separate EQ settings for stereo and 7.1.4 playback.
+Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use the optional Studio app to tune stereo and Atmos separately.
 
 </div>
 
@@ -18,45 +18,53 @@ This KernelSU module lets Apple Music play Dolby Atmos tracks on a rooted OPPO F
   <sub><strong>Stereo &amp; Dolby Mobile</strong> (left) &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong> (right)</sub>
 </p>
 
-## What the phone played
+## Tune your music with Studio
 
-The module adds a Dolby Digital Plus JOC decoder (`c2.dolby.eac3.decoder.eac3-joc`) to Android’s software codec service. The tester [reported seeing](evidence/oppo-live/README.md) the Spatial Audio switch and Dolby Atmos badge in Apple Music. The [playback log](evidence/oppo-live/apple-music/live.log) shows the decoder in use and a 48 kHz, 12-channel track feeding Android’s spatializer. The spatializer sent two channels to the output.
+Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
-ColorOS can also send stereo through the spatializer thread. Studio selects the EQ from the track’s channel count, so a stereo song still uses your stereo preset.
+- **Stereo** — Adjust surround and bass with Dolby Mobile.
+- **Dolby Atmos** — Fine-tune individual channels and save Surround, Leveler and Intelligent EQ with each preset. With the matching adapter, you can watch all 12 channels on the live meters.
+- **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
 
-## Studio
+The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
 
-Studio keeps separate settings for the built-in speaker and headphones. Bluetooth, USB-C and wired headphones share one set of presets.
+## Before you install
 
-- Choose a 5-, 10- or 31-band parametric EQ with automatic headroom adjustment. Save, update or revert presets in the editor, or import and export them as JSON.
-- For stereo, Dolby Mobile adds optional surround and bass. For 7.1.4, you can adjust individual channels and save Surround, Leveler and Intelligent EQ with each preset. The matching adapter also shows live RMS and peak levels for all 12 channels.
-- Studio can keep Android Spatial Audio on, bypass ColorOS OReality and show the current mode, output and preset in a notification.
+This port targets the **OPPO Find X9 Ultra (CPH2841)** running Android 17. Check your firmware and software codec APEX against the versions below. The decoder module stops if the build doesn’t match.
 
-## Tested setup
-
-| Component | Version |
+| Component | Tested version |
 | --- | --- |
-| OPPO Find X9 Ultra (`CPH2841`) | Android 17, `CPH2841_17.0.1.200(EX01)` |
+| Firmware | `CPH2841_17.0.1.200(EX01)` |
 | Software codec APEX | `372042380` |
-| Apple Music | 7.0.3 |
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
+| Apple Music | 7.0.3 |
 
-[Phone tests](PROGRESS.md) covered the built-in speaker, Bluetooth A2DP and a USB-C headset. Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto remain unverified on the phone.
+The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on the phone](PROGRESS.md). Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto are still unverified.
 
 > [!WARNING]
-> **Disable the decoder module before updating firmware or the software codec APEX.** The module checks the exact build and stops on a mismatch. If you already installed the trial, see the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery instructions](evidence/oppo-live/README.md#state-and-recovery).
+> **Disable the decoder module before updating your firmware or software codec APEX.** See the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery guide](evidence/oppo-live/README.md#state-and-recovery).
 
-## Installation
+## Get started
 
-Build the ZIPs locally and keep them private. The repository excludes donor firmware and finished modules.
+### Enable Dolby Atmos in Apple Music
 
-1. Capture the stock OPPO codec XML before installing anything. [Build the decoder kit](module/BUILD.md), then follow the [module guide](module/README.md) with the matching Xiaomi.eu 17 Ultra HyperOS 3 ROM. After temporary root and a KernelSU soft reboot, check the module’s `status` file ([example results](evidence/oppo-auto/)). If needed, tap **Action** when audio is idle. A `ready` result confirms decoder discovery. Play an Atmos track in Apple Music to check playback.
-2. For Studio, install the [Studio KernelSU module](product/effect/studio_module/README.md) or try the [one-boot EQ trial](product/effect/README.md). The base module provides EQ. For the Dolby spatializer and live meters, build the combined package with `--spatial`, `--speaker-dap` and `--lfe`.
-3. [Build and install the Studio app](companion/README.md) and grant it KernelSU access on first launch.
+You’ll need the original codec XML from your OPPO and the matching Xiaomi.eu 17 Ultra HyperOS 3 ROM. The module ZIP contains donor libraries, so build it locally and keep it private.
 
-## Offline checks
+1. [Save the stock codec XML](module/README.md#build-a-local-zip) before installing anything.
+2. [Build the decoder kit](module/BUILD.md), then [package and install the module](module/README.md) in KernelSU.
+3. After the KernelSU soft reboot, check the module’s `status` file. When it says `ready`, Android can find the decoder. If needed, tap **Action** in KernelSU while audio is idle.
+4. Open Apple Music, turn on **Spatial Audio** and play a Dolby Atmos track. Look for the **Dolby Atmos** badge during playback.
 
-Run the decoder and recovery tests from the repository root with Python 3.9 or later. These use recorded and synthetic inputs. You don’t need a phone.
+### Add Studio (optional)
+
+1. [Install the Studio module](product/effect/studio_module/README.md). Choose the base package for EQ or the combined package with the LFE adapter for the Dolby spatializer and live meters. You can also [try the EQ for one boot](product/effect/README.md).
+2. [Build and install the Studio app](companion/README.md), then open it and grant KernelSU access.
+3. Play a song and save your first preset. Bluetooth, USB-C and wired headphones share the same presets.
+
+<details>
+<summary>Developer guides and offline tests</summary>
+
+Run these checks from the repository root with Python 3.9 or later. No phone is required.
 
 ```sh
 python3 -B -m unittest discover -s public_probe
@@ -64,7 +72,6 @@ python3 -B -m unittest discover -s runtime
 python3 -B -m unittest discover -s module
 ```
 
-## Further reading
+[Studio design](companion/DESIGN.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
 
-- [Studio companion guide](companion/README.md) · [Studio design guidelines](companion/DESIGN.md)
-- [Progress log](PROGRESS.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
+</details>
