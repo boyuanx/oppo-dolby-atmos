@@ -43,8 +43,16 @@ final class SpatialProfileTest {
         check("Leveler".equals(SpatialProfile.summary(false, true)));
         check("Surround + Level".equals(SpatialProfile.summary(true, true)));
         check(SpatialProfile.NATIVE_ROUTE_HASH.length() == 64);
+        check(SpatialProfile.NATIVE_ROUTE_HASH_V6.length() == 64);
+        check(SpatialProfile.NATIVE_ROUTE_HASH_V5.length() == 64);
         check(SpatialProfile.NATIVE_ROUTE_HASH_V4.length() == 64);
         check(SpatialProfile.NATIVE_ROUTE_HASH_V3.length() == 64);
+        check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH));
+        check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V6));
+        check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V5));
+        check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V4));
+        check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V3));
+        check(!SpatialProfile.hasMeter(""));
         check(SpatialProfile.rendererLayout(2, false) == 2 && SpatialProfile.rendererLayout(2, true) == 2);
         check(SpatialProfile.rendererLayout(12, false) == 0 && SpatialProfile.rendererLayout(12, true) == 12);
         check(SpatialProfile.rendererLayout(0, false) == 0 && SpatialProfile.rendererLayout(0, true) == 0);
@@ -52,6 +60,10 @@ final class SpatialProfileTest {
         String legacy2 = "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829";
         check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH) == 2);
         check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH) == 12);
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V6) == 2);
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V6) == 12);
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V5) == 2);
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V5) == 12);
         check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V4) == 2);
         check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V4) == 12);
         check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V3) == 2);

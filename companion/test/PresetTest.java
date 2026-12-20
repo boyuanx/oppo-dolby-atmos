@@ -199,9 +199,61 @@ public final class PresetTest {
                 || spatial.encode().contains("\"bass\"")) throw new AssertionError("Spatial import");
     }
 
+    private static void spatialDolby() throws Exception {
+        // Legacy spatial presets omit Dolby toggles and decode to (-1, -1).
+        PresetLibrary legacy = new PresetLibrary();
+        legacy.entries.put("Legacy", curve(10));
+        CurveSettings parsedLegacy = read(legacy.encode()).entries.get("Legacy");
+        if (parsedLegacy.dolbySurround != -1 || parsedLegacy.dolbyLeveler != -1
+                || legacy.encode().contains("dolbySurround"))
+            throw new AssertionError("Legacy spatial preset");
+
+        // All 4 toggle combinations round-trip cleanly.
+        for (int sb = 0; sb <= 1; sb++) {
+            for (int lv = 0; lv <= 1; lv++) {
+                CurveSettings c = curve(10);
+                c.dolbySurround = sb;
+                c.dolbyLeveler = lv;
+                PresetLibrary lib = new PresetLibrary();
+                lib.entries.put("Scene", c);
+                String encoded = lib.encode();
+                CurveSettings out = read(encoded).entries.get("Scene");
+                if (out.dolbySurround != sb || out.dolbyLeveler != lv)
+                    throw new AssertionError("Dolby round-trip");
+
+                // Merge preserves Dolby toggles in spatial libraries and strips them in stereo libraries.
+                PresetLibrary spatialDst = new PresetLibrary();
+                if (spatialDst.merge(read(encoded), true) != 1
+                        || spatialDst.entries.get("Scene").dolbySurround != sb
+                        || spatialDst.entries.get("Scene").dolbyLeveler != lv)
+                    throw new AssertionError("Spatial merge");
+                PresetLibrary stereoDst = new PresetLibrary();
+                if (stereoDst.merge(read(encoded), false) != 1
+                        || stereoDst.entries.get("Scene").dolbySurround != -1
+                        || stereoDst.entries.get("Scene").dolbyLeveler != -1
+                        || stereoDst.encode().contains("dolbySurround"))
+                    throw new AssertionError("Stereo merge");
+            }
+        }
+
+        // Validation: reject partial, non-boolean, duplicate, or mixed Stereo+Spatial fields.
+        CurveSettings full = curve(10);
+        full.dolbySurround = 1;
+        full.dolbyLeveler = 0;
+        PresetLibrary lib = new PresetLibrary();
+        lib.entries.put("Full", full);
+        String json = lib.encode();
+        reject(json.replace("\"dolbyLeveler\":false", "\"dolbyLeveler\":1"));
+        reject(json.replace("\"dolbySurround\":true,", ""));
+        reject(json.replace(",\"dolbyLeveler\":false", ""));
+        reject(json.replace("\"dolbyLeveler\":false", "\"dolbyLeveler\":false,\"dolbyLeveler\":true"));
+        reject(json.replace("\"dolbySurround\":true", "\"surround\":1,\"bass\":2,\"dolbySurround\":true"));
+    }
+
     public static void main(String[] args) throws Exception {
         outputs();
         mobile();
+        spatialDolby();
         layouts();
         editing();
         PresetLibrary library = new PresetLibrary();
