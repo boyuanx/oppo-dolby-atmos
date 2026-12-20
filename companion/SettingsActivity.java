@@ -1,19 +1,29 @@
 package local.audio.atmos;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
-import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.media.AudioManager;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.Spatializer;
+import android.net.Uri;
 import android.os.Bundle;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -24,15 +34,35 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static local.audio.atmos.Studio.COPPER;
+import static local.audio.atmos.Studio.DIVIDER;
 import static local.audio.atmos.Studio.INK;
 import static local.audio.atmos.Studio.MUTED;
 import static local.audio.atmos.Studio.PANE;
+import static local.audio.atmos.Studio.SECONDARY;
+import static local.audio.atmos.Studio.TYPE_CAPTION;
+import static local.audio.atmos.Studio.TYPE_ITEM;
+import static local.audio.atmos.Studio.TYPE_OVERLINE;
+import static local.audio.atmos.Studio.TYPE_SCREEN;
 import static local.audio.atmos.Studio.WHITE;
+import static local.audio.atmos.Studio.ease;
+import static local.audio.atmos.Studio.medium;
+import static local.audio.atmos.Studio.styleSwitch;
 
 public final class SettingsActivity extends Activity {
+    private static final int REQ_NOTIFICATIONS = 101;
+    private static final String REPO_URL = "https://github.com/boyuanx/oppo-dolby-atmos";
+    private static final String REPO_LABEL = "github.com/boyuanx/oppo-dolby-atmos";
     private static final Set<SettingsActivity> activities = new HashSet<>();
     private Switch manage;
     private TextView detail;
+    private Switch notifySwitch;
+    private TextView notifyDetail;
+    private boolean updatingSwitches;
+    private LinearLayout diagRow;
+    private ImageView diagChevron;
+    private LinearLayout diagPanel;
+    private boolean diagExpanded;
+    private TextView diagDecoder, diagSpatial, diagEq, diagStream, diagRoute;
 
     static void refresh() {
         for (SettingsActivity activity : activities) activity.updateState();
@@ -40,6 +70,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        diagExpanded = state != null && state.getBoolean("diagExpanded");
         OutputSettings.refresh(this);
 
         ScrollView scroll = new ScrollView(this);
@@ -77,9 +108,9 @@ public final class SettingsActivity extends Activity {
 
         TextView title = new TextView(this);
         title.setText("Settings");
-        title.setTextSize(23);
+        title.setTextSize(TYPE_SCREEN);
         title.setTextColor(WHITE);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(medium());
         title.setLetterSpacing(-.035f);
         title.setPadding(dp(8), 0, 0, 0);
         title.setAccessibilityHeading(true);
@@ -89,29 +120,14 @@ public final class SettingsActivity extends Activity {
         LinearLayout group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setBackgroundColor(PANE);
-        group.setPadding(dp(18), dp(10), dp(18), dp(12));
+        group.setPadding(dp(18), dp(6), dp(18), dp(6));
 
         manage = new Switch(this);
-        String name = "Manage system audio";
-        String subtitle = "Keep Spatial Audio on and OReality off";
-        SpannableString text = new SpannableString(name + "\n" + subtitle);
-        text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new RelativeSizeSpan(12f / 14), name.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        manage.setSingleLine(false);
-        manage.setText(text);
-        manage.setTextColor(WHITE);
-        manage.setTextSize(15);
-        manage.setMinHeight(dp(56));
-        manage.setSwitchPadding(dp(12));
-        manage.setThumbTintList(new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {}
-        }, new int[]{COPPER, MUTED}));
-        manage.setTrackTintList(new ColorStateList(new int[][]{
-                {android.R.attr.state_checked}, {}
-        }, new int[]{0xff795638, 0xff504b46}));
+        styleSwitch(manage, "Manage system audio", "Keep Spatial Audio on and OReality off",
+                getResources().getDisplayMetrics().density);
         manage.setChecked(Monitor.manageSystemAudio(this));
         manage.setOnCheckedChangeListener((button, checked) -> {
-            if (checked == Monitor.manageSystemAudio(this)) return;
+            if (updatingSwitches || checked == Monitor.manageSystemAudio(this)) return;
             Monitor.setManageSystemAudio(this, checked);
             if (!checked && !Monitor.anyEnabled(this)) Monitor.stop(this);
             updateState();
@@ -120,43 +136,237 @@ public final class SettingsActivity extends Activity {
         group.addView(manage, -1, -2);
 
         detail = new TextView(this);
-        detail.setTextSize(12);
-        detail.setTextColor(MUTED);
-        detail.setPadding(0, dp(2), 0, dp(4));
+        detail.setTextSize(TYPE_CAPTION);
+        detail.setTextColor(COPPER);
+        detail.setPadding(0, 0, 0, dp(8));
+        detail.setVisibility(View.GONE);
         detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         group.addView(detail, -1, -2);
+
+        View switchRule = new View(this);
+        switchRule.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(-1, dp(1));
+        srlp.topMargin = dp(4);
+        srlp.bottomMargin = dp(4);
+        group.addView(switchRule, srlp);
+
+        notifySwitch = new Switch(this);
+        styleSwitch(notifySwitch, "Status notification", "Show active audio mode and preset in the shade",
+                getResources().getDisplayMetrics().density);
+        notifySwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitches) return;
+            if (checked) {
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    Monitor.setStatusNotification(this, true);
+                    if (!Monitor.notificationGranted(this)) openNotificationSettings();
+                    updateState();
+                } else {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_NOTIFICATIONS);
+                }
+            } else {
+                Monitor.setStatusNotification(this, false);
+                updateState();
+            }
+        });
+        group.addView(notifySwitch, -1, -2);
+
+        notifyDetail = new TextView(this);
+        notifyDetail.setTextSize(TYPE_CAPTION);
+        notifyDetail.setTextColor(COPPER);
+        notifyDetail.setPadding(0, 0, 0, dp(8));
+        notifyDetail.setVisibility(View.GONE);
+        notifyDetail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        group.addView(notifyDetail, -1, -2);
         body.addView(group, -1, -2);
 
         View divider = new View(this);
-        divider.setBackgroundColor(0xff2c2723);
+        divider.setBackgroundColor(DIVIDER);
         body.addView(divider, -1, dp(1));
 
         Button open = new Button(this);
         open.setText("Open ColorOS sound effects");
-        open.setTextSize(14);
+        open.setTextSize(TYPE_ITEM);
         open.setTextColor(COPPER);
         open.setAllCaps(false);
         open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         open.setPadding(dp(18), dp(14), dp(18), dp(14));
         open.setMinHeight(dp(52));
         open.setStateListAnimator(null);
-        open.setBackgroundResource(drawable("mode_item"));
+        open.setBackground(rowRipple());
         open.setOnClickListener(v -> Monitor.openColorOsSoundEffects(this,
                 () -> Toast.makeText(this, "Sound effects settings unavailable", Toast.LENGTH_SHORT).show()));
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-1, -2);
         olp.topMargin = dp(12);
         body.addView(open, olp);
 
+        TextView aboutHeading = new TextView(this);
+        aboutHeading.setText("ABOUT");
+        aboutHeading.setTextSize(TYPE_OVERLINE);
+        aboutHeading.setTextColor(MUTED);
+        aboutHeading.setLetterSpacing(.14f);
+        aboutHeading.setPadding(dp(18), dp(24), dp(18), dp(8));
+        aboutHeading.setAccessibilityHeading(true);
+        body.addView(aboutHeading, -1, -2);
+
+        View aboutTop = new View(this);
+        aboutTop.setBackgroundColor(DIVIDER);
+        body.addView(aboutTop, -1, dp(1));
+
+        LinearLayout about = new LinearLayout(this);
+        about.setOrientation(LinearLayout.VERTICAL);
+        about.setBackgroundColor(PANE);
+
+        LinearLayout versionRow = new LinearLayout(this);
+        versionRow.setOrientation(LinearLayout.HORIZONTAL);
+        versionRow.setGravity(Gravity.CENTER_VERTICAL);
+        versionRow.setMinimumHeight(dp(52));
+        versionRow.setPadding(dp(18), dp(12), dp(18), dp(12));
+        TextView versionKey = new TextView(this);
+        versionKey.setText("Version");
+        versionKey.setTextSize(TYPE_ITEM);
+        versionKey.setTextColor(WHITE);
+        versionRow.addView(versionKey, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView version = new TextView(this);
+        version.setText(versionLabel());
+        version.setTextSize(TYPE_CAPTION);
+        version.setTextColor(MUTED);
+        versionRow.addView(version, new LinearLayout.LayoutParams(-2, -2));
+        about.addView(versionRow, -1, -2);
+
+        insetDivider(about);
+
+        LinearLayout repoRow = new LinearLayout(this);
+        repoRow.setOrientation(LinearLayout.HORIZONTAL);
+        repoRow.setGravity(Gravity.CENTER_VERTICAL);
+        repoRow.setMinimumHeight(dp(56));
+        repoRow.setPadding(dp(18), dp(10), dp(18), dp(10));
+        repoRow.setBackground(rowRipple());
+        repoRow.setClickable(true);
+        repoRow.setFocusable(true);
+        repoRow.setContentDescription("Source code, " + REPO_LABEL);
+        repoRow.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)));
+            } catch (ActivityNotFoundException ignored) {
+                Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout repoText = new LinearLayout(this);
+        repoText.setOrientation(LinearLayout.VERTICAL);
+        TextView repoTitle = new TextView(this);
+        repoTitle.setText("Source code");
+        repoTitle.setTextSize(TYPE_ITEM);
+        repoTitle.setTextColor(WHITE);
+        repoText.addView(repoTitle, -1, -2);
+        TextView repoSub = new TextView(this);
+        repoSub.setText(REPO_LABEL);
+        repoSub.setTextSize(TYPE_CAPTION);
+        repoSub.setTextColor(MUTED);
+        repoSub.setPadding(0, dp(2), 0, 0);
+        repoSub.setSingleLine();
+        repoSub.setEllipsize(TextUtils.TruncateAt.END);
+        repoText.addView(repoSub, -1, -2);
+        repoRow.addView(repoText, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView repoIcon = new ImageView(this);
+        repoIcon.setImageResource(drawable("studio_external"));
+        repoIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams rilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        rilp.leftMargin = dp(12);
+        repoRow.addView(repoIcon, rilp);
+        about.addView(repoRow, -1, -2);
+
+        insetDivider(about);
+
+        diagRow = new LinearLayout(this);
+        diagRow.setOrientation(LinearLayout.HORIZONTAL);
+        diagRow.setGravity(Gravity.CENTER_VERTICAL);
+        diagRow.setMinimumHeight(dp(52));
+        diagRow.setPadding(dp(18), dp(12), dp(18), dp(12));
+        diagRow.setBackground(rowRipple());
+        diagRow.setClickable(true);
+        diagRow.setFocusable(true);
+        diagRow.setOnClickListener(v -> {
+            diagExpanded = !diagExpanded;
+            showDiagnostics(true);
+        });
+        TextView diagLabel = new TextView(this);
+        diagLabel.setText("Diagnostics");
+        diagLabel.setTextSize(TYPE_ITEM);
+        diagLabel.setTextColor(WHITE);
+        diagRow.addView(diagLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        diagChevron = new ImageView(this);
+        diagChevron.setImageResource(drawable("studio_chevron"));
+        diagChevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams dclp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        dclp.leftMargin = dp(12);
+        diagRow.addView(diagChevron, dclp);
+        about.addView(diagRow, -1, -2);
+
+        diagPanel = new LinearLayout(this);
+        diagPanel.setOrientation(LinearLayout.VERTICAL);
+        diagPanel.setVisibility(View.GONE);
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setColor(INK);
+        panelBg.setCornerRadius(dp(10));
+        panelBg.setStroke(dp(1), DIVIDER);
+        diagPanel.setBackground(panelBg);
+        diagPanel.setPadding(dp(14), dp(4), dp(14), dp(4));
+        diagDecoder = aboutRow(diagPanel, "Atmos decoder", true);
+        diagSpatial = aboutRow(diagPanel, "Spatializer", true);
+        diagEq = aboutRow(diagPanel, "Equalizer", true);
+        diagStream = aboutRow(diagPanel, "Active stream", true);
+        diagRoute = aboutRow(diagPanel, "Output route", false);
+        LinearLayout.LayoutParams dplp = new LinearLayout.LayoutParams(-1, -2);
+        dplp.setMargins(dp(18), dp(2), dp(18), dp(14));
+        about.addView(diagPanel, dplp);
+        body.addView(about, -1, -2);
+
+        View aboutBottom = new View(this);
+        aboutBottom.setBackgroundColor(DIVIDER);
+        body.addView(aboutBottom, -1, dp(1));
+
         scroll.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
         setContentView(scroll);
         activities.add(this);
+        showDiagnostics(false);
         updateState();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("diagExpanded", diagExpanded);
+        super.onSaveInstanceState(state);
     }
 
     @Override protected void onResume() {
         super.onResume();
         OutputSettings.refresh(this);
         updateState();
+        if (Monitor.statusNotification(this) && Monitor.notificationGranted(this)) {
+            Monitor.refreshNotification();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Monitor.setStatusNotification(this, granted);
+            if (!granted && !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+                Toast.makeText(this, "Enable notifications in Android settings", Toast.LENGTH_SHORT).show();
+            }
+            updateState();
+        }
+    }
+
+    private void openNotificationSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (ActivityNotFoundException ignored) {
+            Toast.makeText(this, "Notification settings unavailable", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override protected void onDestroy() {
@@ -166,14 +376,175 @@ public final class SettingsActivity extends Activity {
 
     private void updateState() {
         boolean managing = Monitor.manageSystemAudio(this);
+        boolean wantNotif = Monitor.statusNotification(this);
+        boolean granted = Monitor.notificationGranted(this);
         int id = Monitor.state();
-        if (manage.isChecked() != managing) manage.setChecked(managing);
-        String text;
-        if (!managing) text = "Off";
-        else if (id == Monitor.DENIED) text = "KernelSU access required";
-        else if (id == Monitor.CHECKING) text = "Starting…";
-        else text = "Active · " + OutputSettings.label();
-        if (!text.contentEquals(detail.getText())) detail.setText(text);
+        updatingSwitches = true;
+        try {
+            if (manage.isChecked() != managing) manage.setChecked(managing);
+            boolean showChecked = wantNotif && granted;
+            if (notifySwitch.isChecked() != showChecked) notifySwitch.setChecked(showChecked);
+        } finally {
+            updatingSwitches = false;
+        }
+        if (managing && id == Monitor.DENIED) {
+            String text = "KernelSU access required";
+            if (!text.contentEquals(detail.getText())) detail.setText(text);
+            detail.setVisibility(View.VISIBLE);
+        } else {
+            detail.setVisibility(View.GONE);
+        }
+
+        String notifText = null;
+        if (wantNotif && !granted) {
+            notifText = "Notifications blocked · Tap to open Android settings";
+        } else if (!wantNotif && granted) {
+            notifText = "Disable in Android notifications to hide now";
+        }
+        if (notifText != null) {
+            if (!notifText.contentEquals(notifyDetail.getText())) notifyDetail.setText(notifText);
+            notifyDetail.setOnClickListener(v -> openNotificationSettings());
+            notifyDetail.setClickable(true);
+            notifyDetail.setFocusable(true);
+            notifyDetail.setVisibility(View.VISIBLE);
+        } else {
+            notifyDetail.setOnClickListener(null);
+            notifyDetail.setClickable(false);
+            notifyDetail.setFocusable(false);
+            notifyDetail.setVisibility(View.GONE);
+        }
+
+        if (diagExpanded) updateDiagnostics(id);
+    }
+
+    private void showDiagnostics(boolean animate) {
+        diagRow.setContentDescription("Diagnostics");
+        diagRow.setStateDescription(diagExpanded ? "Expanded" : "Collapsed");
+        diagChevron.animate().cancel();
+        float target = diagExpanded ? 180f : 0f;
+        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            diagChevron.animate().rotation(target).setDuration(220).setInterpolator(ease()).start();
+        } else {
+            diagChevron.setRotation(target);
+        }
+        diagPanel.animate().cancel();
+        if (diagExpanded) {
+            updateDiagnostics(Monitor.state());
+            diagPanel.setVisibility(View.VISIBLE);
+            if (animate && ValueAnimator.areAnimatorsEnabled()) {
+                diagPanel.setAlpha(0f);
+                diagPanel.animate().alpha(1f).setDuration(200).setInterpolator(ease()).start();
+            } else {
+                diagPanel.setAlpha(1f);
+            }
+        } else {
+            diagPanel.setAlpha(1f);
+            diagPanel.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateDiagnostics(int monitorState) {
+        if (diagDecoder == null) return;
+        String decoder = atmosDecoderName();
+        diagDecoder.setText(decoder != null ? decoder : "Unavailable");
+        diagSpatial.setText(spatializerSummary());
+        String engine = DedicatedEffect.implementor();
+        diagEq.setText(engine != null ? engine : DedicatedEffect.available() ? "Ready" : "Unavailable");
+        String stream;
+        if (monitorState > 0) {
+            if (Monitor.channels() == ChannelMix.CHANNELS) {
+                String codec = Monitor.codec();
+                stream = "7.1.4" + (codec.isEmpty() ? "" : "  ·  " + codec);
+            } else {
+                stream = "Stereo" + (Monitor.txActive() ? "  ·  Dolby Mobile" : "");
+            }
+        } else {
+            stream = "Idle";
+        }
+        diagStream.setText(stream);
+        diagRoute.setText(OutputSettings.label() + " (type " + OutputSettings.deviceType() + ")");
+    }
+
+    private static String atmosDecoderName() {
+        try {
+            String fallback = null;
+            for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                if (info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if ("audio/eac3-joc".equalsIgnoreCase(type)) {
+                        String name = info.getName();
+                        if ("c2.dolby.eac3.decoder.eac3-joc".equals(name)) return name;
+                        if (fallback == null) fallback = name;
+                    }
+                }
+            }
+            return fallback;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private String spatializerSummary() {
+        if (!SpatialProfile.available()) return "Unavailable";
+        try {
+            AudioManager am = getSystemService(AudioManager.class);
+            if (am == null) return "Dolby 7.1.4";
+            Spatializer sp = am.getSpatializer();
+            if (sp == null) return "Dolby 7.1.4";
+            String state = !sp.isAvailable() ? "Unavailable" : sp.isEnabled() ? "Enabled" : "Off";
+            return "Dolby 7.1.4  ·  " + state;
+        } catch (RuntimeException ignored) {
+            return "Dolby 7.1.4";
+        }
+    }
+
+    private static RippleDrawable rowRipple() {
+        return new RippleDrawable(ColorStateList.valueOf(0x26d39960), null,
+                new ColorDrawable(0xffffffff));
+    }
+
+    private void insetDivider(LinearLayout parent) {
+        View rule = new View(this);
+        rule.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.leftMargin = dp(18);
+        parent.addView(rule, lp);
+    }
+
+    private TextView aboutRow(LinearLayout parent, String label, boolean divide) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(36));
+        TextView key = new TextView(this);
+        key.setText(label);
+        key.setTextSize(TYPE_CAPTION);
+        key.setTextColor(MUTED);
+        row.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = new TextView(this);
+        value.setTextSize(TYPE_CAPTION);
+        value.setTextColor(SECONDARY);
+        value.setSingleLine();
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
+        vlp.leftMargin = dp(12);
+        row.addView(value, vlp);
+        parent.addView(row, -1, -2);
+        if (divide) {
+            View rule = new View(this);
+            rule.setBackgroundColor(0xff2a2724);
+            parent.addView(rule, -1, dp(1));
+        }
+        return value;
+    }
+
+    private String versionLabel() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return info.versionName + " (" + info.getLongVersionCode() + ")";
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return "";
+        }
     }
 
     private int drawable(String name) {

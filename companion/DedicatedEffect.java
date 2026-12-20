@@ -33,6 +33,15 @@ final class DedicatedEffect implements AutoCloseable {
         return false;
     }
 
+    static String implementor() {
+        try {
+            for (AudioEffect.Descriptor d : AudioEffect.queryEffects()) {
+                if (matches(d)) return d.implementor;
+            }
+        } catch (RuntimeException ignored) { }
+        return null;
+    }
+
     DedicatedEffect(int session, int channels) throws Exception {
         this(session, channels, false);
     }

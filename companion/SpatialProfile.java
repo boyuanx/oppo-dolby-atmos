@@ -14,7 +14,13 @@ final class SpatialProfile {
     private static final UUID DOLBY = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
     private static final int INCLUDE_LFE = 0x53544c46;
     private static final int BLUETOOTH = 0x53544254;
+    static final int METER = 0x53544d54;
+    static final int METER_BYTES = 28;
     static final String NATIVE_ROUTE_HASH =
+            "09a7fa2e73624031d42a219e8d5872bdabdac5cae2274b7a843a187ad49ac5f2";
+    static final String NATIVE_ROUTE_HASH_V6 =
+            "924078d2ae58825669b810b8f55735a745c6a650455f059641033b847805a9fc";
+    static final String NATIVE_ROUTE_HASH_V5 =
             "f2488fbb6d7700811582701ce8a6ba58e174ad99f606d87552cb5a4905f81933";
     static final String NATIVE_ROUTE_HASH_V4 =
             "9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d";
@@ -27,7 +33,14 @@ final class SpatialProfile {
     private int layout;
     private boolean included;
     private int sent = UNSET, output;
-    private IBinder audio, flinger;
+    private IBinder audio, flinger, meterAudio;
+    private Boolean meterSupported;
+    private Object meterProxy;
+    private java.lang.reflect.Method meterGet;
+    private int volCachedType = -1;
+    private String volCachedAddr = "";
+    private boolean volCachedSw;
+    private long volCachedAtMs;
 
     String adapterHash() {
         java.io.File library = new java.io.File("/vendor/lib64/soundfx/libstudiolfe.so");
@@ -41,9 +54,95 @@ final class SpatialProfile {
         }
     }
 
+    static boolean hasMeter(String hash) {
+        return NATIVE_ROUTE_HASH.equals(hash);
+    }
+
+    boolean hasMeter() {
+        if (meterSupported == null) meterSupported = hasMeter(adapterHash());
+        return meterSupported;
+    }
+
+    boolean readMeters(byte[] out) {
+        if (out == null || out.length != METER_BYTES) return false;
+        try {
+            java.lang.reflect.Method lookup = Class.forName("android.os.ServiceManager")
+                    .getMethod("checkService", String.class);
+            IBinder binder = (IBinder) lookup.invoke(null, "audio");
+            if (binder == null) {
+                meterAudio = null;
+                meterProxy = null;
+                meterGet = null;
+                meterSupported = null;
+                return false;
+            }
+            if (binder != meterAudio || meterProxy == null || meterGet == null) {
+                meterAudio = binder;
+                meterSupported = hasMeter(adapterHash());
+                if (!meterSupported) return false;
+                Class<?> service = Class.forName("android.media.IAudioService");
+                meterProxy = Class.forName("android.media.IAudioService$Stub")
+                        .getMethod("asInterface", IBinder.class).invoke(null, binder);
+                meterGet = service.getMethod("getSpatializerParameter", int.class, byte[].class);
+            } else if (!Boolean.TRUE.equals(meterSupported)) {
+                return false;
+            }
+            java.util.Arrays.fill(out, (byte) 0);
+            meterGet.invoke(meterProxy, METER, out);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            meterAudio = null;
+            meterProxy = null;
+            meterGet = null;
+            meterSupported = null;
+            return false;
+        }
+    }
+
+    boolean isSoftwareVolume(int deviceType, String address) {
+        if (deviceType != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                && deviceType != android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+                && deviceType != android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER) {
+            return true;
+        }
+        String addr = address != null ? address : "";
+        long now = android.os.SystemClock.uptimeMillis();
+        if (deviceType == volCachedType && addr.equals(volCachedAddr) && now - volCachedAtMs < 1000) {
+            return volCachedSw;
+        }
+        boolean sw = false;
+        try {
+            Object proxy = meterProxy;
+            if (proxy == null) {
+                java.lang.reflect.Method lookup = Class.forName("android.os.ServiceManager")
+                        .getMethod("checkService", String.class);
+                IBinder binder = (IBinder) lookup.invoke(null, "audio");
+                if (binder == null) return false;
+                proxy = Class.forName("android.media.IAudioService$Stub")
+                        .getMethod("asInterface", IBinder.class).invoke(null, binder);
+            }
+            Class<?> attrClass = Class.forName("android.media.AudioDeviceAttributes");
+            Object attr = attrClass.getConstructor(int.class, int.class, String.class)
+                    .newInstance(2 /* ROLE_OUTPUT */, deviceType, addr);
+            java.lang.reflect.Method getBehavior = Class.forName("android.media.IAudioService")
+                    .getMethod("getDeviceVolumeBehavior", attrClass);
+            int behavior = (int) getBehavior.invoke(proxy, attr);
+            sw = behavior == 0; // DEVICE_VOLUME_BEHAVIOR_VARIABLE
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            sw = false;
+        }
+        volCachedType = deviceType;
+        volCachedAddr = addr;
+        volCachedSw = sw;
+        volCachedAtMs = now;
+        return sw;
+    }
+
     boolean hasNativeRoute() {
         String hash = adapterHash();
         return NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V6.equals(hash)
+                || NATIVE_ROUTE_HASH_V5.equals(hash)
                 || NATIVE_ROUTE_HASH_V4.equals(hash)
                 || NATIVE_ROUTE_HASH_V3.equals(hash);
     }
@@ -52,6 +151,8 @@ final class SpatialProfile {
     boolean hasRenderer() {
         String hash = adapterHash();
         return NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V6.equals(hash)
+                || NATIVE_ROUTE_HASH_V5.equals(hash)
                 || NATIVE_ROUTE_HASH_V4.equals(hash)
                 || NATIVE_ROUTE_HASH_V3.equals(hash)
                 || LEGACY_HASH_1.equals(hash)
@@ -70,6 +171,8 @@ final class SpatialProfile {
 
     static int bluetoothHint(int channels, String hash) {
         if (NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V6.equals(hash)
+                || NATIVE_ROUTE_HASH_V5.equals(hash)
                 || NATIVE_ROUTE_HASH_V4.equals(hash)
                 || NATIVE_ROUTE_HASH_V3.equals(hash))
             return rendererLayout(channels, true);

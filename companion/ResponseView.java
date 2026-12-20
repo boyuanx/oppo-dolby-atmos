@@ -1,5 +1,6 @@
 package local.audio.atmos;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
 import android.os.Bundle;
@@ -9,7 +10,7 @@ import java.util.function.IntConsumer;
 import static local.audio.atmos.Studio.*;
 
 final class ResponseView extends View {
-    interface Edit { void change(int band, int mb); }
+    interface Edit { void change(int band, int mb, boolean animate); }
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final CurveSettings model;
     private final int[] shared;
@@ -18,7 +19,11 @@ final class ResponseView extends View {
     private final IntConsumer select;
     private final float d;
     private final int slop;
+    private final float[] display, from;
+    private final ValueAnimator curveMotion = ValueAnimator.ofFloat(0f, 1f);
+    private final ValueAnimator bandMotion = ValueAnimator.ofFloat(0f, 1f);
     private int selected = -1;
+    private float highlightPos = -1f, highlightFrom = -1f;
     private int touch = -1;
     private int lastTap = -1;
     private long lastUp;
@@ -29,6 +34,9 @@ final class ResponseView extends View {
         super(context);
         this.model = model;
         this.shared = shared;
+        display = new float[model.levels.length];
+        from = new float[model.levels.length];
+        for (int i = 0; i < model.levels.length; i++) display[i] = model.levels[i];
         // Keep the scale stable during a drag, including boosts added to the shared EQ.
         int max = 0;
         if (shared != null) for (int mb : shared) max = Math.max(max, Math.abs(mb));
@@ -37,14 +45,144 @@ final class ResponseView extends View {
         this.select = select;
         d = getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        curveMotion.setDuration(280);
+        curveMotion.setInterpolator(Studio.ease());
+        curveMotion.addUpdateListener(a -> {
+            float fraction = a.getAnimatedFraction();
+            for (int i = 0; i < display.length; i++)
+                display[i] = from[i] + (model.levels[i] - from[i]) * fraction;
+            invalidate();
+        });
+        bandMotion.setDuration(180);
+        bandMotion.setInterpolator(Studio.ease());
+        bandMotion.addUpdateListener(a -> {
+            highlightPos = highlightFrom + (selected - highlightFrom) * a.getAnimatedFraction();
+            invalidate();
+        });
         setFocusable(true);
         setContentDescription("Equalizer frequency");
     }
 
     void setSelectedBand(int i) {
-        selected = i;
+        if (i < 0) {
+            bandMotion.cancel();
+            selected = -1;
+            highlightPos = -1f;
+        } else if (selected >= 0 && i != selected && isLaidOut() && ValueAnimator.areAnimatorsEnabled()) {
+            bandMotion.cancel();
+            highlightFrom = highlightPos < 0 ? selected : highlightPos;
+            selected = i;
+            bandMotion.start();
+        } else {
+            bandMotion.cancel();
+            selected = i;
+            highlightPos = i;
+        }
         setStateDescription(i < 0 ? null : Panel.frequency(model.hz[i]) + " Hz");
         invalidate();
+    }
+
+    void syncToModel() {
+        curveMotion.cancel();
+        for (int i = 0; i < display.length; i++) display[i] = model.levels[i];
+        invalidate();
+    }
+
+    void animateToModel() {
+        curveMotion.cancel();
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            syncToModel();
+            return;
+        }
+        boolean differs = false;
+        for (int i = 0; i < display.length; i++) {
+            if (Math.abs(display[i] - model.levels[i]) >= 0.5f) {
+                differs = true;
+                break;
+            }
+        }
+        if (!differs) {
+            for (int i = 0; i < display.length; i++) display[i] = model.levels[i];
+            invalidate();
+            return;
+        }
+        System.arraycopy(display, 0, from, 0, display.length);
+        curveMotion.start();
+    }
+
+    void animateFrom(float[] startLevels) {
+        curveMotion.cancel();
+        if (startLevels == null || startLevels.length != display.length) {
+            syncToModel();
+            return;
+        }
+        System.arraycopy(startLevels, 0, display, 0, display.length);
+        System.arraycopy(startLevels, 0, from, 0, display.length);
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            syncToModel();
+            return;
+        }
+        boolean differs = false;
+        for (int i = 0; i < display.length; i++) {
+            if (Math.abs(display[i] - model.levels[i]) >= 0.5f) {
+                differs = true;
+                break;
+            }
+        }
+        if (!differs) {
+            for (int i = 0; i < display.length; i++) display[i] = model.levels[i];
+            invalidate();
+            return;
+        }
+        invalidate();
+        curveMotion.start();
+    }
+
+    int[] frequencies() { return model.hz; }
+
+    float[] captureTotal() {
+        float[] total = new float[model.hz.length];
+        for (int i = 0; i < total.length; i++) {
+            float value = base(i) + display[i];
+            total[i] = model.pro ? Math.max(-1500f, Math.min(1500f, value)) : value;
+        }
+        return total;
+    }
+
+    static float[] resample(int[] oldHz, float[] oldTotal, int[] newHz, int[] newBase, boolean pro) {
+        if (oldHz == null || oldTotal == null || newHz == null
+                || oldHz.length == 0 || oldHz.length != oldTotal.length) {
+            return null;
+        }
+        float[] out = new float[newHz.length];
+        for (int i = 0; i < newHz.length; i++) {
+            float total;
+            int f = newHz[i];
+            if (f <= oldHz[0]) {
+                total = oldTotal[0];
+            } else if (f >= oldHz[oldHz.length - 1]) {
+                total = oldTotal[oldHz.length - 1];
+            } else {
+                int k = 0;
+                while (k + 1 < oldHz.length && oldHz[k + 1] < f) k++;
+                double lo = Math.log(oldHz[k]);
+                double hi = Math.log(oldHz[k + 1]);
+                float t = hi > lo ? (float) ((Math.log(f) - lo) / (hi - lo)) : 0f;
+                total = oldTotal[k] + (oldTotal[k + 1] - oldTotal[k]) * t;
+            }
+            int base = newBase == null ? 0 : newBase[i];
+            float value = total - base;
+            value = Math.max(-1500f, Math.min(1500f, value));
+            if (pro) value = Math.max(-1500f - base, Math.min(1500f - base, value));
+            out[i] = value;
+        }
+        return out;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        curveMotion.cancel();
+        bandMotion.cancel();
+        super.onDetachedFromWindow();
     }
 
     private float step() { return (getWidth() - 44*d) / (model.hz.length - 1); }
@@ -54,8 +192,8 @@ final class ResponseView extends View {
     private float x(int i) { return d*22 + i*step(); }
     private int base(int i) { return shared == null ? 0 : shared[i]; }
     private float y(int i) {
-        int value = base(i) + model.levels[i];
-        return zero() - scale()*(model.pro ? Math.max(-1500, Math.min(1500, value)) : value);
+        float value = base(i) + display[i];
+        return zero() - scale()*(model.pro ? Math.max(-1500f, Math.min(1500f, value)) : value);
     }
 
     private boolean navigate(int delta) {
@@ -122,6 +260,12 @@ final class ResponseView extends View {
                         break;
                     }
                     dragging = true;
+                    if (curveMotion.isRunning()) {
+                        curveMotion.cancel();
+                        for (int i = 0; i < display.length; i++) {
+                            if (i != touch) display[i] = model.levels[i];
+                        }
+                    }
                     select.accept(touch);
                     // Preserve the grab offset so a touch near the point cannot jump the gain.
                     startY = startY + Math.copySign(slop, event.getY()-startY) - y(touch);
@@ -129,22 +273,26 @@ final class ResponseView extends View {
                 int mb = 10 * Math.round((zero() + startY - event.getY()) / (10 * scale())) - base(touch);
                 int gain = Math.max(-1500, Math.min(1500, mb));
                 if (model.pro) gain = Math.max(-1500 - base(touch), Math.min(1500 - base(touch), gain));
-                if (gain != model.levels[touch]) edit.change(touch, gain);
+                if (gain != model.levels[touch]) edit.change(touch, gain, false);
                 break;
             case MotionEvent.ACTION_UP:
                 if (touch >= 0 && !dragging) {
                     boolean reset = onHandle && lastTap == touch && selected == touch
                             && event.getEventTime() - lastUp <= ViewConfiguration.getDoubleTapTimeout();
                     select.accept(touch);
-                    if (reset && model.levels[touch] != 0) edit.change(touch, 0);
+                    if (reset && model.levels[touch] != 0) edit.change(touch, 0, true);
                     lastTap = onHandle && !reset ? touch : -1;
                     lastUp = event.getEventTime();
-                } else lastTap = -1;
+                } else {
+                    if (dragging) syncToModel();
+                    lastTap = -1;
+                }
                 touch = -1;
                 getParent().requestDisallowInterceptTouchEvent(false);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
+                if (dragging) syncToModel();
                 lastTap = -1;
                 touch = -1;
                 getParent().requestDisallowInterceptTouchEvent(false);
@@ -165,8 +313,8 @@ final class ResponseView extends View {
             pen.setColor(n == 2 ? 0xff776454 : 0xff302e2b);
             c.drawLine(x(0), y, getWidth()-22*d, y, pen);
         }
-        if (selected >= 0) {
-            float center = x(selected), radius = Math.min(16*d, step()*.42f);
+        if (selected >= 0 && highlightPos >= 0) {
+            float center = d*22 + highlightPos*step(), radius = Math.min(16*d, step()*.42f);
             pen.setColor(RED);
             pen.setAlpha(35);
             c.drawRoundRect(center-radius, 6*d, center+radius, mid()*2, 5*d, 5*d, pen);

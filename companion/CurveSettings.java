@@ -11,6 +11,8 @@ final class CurveSettings {
     int preamp, preset;
     // Spatial and older presets omit both controls. Zero is an explicit bypass.
     int surround = -1, bass = -1;
+    // Stereo and older spatial presets omit Dolby toggles (-1 = unset, 0 = off, 1 = on).
+    int dolbySurround = -1, dolbyLeveler = -1;
     private final SharedPreferences prefs;
     private final String prefix;
 

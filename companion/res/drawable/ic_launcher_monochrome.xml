@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Upper-left Stereo D -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29.0,35.0 L32.6,35.0 A19.0,19.0 0 0,1 51.52,52.3 L29.0,52.3 Z" />
+
+    <!-- Lower-left Stereo D -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29.0,55.7 L51.52,55.7 A19.0,19.0 0 0,1 32.6,73.0 L29.0,73.0 Z" />
+
+    <!-- Right Atmos outer rib -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79.0,35.0 L75.4,35.0 A19.0,19.0 0 0,0 75.4,73.0 L79.0,73.0 L79.0,67.6 L75.4,67.6 A13.6,13.6 0 0,1 75.4,40.4 L79.0,40.4 Z" />
+
+    <!-- Right Atmos middle rib -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79.0,43.8 L75.4,43.8 A10.2,10.2 0 0,0 75.4,64.2 L79.0,64.2 L79.0,59.2 L75.4,59.2 A5.2,5.2 0 0,1 75.4,48.8 L79.0,48.8 Z" />
+
+    <!-- Right Atmos inner core -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79.0,51.8 L75.4,51.8 A2.2,2.2 0 0,0 75.4,56.2 L79.0,56.2 Z" />
+
+    <!-- Centered solid dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,51.4 A2.6,2.6 0 1,1 54,56.6 A2.6,2.6 0 1,1 54,51.4 Z" />
+</vector>

@@ -1,9 +1,16 @@
 package local.audio.atmos;
 
+import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.view.animation.PathInterpolator;
+import android.widget.Switch;
 
 final class Studio {
     static final class Track extends Drawable {
@@ -55,8 +62,42 @@ final class Studio {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    static final int WHITE = 0xfff4f2ee, MUTED = 0xffb9b5b0, RED = 0xffd0142b,
-            COPPER = 0xffd39960, INK = 0xff141414, PANE = 0xff1f1f1f;
+    static final int WHITE = 0xfff4f2ee, SECONDARY = 0xffd6d2cd, MUTED = 0xffb9b5b0,
+            RED = 0xffd0142b, COPPER = 0xffd39960, GAIN = 0xffefbd8b,
+            INK = 0xff141414, PANE = 0xff1f1f1f, BORDER = 0xff423a34, DIVIDER = 0xff35312e,
+            SWITCH_TRACK_ON = 0xff795638, SWITCH_TRACK_OFF = 0xff504b46;
+
+    static final int TYPE_SCREEN = 23, TYPE_TITLE = 20, TYPE_POPUP_TITLE = 17,
+            TYPE_ITEM = 15, TYPE_CONTROL = 13, TYPE_CAPTION = 12, TYPE_OVERLINE = 11;
+
+    static Typeface medium() {
+        return Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    }
+
+    static PathInterpolator ease() {
+        return new PathInterpolator(.2f, 0, 0, 1);
+    }
+
+    static void styleSwitch(Switch toggle, String name, String subtitle, float density) {
+        SpannableString text = new SpannableString(name + "\n" + subtitle);
+        text.setSpan(new ForegroundColorSpan(MUTED), name.length() + 1, text.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new RelativeSizeSpan(TYPE_CAPTION / (float) TYPE_ITEM), name.length() + 1,
+                text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        toggle.setSingleLine(false);
+        toggle.setText(text);
+        toggle.setTextColor(WHITE);
+        toggle.setTextSize(TYPE_ITEM);
+        toggle.setLineSpacing(Math.round(2 * density), 1f);
+        toggle.setMinHeight(Math.round(56 * density));
+        toggle.setSwitchPadding(Math.round(14 * density));
+        toggle.setThumbTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{COPPER, MUTED}));
+        toggle.setTrackTintList(new ColorStateList(new int[][]{
+                {android.R.attr.state_checked}, {}
+        }, new int[]{SWITCH_TRACK_ON, SWITCH_TRACK_OFF}));
+    }
 
     static LayerDrawable grip(int width, int height, int dot) {
         return grip(width, height, dot, RED);

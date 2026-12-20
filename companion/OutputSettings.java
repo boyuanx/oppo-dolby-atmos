@@ -11,6 +11,8 @@ import java.util.List;
 final class OutputSettings {
     private static boolean initialized, wireless;
     private static String label = "Speaker";
+    private static int deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
+    private static String deviceAddress = "";
 
     static boolean refresh(Context context) {
         if (!initialized) {
@@ -24,6 +26,11 @@ final class OutputSettings {
         // A route can briefly disappear during a handoff. Keep the previous editor.
         if (devices.isEmpty()) return false;
         int type = devices.size() == 1 ? devices.get(0).getType() : -1;
+        if (devices.size() == 1) {
+            deviceType = type;
+            String addr = devices.get(0).getAddress();
+            deviceAddress = addr != null ? addr : "";
+        }
         String next;
         switch (type) {
             case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
@@ -52,6 +59,18 @@ final class OutputSettings {
         return "Bluetooth".equals(name) || "USB".equals(name) || "Wired".equals(name);
     }
     static String label() { return label; }
+    static int deviceType() { return deviceType; }
+    static String deviceAddress() { return deviceAddress; }
+
+    static float volumeDb(Context context) {
+        AudioManager am = context.getSystemService(AudioManager.class);
+        if (am == null || am.isStreamMute(AudioManager.STREAM_MUSIC)) return Float.NEGATIVE_INFINITY;
+        int vol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (vol <= 0) return Float.NEGATIVE_INFINITY;
+        float db = am.getStreamVolumeDb(AudioManager.STREAM_MUSIC, vol, deviceType);
+        if (!Float.isFinite(db) || db > 0f) return 0f;
+        return Math.max(-60f, db);
+    }
     static String icon() { return iconFor(label); }
 
     static String iconFor(String name) {

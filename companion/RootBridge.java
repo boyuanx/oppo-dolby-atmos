@@ -49,6 +49,23 @@ final class RootBridge implements AutoCloseable {
         }
     }
 
+    // Returns -1 if unavailable, 0 for hardware/absolute volume, 1 for software volume.
+    int readMeters(int deviceType, String address, byte[] outBytes) throws IOException {
+        if (outBytes == null || outBytes.length != SpatialProfile.METER_BYTES)
+            throw new IOException("Invalid meter buffer");
+        ScheduledFuture<?> timeout = timer.schedule(this::abort, 2, TimeUnit.SECONDS);
+        try {
+            out.writeByte(RootEngine.READ_METERS);
+            out.writeInt(deviceType);
+            out.writeUTF(address == null ? "" : address);
+            out.flush();
+            if (!in.readBoolean()) return -1;
+            boolean sw = in.readBoolean();
+            in.readFully(outBytes);
+            return sw ? 1 : 0;
+        } finally { timeout.cancel(false); }
+    }
+
     boolean openSoundEffects() throws IOException {
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {

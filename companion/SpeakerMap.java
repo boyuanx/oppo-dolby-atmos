@@ -2,6 +2,7 @@ package local.audio.atmos;
 
 import android.content.Context;
 import android.graphics.*;
+import android.os.SystemClock;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import java.util.Locale;
@@ -37,9 +38,18 @@ final class SpeakerMap extends FrameLayout {
     }
 
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Button[] speakers = new Button[ChannelMix.CHANNELS];
     private final boolean[] changed = new boolean[speakers.length];
     private final boolean[] muted = new boolean[speakers.length];
+    private final float[] targetRms = new float[speakers.length];
+    private final float[] displayRms = new float[speakers.length];
+    private final float[] displayPeak = new float[speakers.length];
+    private final long[] peakHoldUntil = new long[speakers.length];
+    private int lastBlocks = -1;
+    private long lastBlocksMs, lastFrameMs;
+    private boolean animating;
+    private final Runnable meterFrame = this::stepMeters;
 
     static String name(int ch) { return NAMES[ch]; }
 
@@ -50,7 +60,9 @@ final class SpeakerMap extends FrameLayout {
         // The standalone aapt2 build does not generate R.java.
         setBackgroundResource(getResources().getIdentifier("monitor_room", "drawable", context.getPackageName()));
         pen.setTextAlign(Paint.Align.CENTER);
-        pen.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pen.setTypeface(medium());
+        glowPaint.setShader(new RadialGradient(0f, 0f, 1f,
+                new int[]{COPPER, COPPER & 0x00ffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
         for (int i = 0; i < speakers.length; i++) {
             final int ch = i;
             Button b = speakers[i] = new Button(context);
@@ -68,6 +80,111 @@ final class SpeakerMap extends FrameLayout {
         for (Button b : speakers) b.setEnabled(enabled);
     }
 
+    static final float METER_WIRE_FLOOR_DB = -108f;
+    static final float METER_DISPLAY_FLOOR_DB = -54f;
+
+    static float meterLevel(int rawUnsigned, float volumeDb) {
+        if (rawUnsigned <= 0 || !Float.isFinite(volumeDb)) return 0f;
+        float rawDb = METER_WIRE_FLOOR_DB + (rawUnsigned / 255f) * -METER_WIRE_FLOOR_DB;
+        float compDb = Math.max(-60f, Math.min(0f, volumeDb));
+        float preVolDb = rawDb - compDb;
+        if (preVolDb <= METER_DISPLAY_FLOOR_DB) return 0f;
+        if (preVolDb >= 0f) return 1f;
+        return (preVolDb - METER_DISPLAY_FLOOR_DB) / -METER_DISPLAY_FLOOR_DB;
+    }
+
+    void updateMeters(int blocks, byte[] rms, byte[] peak, float volumeDb) {
+        if (rms == null || peak == null || rms.length < speakers.length || peak.length < speakers.length) return;
+        long now = SystemClock.uptimeMillis();
+        boolean active = false;
+        if (blocks != lastBlocks) {
+            lastBlocks = blocks;
+            lastBlocksMs = now;
+            for (int i = 0; i < speakers.length; i++) {
+                float r = muted[i] ? 0f : meterLevel(rms[i] & 0xff, volumeDb);
+                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
+                targetRms[i] = r;
+                if (p > 0.003f && p >= displayPeak[i]) {
+                    displayPeak[i] = p;
+                    peakHoldUntil[i] = now + 450;
+                }
+                if (r > 0.003f || displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
+            }
+        } else if (now - lastBlocksMs > 160) {
+            for (int i = 0; i < speakers.length; i++) {
+                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
+                if (p > 0.003f && p >= displayPeak[i]) {
+                    displayPeak[i] = p;
+                    peakHoldUntil[i] = now + 450;
+                }
+                targetRms[i] = 0f;
+                if (displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
+            }
+        } else {
+            for (int i = 0; i < speakers.length; i++) {
+                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
+                if (p > 0.003f && p >= displayPeak[i]) {
+                    displayPeak[i] = p;
+                    peakHoldUntil[i] = now + 450;
+                }
+                if (targetRms[i] > 0.003f || displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
+            }
+        }
+        if (active && !animating) {
+            animating = true;
+            lastFrameMs = now;
+            postOnAnimation(meterFrame);
+        }
+    }
+
+    void clearMeters() {
+        removeCallbacks(meterFrame);
+        animating = false;
+        lastBlocks = -1;
+        for (int i = 0; i < speakers.length; i++) {
+            targetRms[i] = displayRms[i] = displayPeak[i] = 0f;
+            peakHoldUntil[i] = 0;
+        }
+        invalidate();
+    }
+
+    private void stepMeters() {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(0.1f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
+        lastFrameMs = now;
+        if (now - lastBlocksMs > 160) {
+            for (int i = 0; i < speakers.length; i++) targetRms[i] = 0f;
+        }
+        float attack = 1f - (float) Math.exp(-dt / 0.025f);
+        float release = 1f - (float) Math.exp(-dt / 0.18f);
+        boolean active = false;
+        for (int i = 0; i < speakers.length; i++) {
+            if (muted[i]) {
+                targetRms[i] = displayRms[i] = displayPeak[i] = 0f;
+                continue;
+            }
+            float t = targetRms[i];
+            float cur = displayRms[i];
+            float next = cur + (t - cur) * (t > cur ? attack : release);
+            if (next < 0.003f && t <= 0.003f) next = 0f;
+            displayRms[i] = next;
+            if (now >= peakHoldUntil[i]) {
+                float p = Math.max(next, displayPeak[i] - 0.85f * dt);
+                displayPeak[i] = p < 0.003f ? 0f : p;
+            }
+            if (next > 0.003f || displayPeak[i] > 0.003f || t > 0.003f) active = true;
+        }
+        invalidate();
+        if (active) postOnAnimation(meterFrame);
+        else animating = false;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(meterFrame);
+        animating = false;
+        super.onDetachedFromWindow();
+    }
+
     void update(CurveSettings model) {
         for (int i = 0; i < speakers.length; i++) {
             speakers[i].setSelected(i == model.channel);
@@ -83,6 +200,10 @@ final class SpeakerMap extends FrameLayout {
         if (changed[ch] != edited || muted[ch] != mix.muted(ch)) invalidate();
         changed[ch] = edited;
         muted[ch] = mix.muted(ch);
+        if (muted[ch]) {
+            targetRms[ch] = displayRms[ch] = displayPeak[ch] = 0f;
+            peakHoldUntil[ch] = 0;
+        }
         speakers[ch].setStateDescription(muted[ch] ? "Muted" : edited ?
                 String.format(Locale.US, "Adjusted, level %.1f dB", mix.attenuation(ch)/100f) : "Default");
     }
@@ -110,9 +231,19 @@ final class SpeakerMap extends FrameLayout {
         c.save();
         c.scale(getWidth()/420f, getHeight()/360f);
         pen.setTextSize(Math.max(11, Math.min(14, 11 * getResources().getDisplayMetrics().density * 420 / getWidth())));
-        label(c, "YOU", 210, 333, false);
+        label(c, "YOU", 210, 333, false, -1);
         for (int i = 0; i < speakers.length; i++) {
             int[] p = POSITION[i];
+            float lvl = muted[i] ? 0f : displayRms[i];
+            if (lvl > 0.01f) {
+                float radius = i == 3 ? 36f : i >= 8 ? 24f : 28f;
+                glowPaint.setAlpha(Math.min(95, Math.round(95f * (float) Math.pow(lvl, 0.85))));
+                c.save();
+                c.translate(p[0], p[1]);
+                c.scale(radius, radius);
+                c.drawCircle(0f, 0f, 1f, glowPaint);
+                c.restore();
+            }
             boolean selected = speakers[i].isSelected();
             if (selected || speakers[i].isFocused()) {
                 c.save();
@@ -137,7 +268,7 @@ final class SpeakerMap extends FrameLayout {
                 pen.setStyle(Paint.Style.FILL);
                 c.restore();
             }
-            label(c, i == 2 ? "C" : ChannelMix.name(i), p[2], p[3], selected);
+            label(c, i == 2 ? "C" : ChannelMix.name(i), p[2], p[3], selected, i);
             if (!changed[i] && !muted[i]) continue;
             float x = p[0] + (i == 3 ? 35 : 14), y = p[1] - (i == 3 ? 0 : 12);
             pen.setColor(0xffffd8a5);
@@ -152,11 +283,32 @@ final class SpeakerMap extends FrameLayout {
         c.restore();
     }
 
-    private void label(Canvas c, String text, int x, int y, boolean selected) {
-        float half = pen.measureText(text)/2 + 4;
+    private void label(Canvas c, String text, int x, int y, boolean selected, int ch) {
+        float half = ch >= 0 ? Math.max(15f, pen.measureText(text)/2 + 4) : pen.measureText(text)/2 + 4;
         pen.setColor(selected ? RED : 0xf2130f0b);
         c.drawRoundRect(x-half, y-8, x+half, y+8, 2, 2, pen);
         pen.setColor(selected ? WHITE : 0xffffdfb8);
         c.drawText(text, x, y-(pen.ascent()+pen.descent())/2, pen);
+        if (ch < 0) return;
+        float left = x - half + 1f;
+        float right = x + half - 1f;
+        float top = y + 8.5f;
+        float bottom = y + 11.5f;
+        float width = right - left;
+        pen.setColor(DIVIDER);
+        c.drawRoundRect(left, top, right, bottom, 1.5f, 1.5f, pen);
+        if (muted[ch]) return;
+        float rms = displayRms[ch];
+        if (rms > 0.003f) {
+            float fillRight = left + width * Math.min(1f, rms);
+            pen.setColor(rms > 0.85f ? GAIN : COPPER);
+            c.drawRoundRect(left, top, Math.max(left + 2f, fillRight), bottom, 1.5f, 1.5f, pen);
+        }
+        float peak = displayPeak[ch];
+        if (peak > rms + 0.03f) {
+            float tick = left + (width - 2f) * Math.min(1f, peak);
+            pen.setColor(peak >= 0.94f ? RED : GAIN);
+            c.drawRoundRect(tick, top, tick + 2f, bottom, 1f, 1f, pen);
+        }
     }
 }

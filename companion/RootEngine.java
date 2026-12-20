@@ -4,10 +4,12 @@ import java.io.*;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x4551000f;
+    static final int VERSION = 0x45510011;
     static final int PROFILE_ONLY = 1;
     static final int OPEN_SOUND_EFFECTS = 2;
+    static final int READ_METERS = 3;
     private final SpatialProfile spatial = new SpatialProfile();
+    private final byte[] meterBuf = new byte[SpatialProfile.METER_BYTES];
     private final StereoBypass bypass = new StereoBypass();
     private final SystemAudioManager systemAudio = new SystemAudioManager();
     private int session, count, bands, owner;
@@ -43,6 +45,18 @@ public final class RootEngine implements AutoCloseable {
             if (mode == -1 || mode == 0) {
                 if (dedicated != null) dedicated.fadeOut();
                 return;
+            }
+            if (mode == READ_METERS) {
+                int devType = in.readInt();
+                String devAddr = in.readUTF();
+                boolean ok = spatial.readMeters(meterBuf);
+                out.writeBoolean(ok);
+                if (ok) {
+                    out.writeBoolean(spatial.isSoftwareVolume(devType, devAddr));
+                    out.write(meterBuf);
+                }
+                out.flush();
+                continue;
             }
             if (mode == OPEN_SOUND_EFFECTS) {
                 boolean ok = false;

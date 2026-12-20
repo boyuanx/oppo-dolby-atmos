@@ -1,0 +1,130 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 1. Subtle drop shadow -->
+    <group android:translateY="1.25">
+        <path
+            android:fillColor="#48000000"
+            android:pathData="M29.0,35.0 L32.6,35.0 A19.0,19.0 0 0,1 51.52,52.3 L29.0,52.3 Z M29.0,55.7 L51.52,55.7 A19.0,19.0 0 0,1 32.6,73.0 L29.0,73.0 Z M79.0,35.0 L75.4,35.0 A19.0,19.0 0 0,0 75.4,73.0 L79.0,73.0 L79.0,67.6 L75.4,67.6 A13.6,13.6 0 0,1 75.4,40.4 L79.0,40.4 Z M79.0,43.8 L75.4,43.8 A10.2,10.2 0 0,0 75.4,64.2 L79.0,64.2 L79.0,59.2 L75.4,59.2 A5.2,5.2 0 0,1 75.4,48.8 L79.0,48.8 Z M79.0,51.8 L75.4,51.8 A2.2,2.2 0 0,0 75.4,56.2 L79.0,56.2 Z" />
+    </group>
+
+    <!-- 2. Upper-left Stereo D -->
+    <path android:pathData="M29.0,35.0 L32.6,35.0 A19.0,19.0 0 0,1 51.52,52.3 L29.0,52.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="33"
+                android:endX="48"
+                android:endY="54">
+                <item android:offset="0.0" android:color="#F7F4EF" />
+                <item android:offset="0.65" android:color="#DCD8D2" />
+                <item android:offset="1.0" android:color="#BDB8B0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 3. Lower-left Stereo D -->
+    <path android:pathData="M29.0,55.7 L51.52,55.7 A19.0,19.0 0 0,1 32.6,73.0 L29.0,73.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="54"
+                android:endX="48"
+                android:endY="75">
+                <item android:offset="0.0" android:color="#CFCAC3" />
+                <item android:offset="0.6" android:color="#B6B0A8" />
+                <item android:offset="1.0" android:color="#979189" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 4. Right Atmos outer rib -->
+    <path android:pathData="M79.0,35.0 L75.4,35.0 A19.0,19.0 0 0,0 75.4,73.0 L79.0,73.0 L79.0,67.6 L75.4,67.6 A13.6,13.6 0 0,1 75.4,40.4 L79.0,40.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="56"
+                android:startY="33"
+                android:endX="78"
+                android:endY="75">
+                <item android:offset="0.0" android:color="#F2C494" />
+                <item android:offset="0.5" android:color="#D39960" />
+                <item android:offset="1.0" android:color="#A66D3B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 5. Right Atmos middle rib -->
+    <path android:pathData="M79.0,43.8 L75.4,43.8 A10.2,10.2 0 0,0 75.4,64.2 L79.0,64.2 L79.0,59.2 L75.4,59.2 A5.2,5.2 0 0,1 75.4,48.8 L79.0,48.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="60"
+                android:startY="40"
+                android:endX="78"
+                android:endY="68">
+                <item android:offset="0.0" android:color="#F5CFA5" />
+                <item android:offset="0.55" android:color="#DFAA74" />
+                <item android:offset="1.0" android:color="#B97E49" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 6. Right Atmos inner core -->
+    <path android:pathData="M79.0,51.8 L75.4,51.8 A2.2,2.2 0 0,0 75.4,56.2 L79.0,56.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="66"
+                android:startY="46"
+                android:endX="78"
+                android:endY="62">
+                <item android:offset="0.0" android:color="#FFF0D4" />
+                <item android:offset="0.55" android:color="#EFBD8B" />
+                <item android:offset="1.0" android:color="#CE9258" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 7. Center LED soft drop shadow -->
+    <path android:pathData="M54,50.2 A4.6,4.6 0 1,1 54,59.4 A4.6,4.6 0 1,1 54,50.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54.8"
+                android:gradientRadius="4.6">
+                <item android:offset="0.55" android:color="#66000000" />
+                <item android:offset="1.0" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 8. Center recessed collar -->
+    <path
+        android:fillColor="#141212"
+        android:strokeColor="#4D4239"
+        android:strokeWidth="0.6"
+        android:pathData="M54,50.1 A3.9,3.9 0 1,1 54,57.9 A3.9,3.9 0 1,1 54,50.1 Z" />
+
+    <!-- 9. Center crimson LED dome -->
+    <path android:pathData="M54,51.3 A2.7,2.7 0 1,1 54,56.7 A2.7,2.7 0 1,1 54,51.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="53.46"
+                android:centerY="53.03"
+                android:gradientRadius="3.5">
+                <item android:offset="0.0" android:color="#FF475B" />
+                <item android:offset="0.52" android:color="#D0142B" />
+                <item android:offset="1.0" android:color="#870A19" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

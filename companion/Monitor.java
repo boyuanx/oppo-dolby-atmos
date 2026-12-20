@@ -9,14 +9,19 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** UI lifecycle on main, one serialized private connection to the root owner. */
 public final class Monitor extends Service {
     static final String PLAYER = "com.apple.android.music";
     static final int NO_ENGINE = -7;
     static final int CHECKING = -4, MISSING = -3, FAILED = -5, DENIED = -6;
+    interface MeterListener { void onMeters(int blocks, byte[] rms, byte[] peak, boolean softwareVolume); }
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private static Monitor running;
+    private static final AtomicBoolean meterPending = new AtomicBoolean();
+    // Access only on worker.
+    private static final byte[] meterScratch = new byte[SpatialProfile.METER_BYTES];
+    private static volatile Monitor running;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::scan;
     private final AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
@@ -42,6 +47,7 @@ public final class Monitor extends Service {
 
     private String codec = "";
     private int sentProfile = SpatialProfile.UNSET;
+    private String lastNotifTitle, lastNotifText;
     static int sentProfile() { return running == null ? SpatialProfile.UNSET : running.sentProfile; }
 
     private static SharedPreferences migrateToggles(SharedPreferences prefs) {
@@ -94,6 +100,19 @@ public final class Monitor extends Service {
         refreshProfile();
     }
 
+    static void applyDolbyToggles(Context context, boolean surround, boolean leveler, boolean ieq) {
+        SharedPreferences prefs = migrateToggles(global(context));
+        if (prefs.getBoolean("spatialSurround", false) == surround
+                && prefs.getBoolean("spatialLeveler", false) == leveler
+                && prefs.getBoolean("spatialIeq", false) == ieq) return;
+        prefs.edit()
+                .putBoolean("spatialSurround", surround)
+                .putBoolean("spatialLeveler", leveler)
+                .putBoolean("spatialIeq", ieq)
+                .apply();
+        refreshProfile();
+    }
+
     static int profile(Context context) {
         SharedPreferences prefs = migrateToggles(global(context));
         return SpatialProfile.encode(
@@ -117,6 +136,7 @@ public final class Monitor extends Service {
             running.generation++;
             running.schedule(0);
         }
+        refreshNotification();
     }
 
     private boolean adjustable;
@@ -163,6 +183,7 @@ public final class Monitor extends Service {
         if (m == null || m.status == DENIED) return;
         m.generation++;
         m.schedule(0);
+        refreshNotification();
     }
 
     private int direct;
@@ -171,6 +192,39 @@ public final class Monitor extends Service {
 
     static SharedPreferences studioSettings(Context context) {
         return context.getSharedPreferences("studio_settings", Context.MODE_PRIVATE);
+    }
+
+    static void pollMeters(int deviceType, String address, MeterListener listener) {
+        if (listener == null || !meterPending.compareAndSet(false, true)) return;
+        worker.execute(() -> {
+            try {
+                Monitor m = running;
+                if (m == null || m.bridge == null) return;
+                try {
+                    int rc = m.bridge.readMeters(deviceType, address, meterScratch);
+                    if (rc >= 0) {
+                        boolean sw = rc == 1;
+                        int blocks = (meterScratch[0] & 0xff)
+                                | ((meterScratch[1] & 0xff) << 8)
+                                | ((meterScratch[2] & 0xff) << 16)
+                                | ((meterScratch[3] & 0xff) << 24);
+                        byte[] rms = new byte[ChannelMix.CHANNELS];
+                        byte[] peak = new byte[ChannelMix.CHANNELS];
+                        System.arraycopy(meterScratch, 4, rms, 0, ChannelMix.CHANNELS);
+                        System.arraycopy(meterScratch, 16, peak, 0, ChannelMix.CHANNELS);
+                        m.handler.post(() -> listener.onMeters(blocks, rms, peak, sw));
+                    }
+                } catch (IOException e) {
+                    m.disconnect();
+                    if (m.status != DENIED) {
+                        m.report(CHECKING, 0);
+                        m.schedule(200);
+                    }
+                } catch (RuntimeException ignored) { }
+            } finally {
+                meterPending.set(false);
+            }
+        });
     }
 
     static void openColorOsSoundEffects(Context context, Runnable onFailure) {
@@ -205,9 +259,44 @@ public final class Monitor extends Service {
             m.generation++;
             if (m.status == DENIED) m.report(CHECKING, 0);
             m.schedule(0);
+            refreshNotification();
         } else if (enabled) {
             context.startForegroundService(new Intent(context, Monitor.class));
         }
+    }
+
+    static boolean statusNotification(Context context) {
+        return studioSettings(context).getBoolean("statusNotification", false);
+    }
+
+    static boolean notificationGranted(Context context) {
+        return context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED
+                && context.getSystemService(NotificationManager.class).areNotificationsEnabled();
+    }
+
+    static void setStatusNotification(Context context, boolean enabled) {
+        studioSettings(context).edit().putBoolean("statusNotification", enabled).apply();
+        if (!enabled && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            context.revokeSelfPermissionOnKill(android.Manifest.permission.POST_NOTIFICATIONS);
+        }
+        refreshNotification();
+    }
+
+    static void refreshNotification() {
+        Monitor m = running;
+        if (m != null) m.handler.post(m::updateNotification);
+    }
+
+    static String activePresetName(Context context, boolean spatial) {
+        SharedPreferences p = bank(context, spatial);
+        CurveSettings curve = new CurveSettings(p);
+        try {
+            String name = PresetLibrary.load(p).selected(p, curve.hz.length);
+            if (name != null) return name;
+        } catch (RuntimeException ignored) { }
+        return curve.preset == 0 ? "Flat" : "Custom";
     }
 
     static SharedPreferences global(Context context) {
@@ -266,17 +355,54 @@ public final class Monitor extends Service {
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("eq", "Equalizer", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Panel.class),
-                PendingIntent.FLAG_IMMUTABLE);
-        startForeground(1, new Notification.Builder(this, "eq")
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("Atmos EQ").setContentText("Following playback · Tap to adjust")
-                .setOngoing(true).setContentIntent(open).build());
+        NotificationChannel ch = new NotificationChannel("eq", "Status", NotificationManager.IMPORTANCE_LOW);
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
         OutputSettings.refresh(this);
+        StatusNotification.Content initial = currentNotificationContent();
+        lastNotifTitle = initial.title;
+        lastNotifText = initial.text;
+        startForeground(1, buildNotification(initial));
         running = this;
         getSystemService(AudioManager.class).registerAudioDeviceCallback(routes, handler);
         getSystemService(AudioManager.class).registerAudioPlaybackCallback(callback, handler);
+    }
+
+    private Notification buildNotification(StatusNotification.Content content) {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Panel.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        int icon = getResources().getIdentifier("studio_notify", "drawable", getPackageName());
+        return new Notification.Builder(this, "eq")
+                .setSmallIcon(icon != 0 ? icon : android.R.drawable.ic_media_play)
+                .setColor(Studio.COPPER)
+                .setContentTitle(content.title)
+                .setContentText(content.text)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setOngoing(true)
+                .setContentIntent(open)
+                .build();
+    }
+
+    private StatusNotification.Content currentNotificationContent() {
+        if (!statusNotification(this)) {
+            return new StatusNotification.Content("Studio", "Running in background");
+        }
+        boolean spatial = status > 0 ? channels == ChannelMix.CHANNELS : spatial(this);
+        return StatusNotification.format(status, enabled(this), manageSystemAudio(this),
+                channels, activeTx, surroundBoost(this), volumeLeveler(this),
+                intelligentEq(this), OutputSettings.label(), activePresetName(this, spatial));
+    }
+
+    private void updateNotification() {
+        if (running != this) return;
+        StatusNotification.Content c = currentNotificationContent();
+        if (c.title.equals(lastNotifTitle) && c.text.equals(lastNotifText)) return;
+        lastNotifTitle = c.title;
+        lastNotifText = c.text;
+        getSystemService(NotificationManager.class).notify(1, buildNotification(c));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -320,6 +446,7 @@ public final class Monitor extends Service {
     static void update() {
         Monitor m = running;
         if (m != null && m.status != MISSING) m.schedule(45);
+        refreshNotification();
     }
 
     private void scan() {
@@ -328,6 +455,7 @@ public final class Monitor extends Service {
             generation++;
             sentProfile = SpatialProfile.UNSET;
             Panel.refresh();
+            updateNotification();
         }
         boolean manage = manageSystemAudio(this);
         if (!enabled(this)) {
@@ -485,5 +613,6 @@ public final class Monitor extends Service {
         channels = count;
         Panel.refresh();
         SettingsActivity.refresh();
+        updateNotification();
     }
 }
