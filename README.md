@@ -10,12 +10,14 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
 
 <p align="center">
   <img src="docs/images/studio-stereo.png" alt="Studio Stereo view with Dolby Mobile and inline Save" width="260" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
+  &nbsp;&nbsp;
+  <img src="docs/images/studio-714.png" alt="Studio 7.1.4 view with the 12-channel speaker map and Dolby Intelligent EQ" width="260" />
+  &nbsp;&nbsp;
   <img src="docs/images/studio-settings.png" alt="Studio Settings and expanded Diagnostics readout" width="260" />
 </p>
 
 <p align="center">
-  <sub><strong>Stereo &amp; Dolby Mobile</strong> (left) &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong> (right)</sub>
+  <sub><strong>Stereo &amp; Dolby Mobile</strong> &nbsp;·&nbsp; <strong>7.1.4 &amp; Dolby Atmos</strong> &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong></sub>
 </p>
 
 ## Tune your music with Studio
