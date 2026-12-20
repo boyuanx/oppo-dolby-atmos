@@ -30,6 +30,7 @@ final class SystemAudioManager implements AutoCloseable {
     private final Backend backend;
     private boolean managing, spatializerSnapshotted, priorSpatializer, spatializerChangedByUs;
     private boolean orealitySnapshotted, priorOReality, holdingOReality;
+    private Boolean pendingSpatializer;
     private long nextCheckMs, nextBounceMs;
 
     SystemAudioManager() {
@@ -62,29 +63,23 @@ final class SystemAudioManager implements AutoCloseable {
     void sync(boolean enable, long nowMs) {
         if (!enable) {
             if (managing) restore();
+            else retrySpatializer();
             return;
         }
-        if (!managing) {
-            managing = true;
-            Boolean spat = backend.isSpatializerEnabled();
-            if (spat != null) {
-                spatializerSnapshotted = true;
-                priorSpatializer = spat;
-                if (!spat && backend.setSpatializerEnabled(true)) {
-                    spatializerChangedByUs = true;
-                }
-            }
-            if (!holdingOReality || !backend.isORealityDisabled()) enforceOReality();
-            nextCheckMs = nowMs + CHECK_INTERVAL_MS;
-            backend.log("System audio managed (priorSpatializer="
-                    + (spatializerSnapshotted ? priorSpatializer : "unknown")
-                    + ", priorOReality="
-                    + (orealitySnapshotted ? priorOReality : "unknown") + ")");
-            return;
+        // Resume ownership of a failed off restore without toggling the output twice.
+        if (!managing && Boolean.FALSE.equals(pendingSpatializer)) {
+            spatializerSnapshotted = spatializerChangedByUs = true;
+            priorSpatializer = false;
+            pendingSpatializer = null;
         }
-        if (nowMs < nextCheckMs) return;
+        // Never snapshot an interrupted bounce as the user's preference. OReality
+        // may already have been handed to us and still needs independent management.
+        boolean repaired = retrySpatializer();
+        boolean starting = !managing;
+        if (!starting && nowMs < nextCheckMs) return;
+        managing = true;
         nextCheckMs = nowMs + CHECK_INTERVAL_MS;
-        Boolean spat = backend.isSpatializerEnabled();
+        Boolean spat = repaired ? backend.isSpatializerEnabled() : null;
         if (spat != null) {
             if (!spatializerSnapshotted) {
                 spatializerSnapshotted = true;
@@ -97,6 +92,12 @@ final class SystemAudioManager implements AutoCloseable {
         if (!holdingOReality || !backend.isORealityDisabled()) {
             enforceOReality();
         }
+        if (starting) {
+            backend.log("System audio managed (priorSpatializer="
+                    + (spatializerSnapshotted ? priorSpatializer : "unknown")
+                    + ", priorOReality="
+                    + (orealitySnapshotted ? priorOReality : "unknown") + ")");
+        }
     }
 
     boolean recoverStaleSpatializer() {
@@ -104,12 +105,14 @@ final class SystemAudioManager implements AutoCloseable {
     }
 
     boolean recoverStaleSpatializer(long nowMs) {
+        if (pendingSpatializer != null) return pendingSpatializer && retrySpatializer();
         if (nowMs < nextBounceMs) return false;
         if (!Boolean.TRUE.equals(backend.isSpatializerEnabled())) return false;
         nextBounceMs = nowMs + SPATIALIZER_BOUNCE_COOLDOWN_MS;
         if (!backend.setSpatializerEnabled(false)) return false;
+        pendingSpatializer = true;
         backend.pauseMs(60);
-        boolean ok = backend.setSpatializerEnabled(true);
+        boolean ok = retrySpatializer();
         backend.log("Bounced stale spatializer output (re-enabled=" + ok + ")");
         return ok;
     }
@@ -133,13 +136,22 @@ final class SystemAudioManager implements AutoCloseable {
         }
     }
 
+    private boolean retrySpatializer() {
+        if (pendingSpatializer == null) return true;
+        if (!backend.setSpatializerEnabled(pendingSpatializer)) return false;
+        pendingSpatializer = null;
+        return true;
+    }
+
     private void restore() {
         boolean restoreSpat = spatializerSnapshotted && !priorSpatializer && spatializerChangedByUs;
         boolean restoreOR = orealitySnapshotted && priorOReality;
         boolean orOk = backend.restoreOReality(restoreOR);
-        boolean spatOk = !restoreSpat || backend.setSpatializerEnabled(false);
+        if (restoreSpat) pendingSpatializer = false;
+        Boolean target = pendingSpatializer;
+        boolean spatOk = retrySpatializer();
         backend.log("System audio restored (spatializer="
-                + (restoreSpat ? (spatOk ? "off" : "failed") : "unchanged")
+                + (target == null ? "unchanged" : !spatOk ? "failed" : target ? "on" : "off")
                 + ", oreality="
                 + (restoreOR ? (orOk ? "on" : "failed") : "unchanged") + ")");
         managing = false;
@@ -150,6 +162,7 @@ final class SystemAudioManager implements AutoCloseable {
 
     @Override public void close() {
         if (managing) restore();
+        else retrySpatializer();
     }
 
     private static final class AndroidBackend implements Backend {

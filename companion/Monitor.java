@@ -195,33 +195,36 @@ public final class Monitor extends Service {
     }
 
     static void pollMeters(int deviceType, String address, MeterListener listener) {
-        if (listener == null || !meterPending.compareAndSet(false, true)) return;
+        Monitor m = running;
+        if (m == null || listener == null || !meterPending.compareAndSet(false, true)) return;
+        String deviceAddress = address == null ? "" : address;
         worker.execute(() -> {
             try {
-                Monitor m = running;
-                if (m == null || m.bridge == null) return;
-                try {
-                    int rc = m.bridge.readMeters(deviceType, address, meterScratch);
-                    if (rc >= 0) {
-                        boolean sw = rc == 1;
-                        int blocks = (meterScratch[0] & 0xff)
-                                | ((meterScratch[1] & 0xff) << 8)
-                                | ((meterScratch[2] & 0xff) << 16)
-                                | ((meterScratch[3] & 0xff) << 24);
-                        byte[] rms = new byte[ChannelMix.CHANNELS];
-                        byte[] peak = new byte[ChannelMix.CHANNELS];
-                        System.arraycopy(meterScratch, 4, rms, 0, ChannelMix.CHANNELS);
-                        System.arraycopy(meterScratch, 16, peak, 0, ChannelMix.CHANNELS);
-                        m.handler.post(() -> listener.onMeters(blocks, rms, peak, sw));
-                    }
-                } catch (IOException e) {
-                    m.disconnect();
-                    if (m.status != DENIED) {
-                        m.report(CHECKING, 0);
-                        m.schedule(200);
-                    }
-                } catch (RuntimeException ignored) { }
-            } finally {
+                if (running != m || m.bridge == null) return;
+                int rc = m.bridge.readMeters(deviceType, deviceAddress, meterScratch);
+                if (rc < 0) return;
+                int blocks = (meterScratch[0] & 0xff)
+                        | ((meterScratch[1] & 0xff) << 8)
+                        | ((meterScratch[2] & 0xff) << 16)
+                        | ((meterScratch[3] & 0xff) << 24);
+                byte[] rms = new byte[ChannelMix.CHANNELS];
+                byte[] peak = new byte[ChannelMix.CHANNELS];
+                System.arraycopy(meterScratch, 4, rms, 0, ChannelMix.CHANNELS);
+                System.arraycopy(meterScratch, 16, peak, 0, ChannelMix.CHANNELS);
+                m.handler.post(() -> {
+                    // The software volume flag belongs to the output that was polled.
+                    if (running == m && deviceType == OutputSettings.deviceType()
+                            && deviceAddress.equals(OutputSettings.deviceAddress()))
+                        listener.onMeters(blocks, rms, peak, rc == 1);
+                });
+            } catch (IOException e) {
+                m.disconnect();
+                m.handler.post(() -> {
+                    if (running != m || m.status == DENIED) return;
+                    m.report(CHECKING, 0);
+                    m.schedule(200);
+                });
+            } catch (RuntimeException ignored) { } finally {
                 meterPending.set(false);
             }
         });
@@ -420,10 +423,10 @@ public final class Monitor extends Service {
     }
 
     @Override public void onDestroy() {
+        running = null;
         getSystemService(AudioManager.class).unregisterAudioPlaybackCallback(callback);
         getSystemService(AudioManager.class).unregisterAudioDeviceCallback(routes);
         handler.removeCallbacksAndMessages(null);
-        running = null;
         worker.execute(this::disconnect);
         super.onDestroy();
     }
@@ -465,6 +468,7 @@ public final class Monitor extends Service {
                 int token = generation;
                 busy = true;
                 worker.execute(() -> {
+                    if (running != this) return;
                     int next = 0;
                     try {
                         if (keepManaging) {
@@ -519,6 +523,7 @@ public final class Monitor extends Service {
         boolean lfe = !outputBluetooth && includeLfe(this);
         int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
+            if (running != this) return;
             int next, count = 0, sent = SpatialProfile.UNSET;
             boolean supported = false, applied = false, bt = false;
             String format = "";
