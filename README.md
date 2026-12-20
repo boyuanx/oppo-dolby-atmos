@@ -4,7 +4,7 @@
 
 # Dolby Atmos & Studio for OPPO Find X9 Ultra
 
-Bring native **Dolby Atmos (7.1.4)** playback to Apple Music on the OPPO Find X9 Ultra, paired with **Studio** — a dark-console parametric EQ, spatializer controller, and live 12-channel meter companion app.
+This KernelSU module lets Apple Music play Dolby Atmos tracks on a rooted OPPO Find X9 Ultra. The optional Studio app gives you separate EQ settings for stereo and 7.1.4 playback.
 
 </div>
 
@@ -18,48 +18,45 @@ Bring native **Dolby Atmos (7.1.4)** playback to Apple Music on the OPPO Find X9
   <sub><strong>Stereo &amp; Dolby Mobile</strong> (left) &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong> (right)</sub>
 </p>
 
-## What it does
+## What the phone played
 
-- **Native Apple Music Dolby Atmos** — adds a Dolby Digital Plus JOC decoder (`c2.dolby.eac3.decoder.eac3-joc`) to Android’s software codec service so Apple Music unlocks the Spatial Audio toggle and plays 48 kHz 7.1.4 Atmos tracks.
-- **Clean Atmos vs. Stereo separation** — routes 7.1.4 Atmos tracks through the Dolby Spatializer (with **Surround**, **Leveler**, and **Intelligent EQ** controls), while keeping Stereo tracks out of the spatializer with optional **Dolby Mobile** Surround and Bass.
-- **Studio companion app**
-  - **5, 10, or 31-band parametric EQ** with animated curve morphing, automatic headroom protection, and inline **Save** / **Update** / **Revert** preset controls.
-  - **Named presets** with JSON import/export; 7.1.4 presets bundle Dolby toggle states.
-  - **Per-channel 7.1.4 editor & live meters** — volume-independent 12-channel RMS and peak-hold bars integrated into the speaker room map.
-  - **Smart output banks** — Bluetooth, USB-C, and wired headphones share one bank; the built-in speaker stays separate.
-  - **System audio management & status** — optionally keep Android Spatial Audio on and ColorOS OReality bypassed, plus an optional readout-only notification showing the active mode, output, and preset.
+The module adds a Dolby Digital Plus JOC decoder (`c2.dolby.eac3.decoder.eac3-joc`) to Android’s software codec service. The tester [reported seeing](evidence/oppo-live/README.md) the Spatial Audio switch and Dolby Atmos badge in Apple Music. The [playback log](evidence/oppo-live/apple-music/live.log) shows the decoder in use and a 48 kHz, 12-channel track feeding Android’s spatializer. The spatializer sent two channels to the output.
 
-## How it works
+ColorOS can also send stereo through the spatializer thread. Studio selects the EQ from the track’s channel count, so a stereo song still uses your stereo preset.
 
-<p align="center">
-  <img src="docs/images/signal-flow.png" alt="Audio signal routing diagram for Dolby Atmos 7.1.4 and Stereo 2.0" width="880" />
-</p>
+## Studio
 
-On the tested phone, Apple Music used the JOC decoder and routed 48 kHz multichannel audio to the system spatializer ([playback log](evidence/oppo-live/apple-music/live.log)). When Bluetooth connects while an idle spatializer output has gone stale, Studio automatically bounces Android’s spatializer once to recover 7.1.4 routing.
+Studio keeps separate settings for the built-in speaker and headphones. Bluetooth, USB-C and wired headphones share one set of presets.
 
-## Compatibility & requirements
+- Choose a 5-, 10- or 31-band parametric EQ with automatic headroom adjustment. Save, update or revert presets in the editor, or import and export them as JSON.
+- For stereo, Dolby Mobile adds optional surround and bass. For 7.1.4, you can adjust individual channels and save Surround, Leveler and Intelligent EQ with each preset. The matching adapter also shows live RMS and peak levels for all 12 channels.
+- Studio can keep Android Spatial Audio on, bypass ColorOS OReality and show the current mode, output and preset in a notification.
 
-| Component | Tested setup |
+## Tested setup
+
+| Component | Version |
 | --- | --- |
-| Device & OS | OPPO Find X9 Ultra (`CPH2841`), Android 17, `CPH2841_17.0.1.200(EX01)` |
-| Player | Apple Music 7.0.3 |
-| Root stack | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1 |
-| Outputs | Built-in speaker, Bluetooth, USB-C, and wired headphones |
+| OPPO Find X9 Ultra (`CPH2841`) | Android 17, `CPH2841_17.0.1.200(EX01)` |
+| Software codec APEX | `372042380` |
+| Apple Music | 7.0.3 |
+| Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 
-**Android Auto** output has not been tested. Donor firmware binaries and finished module ZIPs are excluded from this repository — you build them locally from your own ROM.
-
-## Quick start
-
-1. **Build & install the decoder module** — Follow the [module builder guide](module/README.md) with your own Xiaomi.eu 17 Ultra HyperOS 3 ROM and original OPPO codec XML ([build the kit from source](module/BUILD.md)). After temporary root and a KernelSU soft reboot, the module verifies the decoder and refreshes stale media services when idle. Use **Action** in KernelSU to retry ([test results](evidence/oppo-auto/)).
-2. **Add the optional Studio effect & spatializer** — Install the [Studio KernelSU module](product/effect/studio_module/README.md) for boot activation (or the [one-boot trial](product/effect/README.md) for manual testing).
-3. **Install the Studio app** — Build and install the [Studio companion app](companion/README.md), then grant it KernelSU access on first launch.
+[Phone tests](PROGRESS.md) covered the built-in speaker, Bluetooth A2DP and a USB-C headset. Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto remain unverified on the phone.
 
 > [!WARNING]
-> **Disable the decoder module before updating firmware or the software codec APEX.** The service verifies the exact firmware build and exits on a mismatch. If you already have the trial installed, check the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery instructions](evidence/oppo-live/README.md#state-and-recovery).
+> **Disable the decoder module before updating firmware or the software codec APEX.** The module checks the exact build and stops on a mismatch. If you already installed the trial, see the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery instructions](evidence/oppo-live/README.md#state-and-recovery).
 
-## Verify offline
+## Installation
 
-Run the recorded playback and recovery tests with Python 3.9+ (no phone required):
+Build the ZIPs locally and keep them private. The repository excludes donor firmware and finished modules.
+
+1. Capture the stock OPPO codec XML before installing anything. [Build the decoder kit](module/BUILD.md), then follow the [module guide](module/README.md) with the matching Xiaomi.eu 17 Ultra HyperOS 3 ROM. After temporary root and a KernelSU soft reboot, check the module’s `status` file ([example results](evidence/oppo-auto/)). If needed, tap **Action** when audio is idle. A `ready` result confirms decoder discovery. Play an Atmos track in Apple Music to check playback.
+2. For Studio, install the [Studio KernelSU module](product/effect/studio_module/README.md) or try the [one-boot EQ trial](product/effect/README.md). The base module provides EQ. For the Dolby spatializer and live meters, build the combined package with `--spatial`, `--speaker-dap` and `--lfe`.
+3. [Build and install the Studio app](companion/README.md) and grant it KernelSU access on first launch.
+
+## Offline checks
+
+Run the decoder and recovery tests from the repository root with Python 3.9 or later. These use recorded and synthetic inputs. You don’t need a phone.
 
 ```sh
 python3 -B -m unittest discover -s public_probe
@@ -67,7 +64,7 @@ python3 -B -m unittest discover -s runtime
 python3 -B -m unittest discover -s module
 ```
 
-## Guides & evidence
+## Further reading
 
 - [Studio companion guide](companion/README.md) · [Studio design guidelines](companion/DESIGN.md)
-- [Progress log](PROGRESS.md) · [Phone tests](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
+- [Progress log](PROGRESS.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
