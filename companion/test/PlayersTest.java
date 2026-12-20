@@ -120,6 +120,16 @@ public final class PlayersTest {
         route(spatial.replace("48000", "44100"), false);
         route(spatial.replace("48000", "96000"), false);
         route(spatial.replace("true", "false"), false);
+        Players.Result stale = Players.inspect(new BufferedReader(new StringReader(
+                "players:\n" + spatial.replace("true", "false") + "\n")), 10157);
+        if (stale.nativeChannels() != 0 || !stale.unspatializedAtmos)
+            throw new AssertionError("Missed unspatialized Atmos");
+        Players.Result okAtmos = Players.inspect(new BufferedReader(new StringReader(
+                "players:\n" + spatial + "\n")), 10157);
+        if (okAtmos.unspatializedAtmos) throw new AssertionError("Unexpected unspatialized Atmos");
+        Players.Result okStereo = Players.inspect(new BufferedReader(new StringReader(
+                "players:\n" + stereo + "\n")), 10157);
+        if (okStereo.unspatializedAtmos) throw new AssertionError("Unexpected unspatialized Atmos on stereo");
         route(spatial.replace("0x2d63f", "0x3f"), false);
         route(spatial.replace("started", "paused"), false);
         route(spatial + track(10158, 17), false);

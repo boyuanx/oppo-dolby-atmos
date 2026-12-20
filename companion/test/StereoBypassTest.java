@@ -33,6 +33,10 @@ final class StereoBypassTest {
         expect(-1, mixer + studio + "  Local log:\n" + oppo);
         expect(-1, mixer + studio.replace("73", "734") + oppo);
         expect(-1, mixer + studio + oppo.replace("AudioX", "Audio"));
+        if (!"Studio + Dolby Mobile".equals(DedicatedEffect.displayImplementor("Atmos EQ + Dolby Mobile"))
+                || !"Studio".equals(DedicatedEffect.displayImplementor("Atmos EQ Studio"))
+                || DedicatedEffect.displayImplementor(null) != null)
+            throw new AssertionError("Unexpected display implementor");
         System.out.println("Stereo bypass routing tests passed");
     }
 }

@@ -115,6 +115,28 @@ final class SystemAudioTest {
         m4.close();
         check(b4.setSpatCalls == 1 && Boolean.TRUE.equals(b4.spatializer), "did not override manual enable");
 
+        // 5. Stale spatializer bounce cycles true -> false -> true with 15s cooldown.
+        FakeBackend b5 = new FakeBackend(true, false);
+        SystemAudioManager m5 = new SystemAudioManager(b5);
+        m5.sync(true, 0);
+        check(m5.recoverStaleSpatializer(1000), "bounce succeeds when enabled");
+        check(b5.setSpatCalls == 2 && Boolean.TRUE.equals(b5.spatializer), "bounced off then on");
+        check(!m5.recoverStaleSpatializer(5000), "cooldown suppresses rapid bounce");
+        check(b5.setSpatCalls == 2, "no extra calls during cooldown");
+        check(m5.recoverStaleSpatializer(16000), "bounce allowed after cooldown");
+        check(b5.setSpatCalls == 4 && Boolean.TRUE.equals(b5.spatializer), "bounced again after cooldown");
+        m5.close();
+        check(Boolean.TRUE.equals(b5.spatializer), "priorSpatializer preserved on close");
+
+        // 6. Do not bounce when spatializer is off or unavailable.
+        FakeBackend b6 = new FakeBackend(false, false);
+        SystemAudioManager m6 = new SystemAudioManager(b6);
+        check(!m6.recoverStaleSpatializer(1000), "no bounce when disabled");
+        check(b6.setSpatCalls == 0, "no calls when disabled");
+        b6.spatializer = null;
+        check(!m6.recoverStaleSpatializer(20000), "no bounce when unavailable");
+        check(b6.setSpatCalls == 0, "no calls when unavailable");
+
         System.out.println("System audio tests passed");
     }
 }
