@@ -22,7 +22,7 @@ If you already have the trial installed, see the [post-reboot check](runtime/REA
 
 ## Optional equalizer
 
-[Atmos EQ](companion/README.md) provides 5, 10 and 31 bands, named presets and individual 7.1.4 channel controls. Stereo presets include Dolby Mobile Surround and Bass. Use the [KernelSU module](product/effect/studio_module/README.md) for boot activation or the [one-boot trial](product/effect/README.md) for manual activation.
+[Studio](companion/README.md) provides 5, 10 and 31 bands, named presets and individual 7.1.4 channel controls. Stereo presets include Dolby Mobile Surround and Bass. Use the [KernelSU module](product/effect/studio_module/README.md) for boot activation or the [one-boot trial](product/effect/README.md) for manual activation.
 
 ## Verify the results
 

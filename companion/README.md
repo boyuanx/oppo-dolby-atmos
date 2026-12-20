@@ -1,13 +1,14 @@
-# Atmos EQ
+# Studio
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
+See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
 
 ```sh
 bash companion/build.sh
 adb install -r build/AtmosEQ.apk
 ```
 
-For initial setup, open Atmos EQ after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
+For initial setup, open Studio after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
 
 Studio starts the monitor after Android sends `BOOT_COMPLETED` if either
 output has processing enabled. Turning both outputs off stops automatic
@@ -124,7 +125,7 @@ switch is saved separately from the selected profile and applies while the
 EQ is running. Update both the module and the app.
 
 On the speaker, tap **Clear** to remove the saved selection and keep the current
-setting on the effect. You can save a profile with the EQ off. Atmos EQ
+setting on the effect. You can save a profile with the EQ off. Studio
 sends the command only while the EQ is on and a matching Dolby output is
 available.
 

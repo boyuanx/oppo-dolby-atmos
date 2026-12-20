@@ -6,3 +6,5 @@
 - Preserve firmware checks and recovery behavior. Distinguish emulator results, phone observations, and untested routes.
 - Keep firmware, media, signing keys, private paths, and device identifiers out of Git. Review captures before committing them.
 - Use UTF-8 and LF. Follow the surrounding code style and run the affected tests before committing.
+- Follow companion/DESIGN.md and companion/Studio.java tokens when changing Studio UI typography, colors, popups, or spacing.
+- On temporary-root phones, hot-swap studio module updates in place (rollback via spatial.sh, update /data/adb/modules/atmos_studio_eq, reactivate via action.sh) instead of rebooting after ksud module install.
