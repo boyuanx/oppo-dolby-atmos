@@ -25,6 +25,21 @@ bash companion/build.sh --release /absolute/path/to/keystore alias
 
 The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
 
+## Dolby Live EQ
+
+With Studio 0.31.0 and the [bt10 adapter](../product/effect/studio_module/README.md),
+select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
+bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
+Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
+time constant. The adaptive scale follows the original gains so it can
+respond to peaks immediately.
+Only the channel meters use playback volume compensation. Turning IEQ off restores the manual
+editor and its saved band count.
+
+The graph shares the visible speaker meters’ polling cycle. Folding the room
+requests gains only, at a lower rate. Hiding the graph or leaving Studio stops
+gain requests. An unavailable or stale reading clears the trace.
+
 ## Output settings
 
 Studio 0.30.4 shows the media output as an icon beside the app name while
@@ -72,7 +87,11 @@ Tap the gear button beside the power button to open the **Settings** page:
   re-checking every 2 seconds. Prior states are snapshotted when enabled and
   restored when turned off or when the root helper exits cleanly. It stays
   active even if the EQ power toggle is off on the current output.
-- **Open ColorOS sound effects** launches
+- **Low power** is off by default and applies to all outputs. It skips Studio’s
+  animated transitions and slows visual updates while the panel is open.
+  The meters and live EQ request data every 100 ms with the map open and
+  the live EQ every 200 ms with it folded. Audio processing is unchanged.
+- **ColorOS sound effects** launches
   `oplus.intent.action.settings.SPATIAL_AUDIO_MAIN` through `RootEngine`
   (since ColorOS gates that activity with `com.oplus.permission.safe.SETTINGS`).
   Stock ColorOS Settings only disables its Sound effects dropdown when only

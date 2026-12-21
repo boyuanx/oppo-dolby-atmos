@@ -4,7 +4,7 @@ This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
 The base package installs the Studio 0.21 EQ effect. The combined package
 adds the tested system spatializer and its recovery monitor. Both use the
 same module ID and work alongside the separate Atmos decoder module. Use
-the [Studio 0.25 companion](../../../companion/README.md) for profile controls.
+the [Studio 0.31.0 companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
@@ -40,12 +40,18 @@ keeping Xiaomi’s speaker settings by default. Build this optional AIDL adapter
 the same effect headers, FMQ dependencies and cross lab as the Studio kit.
 
 ```sh
-bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" build/libstudiolfe.so
+bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" build/libstudiolfe.so \
+  "$SRC/libswspatializeraidl.so"
 ```
+
+The fourth argument must be the pinned spatializer from the same verified kit.
+The adapter links to it so that initialization and shutdown associate each
+renderer with its own visualization state. The adapter reads gains on demand
+from the control thread. It does not replace the renderer's processing function.
 
 The adapter also contains the [Studio Bluetooth renderer](../../../companion/README.md#bluetooth-headphones).
 The builder and the companion's SpatialProfile check the same adapter SHA-256.
-The adapter is pinned to the tested build. Its extra mix starts off.
+The builder accepts only explicitly pinned adapter builds. Its extra mix starts off.
 With **Include LFE** enabled, for a single built-in speaker
 route at 48 kHz and 7.1.4 float, it adds half the LFE signal to each front
 input in Dynamic, Music and Voice, limited by available headroom. Movie
@@ -53,6 +59,11 @@ already includes LFE. The alternative `--keep-virtualizer` changes the XML
 and is incompatible with `--lfe`. See the [speaker comparison](../../../evidence/oppo-live/speaker/README.md).
 
 ## Installation and status
+
+**Update Studio before activating a new adapter.** Install Studio 0.31.0
+or a compatible newer APK before activating bt10. Studio 0.31.0 also recognizes
+bt7 through bt9 for channel meters and routing. Live EQ requires bt10. Older APKs that do not recognize the adapter digest disable live
+meters and explicit headphone routing hints.
 
 Install one ZIP in KernelSU. The installer stages the module and verifies
 firmware, SELinux and payload hashes. It does not restart audio during
