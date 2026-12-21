@@ -27,6 +27,7 @@ import java.util.Set;
 public final class Panel extends Activity {
     private static final Set<Panel> panels = new HashSet<>();
     private CurveSettings model;
+    private LinearLayout gainPanel;
     private SeekBar slider;
     private Button level, band;
     private TextView gain;
@@ -56,6 +57,8 @@ public final class Panel extends Activity {
     private ToggleButton power;
     private ResponseView graph;
     private HorizontalScrollView graphScroll;
+    private int manualGraphScrollX;
+    private final Rect graphVisible = new Rect();
     private CurveSettings shared;
     private int direct;
     private boolean manual;
@@ -63,9 +66,12 @@ public final class Panel extends Activity {
     private SpeakerMap room;
     private StereoRoom stereoRoom;
     private boolean surround;
-    private boolean resumed, roomInitialized, meterPolling;
+    private boolean resumed, roomInitialized, pollRoom, pollLiveEq;
+    private int pollGeneration, pollSession, pollDeviceType, pollProfile = SpatialProfile.UNSET;
+    private String pollDeviceAddress = "";
     private int lastMeterBlocks = -1;
     private long lastMeterChangeMs;
+    private static final int METER_IDLE_MS = 500;
     private Button all, fold;
     private LinearLayout txControls;
     private SeekBar mobileSurround, naturalBass;
@@ -89,7 +95,7 @@ public final class Panel extends Activity {
 
     private void applyLockBlend(float blend) {
         float dim = 1f - 0.62f * blend;
-        if (graph != null) graph.setAlpha(1f - 0.68f * blend);
+        if (graph != null) graph.setAlpha(graph.isLiveMode() ? graph.liveAlpha() : 1f - 0.68f * blend);
         if (all != null) all.setAlpha(dim);
         if (room != null) room.setAlpha(manual ? dim : 1f);
         if (mute != null) mute.setAlpha(dim);
@@ -111,7 +117,7 @@ public final class Panel extends Activity {
     private void animateSliderFrom(int from, int to, int duration) {
         stopSliderMotion();
         int clamped = Math.max(slider.getMin(), Math.min(slider.getMax(), from));
-        if (clamped != to && ValueAnimator.areAnimatorsEnabled()) {
+        if (clamped != to && Studio.motionEnabled(this)) {
             slider.setProgress(clamped);
             sliderMotion = ValueAnimator.ofInt(clamped, to);
             sliderMotion.setDuration(duration);
@@ -158,7 +164,14 @@ public final class Panel extends Activity {
                 viewportHeight = MeasureSpec.getSize(height) - getPaddingTop() - getPaddingBottom();
                 super.onMeasure(width, height);
             }
+
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                super.onWindowVisibilityChanged(visibility);
+                syncMeterPolling();
+            }
         };
+        scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> syncMeterPolling());
+        scroll.getViewTreeObserver().addOnGlobalLayoutListener(this::syncMeterPolling);
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         scroll.setBackgroundColor(INK);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -173,7 +186,7 @@ public final class Panel extends Activity {
                 super.onMeasure(exact, height);
                 if (graph == null || viewportHeight <= 0) return;
                 int available = viewportHeight - (getMeasuredHeight() - plot.getMeasuredHeight());
-                int fit = Math.max(dp(100), Math.min(dp(136), available));
+                int fit = Math.max(dp(100), graph.isLiveMode() ? available : Math.min(dp(136), available));
                 if (plot.getLayoutParams().height != fit) {
                     plot.getLayoutParams().height = fit;
                     editor.forceLayout();
@@ -452,8 +465,8 @@ public final class Panel extends Activity {
             scroll.setFillViewport(false);
             presets = new LinearLayout(this);
             presets.setGravity(Gravity.CENTER_VERTICAL);
-            scroll.addView(presets, -2, dp(40));
-            presetBar.addView(scroll, new LinearLayout.LayoutParams(0, dp(40), 1));
+            scroll.addView(presets, -2, dp(44));
+            presetBar.addView(scroll, new LinearLayout.LayoutParams(0, dp(44), 1));
             saveNewPreset = inlineAction(presetBar, "Save", COPPER, () -> {
                 if (!eqLocked()) savePreset(snapshot(), () -> presetDialog.dismiss());
             });
@@ -537,8 +550,7 @@ public final class Panel extends Activity {
         if (lastBand >= model.hz.length) lastBand = 0;
         if (activeBand >= model.hz.length) activeBand = -1;
         room.update(model);
-        mode.setText(model.pro ? "31 bands  ▾" : model.advanced ?
-                "10 bands  ▾" : "5 bands  ▾");
+        showBandCount(isIntelligentActive());
         if (selected < 0) rebuildPresets();
         else {
             try {
@@ -547,21 +559,25 @@ public final class Panel extends Activity {
                 savedPresets = null;
             }
         }
+        int offset = graphScroll == null ? 0
+                : graph.isLiveMode() ? manualGraphScrollX : graphScroll.getScrollX();
         plot.removeAllViews();
         graph = new ResponseView(this, model, shared == null ? null : shared.levels,
                 this::edit, i -> selectBand(i, true));
-        int offset = graphScroll == null ? 0 : graphScroll.getScrollX();
+        boolean live = isIntelligentActive();
+        graph.setLiveMode(live, ResponseView.LIVE_WAITING);
         graphScroll = null;
         if (model.pro) {
             graphScroll = new HorizontalScrollView(this);
             graphScroll.setFillViewport(true);
-            graph.setMinimumWidth(dp(44 * model.hz.length));
+            graph.setMinimumWidth(live ? 0 : dp(44 * model.hz.length));
             graphScroll.addView(graph, -2, -1);
             graphScroll.setScrollbarFadingEnabled(false);
+            graphScroll.setHorizontalScrollBarEnabled(!live);
             graphScroll.setScrollBarSize(dp(2));
             plot.addView(graphScroll, -1, -1);
-            HorizontalScrollView viewport = graphScroll;
-            viewport.post(() -> viewport.scrollTo(offset, 0));
+            manualGraphScrollX = offset;
+            scrollGraph(live);
         } else {
             plot.addView(graph, -1, -1);
         }
@@ -577,11 +593,39 @@ public final class Panel extends Activity {
             if (activeBand >= 0) sliderStart = Math.round(startLevels[activeBand] / 10f);
             else sliderStart = !prevBandMode ? prevProgress : target;
             animateSliderFrom(sliderStart, target, 280);
-        } else if (animate && ValueAnimator.areAnimatorsEnabled()) {
+        } else if (animate && Studio.motionEnabled(this)) {
             plot.animate().cancel();
             plot.setAlpha(0);
             plot.setTranslationY(dp(8));
             plot.animate().alpha(1).translationY(0).setDuration(220).setInterpolator(EASE).start();
+        }
+    }
+
+    private void scrollGraph(boolean live) {
+        HorizontalScrollView viewport = graphScroll;
+        viewport.post(() -> {
+            if (graphScroll == viewport && graph.isLiveMode() == live)
+                viewport.scrollTo(live ? 0 : manualGraphScrollX, 0);
+        });
+    }
+
+    private void showBandCount(boolean live) {
+        mode.setText(live ? "20 bands" : model.hz.length + " bands  ▾");
+    }
+
+    private void showGraphMode(boolean live, String empty) {
+        if (graph == null) return;
+        boolean changed = graph.isLiveMode() != live;
+        graph.setLiveMode(live, empty);
+        if (live) graph.setAlpha(graph.liveAlpha());
+        if (!changed) return;
+        showBandCount(live);
+        if (!live) graph.setAlpha(1f - 0.68f * lockBlend);
+        if (graphScroll != null) {
+            if (live) manualGraphScrollX = graphScroll.getScrollX();
+            graph.setMinimumWidth(live ? 0 : dp(44 * model.hz.length));
+            graphScroll.setHorizontalScrollBarEnabled(!live);
+            scrollGraph(live);
         }
     }
 
@@ -659,7 +703,10 @@ public final class Panel extends Activity {
         flatChip.setTag(PRESET_FLAT);
         flatChip.setOnClickListener(v -> choosePreset(0));
         if (surround) {
-            Button ieqChip = presetChip("Intelligent");
+            Button ieqChip = presetChip("IEQ");
+            ieqChip.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("studio_dolby"), 0, 0, 0);
+            ieqChip.setCompoundDrawablePadding(dp(6));
+            ieqChip.setCompoundDrawableTintList(ieqChip.getTextColors());
             ieqChip.setTag(PRESET_INTELLIGENT);
             ieqChip.setContentDescription("Dolby Intelligent EQ");
             ieqChip.setEnabled(!manual && direct == 0);
@@ -856,10 +903,11 @@ public final class Panel extends Activity {
     }
 
     private void refreshRoute() {
-        if (resumed && OutputSettings.refresh(this)) {
+        if (!resumed) return;
+        if (OutputSettings.refresh(this)) {
             showStatus();
             Monitor.update();
-        }
+        } else syncMeterPolling();
     }
 
     private final Runnable routePoll = new Runnable() {
@@ -872,35 +920,80 @@ public final class Panel extends Activity {
 
     private final Runnable meterPoll = new Runnable() {
         @Override public void run() {
-            if (!meterPolling) return;
-            Monitor.pollMeters(OutputSettings.deviceType(), OutputSettings.deviceAddress(),
-                    (blocks, rms, peak, swVol) -> {
-                        if (!meterPolling || room == null) return;
-                        if (blocks != lastMeterBlocks) {
+            if (!pollRoom && !pollLiveEq) return;
+            if (pollDeviceType != OutputSettings.deviceType()
+                    || !pollDeviceAddress.equals(OutputSettings.deviceAddress())
+                    || (pollLiveEq && pollProfile != Monitor.sentProfile())) {
+                syncMeterPolling();
+                return;
+            }
+            int generation = pollGeneration;
+            ResponseView target = graph;
+            boolean readLive = pollLiveEq;
+            Monitor.pollMeters(pollDeviceType, pollDeviceAddress, pollRoom, readLive,
+                    (blocks, rms, peak, swVol, gains) -> {
+                        if (generation != pollGeneration) return;
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if ((rms != null || gains != null) && blocks != lastMeterBlocks) {
                             lastMeterBlocks = blocks;
-                            lastMeterChangeMs = android.os.SystemClock.uptimeMillis();
+                            lastMeterChangeMs = now;
                         }
-                        float volDb = swVol ? OutputSettings.volumeDb(Panel.this) : 0f;
-                        room.updateMeters(blocks, rms, peak, volDb);
+                        if (rms != null && peak != null) {
+                            float volDb = swVol ? OutputSettings.volumeDb(Panel.this) : 0f;
+                            room.updateMeters(blocks, rms, peak, volDb);
+                        }
+                        if (readLive) {
+                            if (graph == target) {
+                                boolean fresh = blocks != 0 && now - lastMeterChangeMs <= METER_IDLE_MS;
+                                target.setLiveGains(fresh ? gains : null);
+                            }
+                            if (!Monitor.liveEqPossible()) syncMeterPolling();
+                        }
                     });
-            boolean idle = android.os.SystemClock.uptimeMillis() - lastMeterChangeMs > 500;
-            if (room != null) room.postDelayed(this, idle ? 250 : 40);
+            boolean idle = android.os.SystemClock.uptimeMillis() - lastMeterChangeMs > METER_IDLE_MS;
+            if (idle && readLive) target.setLiveGains(null);
+            status.postDelayed(this, Studio.meterDelayMs(idle, pollRoom, Studio.lowPower(Panel.this)));
         }
     };
 
     private void syncMeterPolling() {
         if (room == null) return;
-        boolean want = resumed && surround && !collapsed && !manual && Monitor.state() != Monitor.DENIED;
-        if (want && !meterPolling) {
-            meterPolling = true;
-            lastMeterChangeMs = android.os.SystemClock.uptimeMillis();
-            room.post(meterPoll);
-        } else if (!want && meterPolling) {
-            meterPolling = false;
-            lastMeterBlocks = -1;
-            room.removeCallbacks(meterPoll);
-            room.clearMeters();
-        }
+        int session = Monitor.state();
+        boolean intelligent = graph != null && isIntelligentActive();
+        boolean meters = resumed && surround && !collapsed && !manual && session != Monitor.DENIED;
+        boolean enabled = intelligent && Monitor.enabled(this);
+        boolean playback = enabled && session > 0 && Monitor.channels() == ChannelMix.CHANNELS;
+        boolean possible = Monitor.liveEqPossible();
+        int profile = Monitor.sentProfile();
+        boolean live = resumed && playback && possible && SpatialProfile.hasIeq(profile)
+                && plot.getWindowVisibility() == View.VISIBLE && plot.isShown()
+                && plot.getGlobalVisibleRect(graphVisible);
+        String empty = ResponseView.LIVE_WAITING;
+        if (!enabled) empty = "Turn on the equalizer to see live EQ";
+        else if (session == 0) empty = ResponseView.LIVE_IDLE;
+        else if (!playback) empty = "Play Atmos to see live EQ";
+        else if (!possible || profile < SpatialProfile.UNSET) empty = "Live data unavailable";
+        showGraphMode(intelligent, empty);
+
+        int deviceType = OutputSettings.deviceType();
+        String deviceAddress = OutputSettings.deviceAddress();
+        boolean sourceChanged = session != pollSession || deviceType != pollDeviceType
+                || !deviceAddress.equals(pollDeviceAddress)
+                || ((live || pollLiveEq) && profile != pollProfile);
+        if (meters == pollRoom && live == pollLiveEq && !sourceChanged) return;
+        if (pollRoom && (!meters || sourceChanged)) room.clearMeters();
+        if (graph != null && (!live || sourceChanged)) graph.setLiveGains(null);
+        pollRoom = meters;
+        pollLiveEq = live;
+        pollSession = session;
+        pollDeviceType = deviceType;
+        pollDeviceAddress = deviceAddress;
+        pollProfile = profile;
+        pollGeneration++;
+        lastMeterBlocks = -1;
+        lastMeterChangeMs = android.os.SystemClock.uptimeMillis();
+        status.removeCallbacks(meterPoll);
+        if (pollRoom || pollLiveEq) status.post(meterPoll);
     }
 
     private final AudioDeviceCallback routes = new AudioDeviceCallback() {
@@ -1293,7 +1386,7 @@ public final class Panel extends Activity {
     private void updateRoomBlend() {
         if (!roomInitialized) return;
         float target = surround ? 0f : 1f;
-        if (collapsed || !ValueAnimator.areAnimatorsEnabled()) {
+        if (collapsed || !Studio.motionEnabled(this)) {
             stopRoomMotion();
             setRoomBlend(target);
             return;
@@ -1329,7 +1422,7 @@ public final class Panel extends Activity {
         if (foldMotion != null) foldMotion.cancel();
         int height = Math.round(body.getWidth() * 360f / 420);
         int collapsedHeight = surround ? 0 : dp(66);
-        if (animate && height > collapsedHeight && ValueAnimator.areAnimatorsEnabled()) {
+        if (animate && height > collapsedHeight && Studio.motionEnabled(this)) {
             room.getLayoutParams().height = stereoRoom.getLayoutParams().height = visualClip.getLayoutParams().height = height;
             int start = roomClip.getVisibility() == View.GONE ? 0 : roomClip.getHeight();
             int end = collapsed ? collapsedHeight : height;
@@ -1376,7 +1469,7 @@ public final class Panel extends Activity {
         selected = channel;
         buildEditor(!changeScope);
         showStatus();
-        if (changeScope && ValueAnimator.areAnimatorsEnabled()) {
+        if (changeScope && Studio.motionEnabled(this)) {
             editor.setAlpha(0f);
             editor.setTranslationY(dp(channel < 0 ? 14 : -14));
             editor.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(EASE).start();
@@ -1406,6 +1499,7 @@ public final class Panel extends Activity {
         background.setLayerHeight(0, dp(2));
         b.setBackground(background);
         b.setTextColor(selected ? WHITE : MUTED);
+        if (b.getTag() == PRESET_INTELLIGENT) b.setCompoundDrawableTintList(b.getTextColors());
     }
 
     @Override protected void onResume() {
@@ -1509,7 +1603,7 @@ public final class Panel extends Activity {
         if (level != null) level.setEnabled(!locked);
         band.setEnabled(!locked);
         float targetLock = locked ? 1f : 0f;
-        if (!lockedVisualInitialized || !ValueAnimator.areAnimatorsEnabled()) {
+        if (!lockedVisualInitialized || !Studio.motionEnabled(this)) {
             stopLockMotion();
             lockBlend = targetLock;
             applyLockBlend(lockBlend);
@@ -1732,28 +1826,9 @@ public final class Panel extends Activity {
 
     private void showTrim() {
         if (headroom == null) return;
-        LinearLayout.LayoutParams hlp = (LinearLayout.LayoutParams) headroom.getLayoutParams();
-        if (isIntelligentActive()) {
-            band.setVisibility(View.GONE);
-            gain.setVisibility(View.GONE);
-            if (hlp.leftMargin != 0 || hlp.rightMargin != 0) {
-                hlp.leftMargin = 0;
-                hlp.rightMargin = 0;
-                headroom.setLayoutParams(hlp);
-            }
-            headroom.setAlpha(1f);
-            headroom.setText("Dolby Intelligent EQ  ·  Manual EQ off");
-            headroom.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            return;
-        }
-        band.setVisibility(View.VISIBLE);
-        gain.setVisibility(View.VISIBLE);
-        int lm = dp(10), rm = dp(8);
-        if (hlp.leftMargin != lm || hlp.rightMargin != rm) {
-            hlp.leftMargin = lm;
-            hlp.rightMargin = rm;
-            headroom.setLayoutParams(hlp);
-        }
+        boolean live = isIntelligentActive();
+        gainPanel.setVisibility(live ? View.GONE : View.VISIBLE);
+        if (live) return;
         headroom.setAlpha(manual ? 0.38f : 1f);
         int trim = model.trim();
         if (Monitor.channels() == ChannelMix.CHANNELS) {
@@ -1776,12 +1851,12 @@ public final class Panel extends Activity {
     }
 
     private void gainControls() {
-        LinearLayout controls = column(editor);
-        controls.setPadding(dp(18), 0, dp(18), 0);
+        gainPanel = column(editor);
+        gainPanel.setPadding(dp(18), 0, dp(18), 0);
         View rule = new View(this);
         rule.setBackgroundColor(DIVIDER);
-        controls.addView(rule, -1, dp(1));
-        LinearLayout bar = row(controls);
+        gainPanel.addView(rule, -1, dp(1));
+        LinearLayout bar = row(gainPanel);
         level = null;
         headroom = null;
         if (selected >= 0) {
@@ -1822,7 +1897,7 @@ public final class Panel extends Activity {
         slider.setThumb(grip(dp(22), dp(32), dp(7)));
         slider.setProgressDrawable(new Studio.Track(getResources().getDisplayMetrics().density));
         slider.setPadding(dp(11), 0, dp(11), 0);
-        controls.addView(slider, -1, dp(48));
+        gainPanel.addView(slider, -1, dp(48));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar s) {
                 stopSliderMotion();

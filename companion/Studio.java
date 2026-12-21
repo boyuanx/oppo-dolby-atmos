@@ -1,5 +1,7 @@
 package local.audio.atmos;
 
+import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
@@ -13,6 +15,29 @@ import android.view.animation.PathInterpolator;
 import android.widget.Switch;
 
 final class Studio {
+    // Main-thread UI preference shared by every output. Avoid preference lookups per frame.
+    private static Boolean lowPower;
+
+    static boolean lowPower(Context context) {
+        if (lowPower == null) lowPower = Monitor.studioSettings(context).getBoolean("lowPower", false);
+        return lowPower;
+    }
+
+    static void setLowPower(Context context, boolean enabled) {
+        lowPower = enabled;
+        Monitor.studioSettings(context).edit().putBoolean("lowPower", enabled).apply();
+    }
+
+    static boolean motionEnabled(Context context) {
+        return !lowPower(context) && ValueAnimator.areAnimatorsEnabled();
+    }
+
+    static int meterDelayMs(boolean idle, boolean mapVisible, boolean lowPower) {
+        if (idle) return 250;
+        if (lowPower) return mapVisible ? 100 : 200;
+        return mapVisible ? 40 : 120;
+    }
+
     static final class Track extends Drawable {
         private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;

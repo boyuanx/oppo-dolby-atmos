@@ -16,11 +16,14 @@ public final class Monitor extends Service {
     static final String PLAYER = "com.apple.android.music";
     static final int NO_ENGINE = -7;
     static final int CHECKING = -4, MISSING = -3, FAILED = -5, DENIED = -6;
-    interface MeterListener { void onMeters(int blocks, byte[] rms, byte[] peak, boolean softwareVolume); }
+    interface MeterListener {
+        void onMeters(int blocks, byte[] rms, byte[] peak, boolean softwareVolume, short[] liveEq);
+    }
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean meterPending = new AtomicBoolean();
     // Access only on worker.
     private static final byte[] meterScratch = new byte[SpatialProfile.METER_BYTES];
+    private static final byte[] liveEqScratch = new byte[SpatialProfile.LIVE_EQ_METER_BYTES];
     private static volatile Monitor running;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::scan;
@@ -40,6 +43,8 @@ public final class Monitor extends Service {
     }
 
     private int generation, channels, startRetries, overlapRetries, drainingBtRetries;
+    private int liveEqUnsupportedGeneration = -1;
+    private long liveEqRetryAt;
     private boolean busy, pending;
     private String player = PLAYER;
     // Access only on worker. No APK-side effect is ever created.
@@ -194,28 +199,48 @@ public final class Monitor extends Service {
         return context.getSharedPreferences("studio_settings", Context.MODE_PRIVATE);
     }
 
-    static void pollMeters(int deviceType, String address, MeterListener listener) {
+    static boolean liveEqPossible() {
         Monitor m = running;
-        if (m == null || listener == null || !meterPending.compareAndSet(false, true)) return;
+        // A module hot swap can leave the same output selected. The existing
+        // visible-panel route check will retry without a new background timer.
+        return m != null && (m.liveEqUnsupportedGeneration != m.generation
+                || android.os.SystemClock.uptimeMillis() >= m.liveEqRetryAt);
+    }
+
+    static void pollMeters(int deviceType, String address, boolean meters, boolean liveEq,
+                           MeterListener listener) {
+        Monitor m = running;
+        if (m == null || listener == null || (!meters && !liveEq)
+                || !meterPending.compareAndSet(false, true)) return;
         String deviceAddress = address == null ? "" : address;
+        int generation = m.generation;
         worker.execute(() -> {
             try {
-                if (running != m || m.bridge == null) return;
-                int rc = m.bridge.readMeters(deviceType, deviceAddress, meterScratch);
-                if (rc < 0) return;
-                int blocks = (meterScratch[0] & 0xff)
-                        | ((meterScratch[1] & 0xff) << 8)
-                        | ((meterScratch[2] & 0xff) << 16)
-                        | ((meterScratch[3] & 0xff) << 24);
-                byte[] rms = new byte[ChannelMix.CHANNELS];
-                byte[] peak = new byte[ChannelMix.CHANNELS];
-                System.arraycopy(meterScratch, 4, rms, 0, ChannelMix.CHANNELS);
-                System.arraycopy(meterScratch, 16, peak, 0, ChannelMix.CHANNELS);
+                if (running != m) return;
+                byte[] sample = liveEq ? liveEqScratch : meterScratch;
+                int rc = m.bridge == null ? -1
+                        : m.bridge.readMeters(deviceType, deviceAddress, meters, liveEq, sample);
+                if (rc < 0 && !liveEq) return;
+                boolean unsupported = liveEq && m.bridge != null && !m.bridge.liveEqSupported();
+                int blocks = rc < 0 ? -1 : (sample[0] & 0xff)
+                        | ((sample[1] & 0xff) << 8)
+                        | ((sample[2] & 0xff) << 16)
+                        | ((sample[3] & 0xff) << 24);
+                boolean hasLevels = rc >= 0 && meters;
+                byte[] rms = hasLevels ? java.util.Arrays.copyOfRange(sample, 4, 4 + ChannelMix.CHANNELS) : null;
+                byte[] peak = hasLevels ? java.util.Arrays.copyOfRange(sample, 16, 16 + ChannelMix.CHANNELS) : null;
+                short[] gains = liveEq && !unsupported && rc >= 0 ? SpatialProfile.liveEqGains(sample) : null;
                 m.handler.post(() -> {
                     // The software volume flag belongs to the output that was polled.
                     if (running == m && deviceType == OutputSettings.deviceType()
-                            && deviceAddress.equals(OutputSettings.deviceAddress()))
-                        listener.onMeters(blocks, rms, peak, rc == 1);
+                            && deviceAddress.equals(OutputSettings.deviceAddress())) {
+                        boolean current = generation == m.generation;
+                        if (current && unsupported) {
+                            m.liveEqUnsupportedGeneration = generation;
+                            m.liveEqRetryAt = android.os.SystemClock.uptimeMillis() + 30000;
+                        }
+                        listener.onMeters(blocks, rms, peak, rc == 1, current ? gains : null);
+                    }
                 });
             } catch (IOException e) {
                 m.disconnect();
@@ -608,6 +633,7 @@ public final class Monitor extends Service {
                 && spatial(this) != (count == ChannelMix.CHANNELS);
         if (!layoutChanged && bluetooth == wireless && status == value && channels == count && activeTx == tx
                 && adjustable == canAdjust && codec.equals(format) && sentProfile == profileResult) return;
+        if (status != value || channels != count) liveEqUnsupportedGeneration = -1;
         sentProfile = profileResult;
         if (layoutChanged)
             global(this).edit().putBoolean("spatialLayout", count == ChannelMix.CHANNELS).apply();

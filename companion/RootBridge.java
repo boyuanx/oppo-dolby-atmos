@@ -9,6 +9,7 @@ final class RootBridge implements AutoCloseable {
     private final Process process;
     private final DataOutputStream out;
     private final DataInputStream in;
+    private boolean liveEqSupported;
 
     static RootBridge launch(String apk) throws IOException {
         return new RootBridge(new ProcessBuilder("su", "-c", command(apk)).start());
@@ -50,20 +51,30 @@ final class RootBridge implements AutoCloseable {
     }
 
     // Returns -1 if unavailable, 0 for hardware/absolute volume, 1 for software volume.
-    int readMeters(int deviceType, String address, byte[] outBytes) throws IOException {
-        if (outBytes == null || outBytes.length != SpatialProfile.METER_BYTES)
+    int readMeters(int deviceType, String address, boolean meters, boolean liveEq, byte[] outBytes)
+            throws IOException {
+        int expected = liveEq ? SpatialProfile.LIVE_EQ_METER_BYTES : SpatialProfile.METER_BYTES;
+        if (outBytes == null || outBytes.length != expected)
             throw new IOException("Invalid meter buffer");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 2, TimeUnit.SECONDS);
         try {
-            out.writeByte(RootEngine.READ_METERS);
+            out.writeByte(liveEq ? RootEngine.READ_LIVE_EQ : RootEngine.READ_METERS);
             out.writeInt(deviceType);
             out.writeUTF(address == null ? "" : address);
+            if (liveEq) out.writeBoolean(meters);
             out.flush();
+            liveEqSupported = liveEq && in.readBoolean();
+            if (liveEq && !liveEqSupported)
+                java.util.Arrays.fill(outBytes, SpatialProfile.METER_BYTES, expected, (byte) 0);
             if (!in.readBoolean()) return -1;
             boolean sw = in.readBoolean();
-            in.readFully(outBytes);
+            in.readFully(outBytes, 0, liveEqSupported ? expected : SpatialProfile.METER_BYTES);
             return sw ? 1 : 0;
         } finally { timeout.cancel(false); }
+    }
+
+    boolean liveEqSupported() {
+        return liveEqSupported;
     }
 
     boolean openSoundEffects() throws IOException {

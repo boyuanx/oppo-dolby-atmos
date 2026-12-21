@@ -1,6 +1,7 @@
 package local.audio.atmos;
 
 import java.io.*;
+import java.util.Arrays;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
@@ -8,8 +9,10 @@ public final class RootEngine implements AutoCloseable {
     static final int PROFILE_ONLY = 1;
     static final int OPEN_SOUND_EFFECTS = 2;
     static final int READ_METERS = 3;
+    static final int READ_LIVE_EQ = 4;
     private final SpatialProfile spatial = new SpatialProfile();
     private final byte[] meterBuf = new byte[SpatialProfile.METER_BYTES];
+    private final byte[] liveEqBuf = new byte[SpatialProfile.LIVE_EQ_METER_BYTES];
     private final StereoBypass bypass = new StereoBypass();
     private final SystemAudioManager systemAudio = new SystemAudioManager();
     private int session, count, bands, owner;
@@ -23,6 +26,7 @@ public final class RootEngine implements AutoCloseable {
     private boolean confirmed, routedStereo;
     private int bluetoothLayout;
     private boolean bluetooth;
+    private RootCurve stereo, atmos;
 
     public static void main(String[] args) {
         if (android.os.Process.myUid() != 0 || args.length != 0) System.exit(1);
@@ -45,14 +49,20 @@ public final class RootEngine implements AutoCloseable {
                 if (dedicated != null) dedicated.fadeOut();
                 return;
             }
-            if (mode == READ_METERS) {
+            if (mode == READ_METERS || mode == READ_LIVE_EQ) {
                 int devType = in.readInt();
                 String devAddr = in.readUTF();
-                boolean ok = spatial.readMeters(meterBuf);
+                boolean requestLiveEq = mode == READ_LIVE_EQ;
+                boolean requestLevels = !requestLiveEq || in.readBoolean();
+                String hash = spatial.adapterHash();
+                boolean liveEqSupported = requestLiveEq && SpatialProfile.hasLiveEq(hash);
+                byte[] sample = liveEqSupported ? liveEqBuf : meterBuf;
+                boolean ok = spatial.readMeters(hash, requestLevels, sample);
+                if (requestLiveEq) out.writeBoolean(liveEqSupported);
                 out.writeBoolean(ok);
                 if (ok) {
-                    out.writeBoolean(spatial.isSoftwareVolume(devType, devAddr));
-                    out.write(meterBuf);
+                    out.writeBoolean(requestLevels && spatial.isSoftwareVolume(devType, devAddr));
+                    out.write(sample);
                 }
                 out.flush();
                 continue;
@@ -91,14 +101,14 @@ public final class RootEngine implements AutoCloseable {
             boolean manageSystem = in.readBoolean();
             if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)
                     || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
-            CurveSettings stereo = readCurve(in, mode);
-            CurveSettings atmos = readCurve(in, in.readUnsignedByte());
+            stereo = readCurve(in, mode, stereo);
+            atmos = readCurve(in, in.readUnsignedByte(), atmos);
             if (direct != 0) spatial.releaseRenderer();
             if (direct == 0 && manageSystem) systemAudio.adoptOReality(bypass.takeHeld());
             systemAudio.sync(direct == 0 && manageSystem);
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, stereo, atmos, width, wirelessWidth, bass);
+                result = sync(uid, direct, width, wirelessWidth, bass);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
                     if (!confirmed && blocks > 0) {
@@ -138,14 +148,42 @@ public final class RootEngine implements AutoCloseable {
         }
     }
 
-    private static CurveSettings readCurve(DataInputStream in, int mode) throws IOException {
+    static RootCurve readCurve(DataInputStream in, int mode, RootCurve previous) throws IOException {
         if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
         int[] values = new int[mode];
         for (int i = 0; i < mode; i++) values[i] = in.readShort();
-        return new CurveSettings(values, in.readShort(), in.readUTF());
+        int preamp = in.readShort();
+        String record = in.readUTF();
+        // An exact match has already passed all curve and mix-record validation.
+        if (previous != null && previous.settings.preamp == preamp
+                && Arrays.equals(previous.settings.levels, values) && previous.record.equals(record))
+            return previous;
+        return new RootCurve(values, preamp, record);
     }
 
-    private int sync(int uid, int direct, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass) throws Exception {
+    static final class RootCurve {
+        private final CurveSettings settings;
+        private final String record;
+        private Integer trim;
+        private ChannelMix.Effective effective;
+
+        private RootCurve(int[] levels, int preamp, String record) {
+            settings = new CurveSettings(levels, preamp, record);
+            this.record = record;
+        }
+
+        int trim() {
+            if (trim == null) trim = settings.trim();
+            return trim;
+        }
+
+        ChannelMix.Effective effective() {
+            if (effective == null) effective = settings.mix.effective(settings.levels, settings.preamp);
+            return effective;
+        }
+    }
+
+    private int sync(int uid, int direct, int width, int wirelessWidth, int bass) throws Exception {
         Players.Result player = Playback.find(uid);
         // A2DP may still be draining the old session when the player reports
         // pause. Keep its insert through the tail, then recheck for a quick skip.
@@ -192,19 +230,20 @@ public final class RootEngine implements AutoCloseable {
         }
         activeTrack = track;
         // Select on the detected session, before applying even the first block of settings.
-        CurveSettings curve = n == ChannelMix.CHANNELS ? atmos : stereo;
-        if (bands != curve.hz.length) {
-            bands = curve.hz.length;
+        RootCurve curve = n == ChannelMix.CHANNELS ? atmos : stereo;
+        if (bands != curve.settings.hz.length) {
+            bands = curve.settings.hz.length;
             confirmed = false;
         }
         int ports = dedicated.effectChannels();
         int[][] levels = new int[ports][];
         int[] trims = new int[ports];
         boolean[] mute = new boolean[ports];
-        ChannelMix.Effective mix = n == 12 ? curve.mix.effective(curve.levels, curve.preamp) : null;
+        ChannelMix.Effective mix = n == ChannelMix.CHANNELS ? curve.effective() : null;
+        int stereoTrim = mix == null ? curve.trim() : 0;
         for (int ch = 0; ch < ports; ch++) {
-            levels[ch] = mix == null ? curve.levels : mix.levels(ch);
-            trims[ch] = mix == null ? curve.trim() : mix.trim(ch);
+            levels[ch] = mix == null ? curve.settings.levels : mix.levels(ch);
+            trims[ch] = mix == null ? stereoTrim : mix.trim(ch);
             mute[ch] = mix != null && mix.muted(ch);
         }
         // The disabled insert already identifies our mixer. Finish the handoff before enabling it.

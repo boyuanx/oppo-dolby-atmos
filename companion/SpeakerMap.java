@@ -44,8 +44,7 @@ final class SpeakerMap extends FrameLayout {
     private final boolean[] muted = new boolean[speakers.length];
     private final float[] targetRms = new float[speakers.length];
     private final float[] displayRms = new float[speakers.length];
-    private final float[] displayPeak = new float[speakers.length];
-    private final long[] peakHoldUntil = new long[speakers.length];
+    private final PeakMeter[] peaks = new PeakMeter[speakers.length];
     private int lastBlocks = -1;
     private long lastBlocksMs, lastFrameMs;
     private boolean animating;
@@ -64,6 +63,7 @@ final class SpeakerMap extends FrameLayout {
         glowPaint.setShader(new RadialGradient(0f, 0f, 1f,
                 new int[]{COPPER, COPPER & 0x00ffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
         for (int i = 0; i < speakers.length; i++) {
+            peaks[i] = new PeakMeter();
             final int ch = i;
             Button b = speakers[i] = new Button(context);
             b.setStateListAnimator(null);
@@ -93,42 +93,52 @@ final class SpeakerMap extends FrameLayout {
         return (preVolDb - METER_DISPLAY_FLOOR_DB) / -METER_DISPLAY_FLOOR_DB;
     }
 
+    static final class PeakMeter {
+        private float pending;
+        private long holdUntil;
+        float bar, marker;
+
+        void sample(float level) {
+            // Several polls can arrive before a frame. Show the highest one in full.
+            pending = Math.max(pending, level);
+        }
+
+        boolean step(long now, float dt) {
+            bar = Math.max(pending, bar - 1.5f * dt);
+            if (bar < 0.003f) bar = 0f;
+            if (pending > 0.003f && pending >= marker) {
+                marker = pending;
+                holdUntil = now + 450;
+            } else if (now >= holdUntil) {
+                marker = Math.max(bar, marker - 0.85f * dt);
+                if (marker < 0.003f) marker = 0f;
+            }
+            pending = 0f;
+            return bar > 0f || marker > 0f;
+        }
+
+        void clear() {
+            pending = bar = marker = 0f;
+            holdUntil = 0;
+        }
+    }
+
     void updateMeters(int blocks, byte[] rms, byte[] peak, float volumeDb) {
         if (rms == null || peak == null || rms.length < speakers.length || peak.length < speakers.length) return;
         long now = SystemClock.uptimeMillis();
-        boolean active = false;
-        if (blocks != lastBlocks) {
+        boolean fresh = blocks != lastBlocks;
+        if (fresh) {
             lastBlocks = blocks;
             lastBlocksMs = now;
-            for (int i = 0; i < speakers.length; i++) {
-                float r = muted[i] ? 0f : meterLevel(rms[i] & 0xff, volumeDb);
-                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
-                targetRms[i] = r;
-                if (p > 0.003f && p >= displayPeak[i]) {
-                    displayPeak[i] = p;
-                    peakHoldUntil[i] = now + 450;
-                }
-                if (r > 0.003f || displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
-            }
-        } else if (now - lastBlocksMs > 160) {
-            for (int i = 0; i < speakers.length; i++) {
-                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
-                if (p > 0.003f && p >= displayPeak[i]) {
-                    displayPeak[i] = p;
-                    peakHoldUntil[i] = now + 450;
-                }
-                targetRms[i] = 0f;
-                if (displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
-            }
-        } else {
-            for (int i = 0; i < speakers.length; i++) {
-                float p = muted[i] ? 0f : meterLevel(peak[i] & 0xff, volumeDb);
-                if (p > 0.003f && p >= displayPeak[i]) {
-                    displayPeak[i] = p;
-                    peakHoldUntil[i] = now + 450;
-                }
-                if (targetRms[i] > 0.003f || displayRms[i] > 0.003f || displayPeak[i] > 0.003f) active = true;
-            }
+        }
+        boolean active = false;
+        for (int i = 0; i < speakers.length; i++) {
+            if (muted[i]) continue;
+            if (fresh) targetRms[i] = meterLevel(rms[i] & 0xff, volumeDb);
+            else if (now - lastBlocksMs > 160) targetRms[i] = 0f;
+            float level = meterLevel(peak[i] & 0xff, volumeDb);
+            peaks[i].sample(level);
+            if (level > 0.003f || targetRms[i] > 0.003f) active = true;
         }
         if (active && !animating) {
             animating = true;
@@ -142,8 +152,8 @@ final class SpeakerMap extends FrameLayout {
         animating = false;
         lastBlocks = -1;
         for (int i = 0; i < speakers.length; i++) {
-            targetRms[i] = displayRms[i] = displayPeak[i] = 0f;
-            peakHoldUntil[i] = 0;
+            targetRms[i] = displayRms[i] = 0f;
+            peaks[i].clear();
         }
         invalidate();
     }
@@ -160,7 +170,7 @@ final class SpeakerMap extends FrameLayout {
         boolean active = false;
         for (int i = 0; i < speakers.length; i++) {
             if (muted[i]) {
-                targetRms[i] = displayRms[i] = displayPeak[i] = 0f;
+                targetRms[i] = displayRms[i] = 0f;
                 continue;
             }
             float t = targetRms[i];
@@ -168,15 +178,12 @@ final class SpeakerMap extends FrameLayout {
             float next = cur + (t - cur) * (t > cur ? attack : release);
             if (next < 0.003f && t <= 0.003f) next = 0f;
             displayRms[i] = next;
-            if (now >= peakHoldUntil[i]) {
-                float p = Math.max(next, displayPeak[i] - 0.85f * dt);
-                displayPeak[i] = p < 0.003f ? 0f : p;
-            }
-            if (next > 0.003f || displayPeak[i] > 0.003f || t > 0.003f) active = true;
+            if (peaks[i].step(now, dt) || next > 0.003f || t > 0.003f) active = true;
         }
         invalidate();
-        if (active) postOnAnimation(meterFrame);
-        else animating = false;
+        if (!active) animating = false;
+        else if (Studio.lowPower(getContext())) postDelayed(meterFrame, 80);
+        else postOnAnimation(meterFrame);
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -201,8 +208,8 @@ final class SpeakerMap extends FrameLayout {
         changed[ch] = edited;
         muted[ch] = mix.muted(ch);
         if (muted[ch]) {
-            targetRms[ch] = displayRms[ch] = displayPeak[ch] = 0f;
-            peakHoldUntil[ch] = 0;
+            targetRms[ch] = displayRms[ch] = 0f;
+            peaks[ch].clear();
         }
         speakers[ch].setStateDescription(muted[ch] ? "Muted" : edited ?
                 String.format(Locale.US, "Adjusted, level %.1f dB", mix.attenuation(ch)/100f) : "Default");
@@ -298,15 +305,15 @@ final class SpeakerMap extends FrameLayout {
         pen.setColor(DIVIDER);
         c.drawRoundRect(left, top, right, bottom, 1.5f, 1.5f, pen);
         if (muted[ch]) return;
-        float rms = displayRms[ch];
-        if (rms > 0.003f) {
-            float fillRight = left + width * Math.min(1f, rms);
-            pen.setColor(rms > 0.85f ? GAIN : COPPER);
+        float bar = peaks[ch].bar;
+        if (bar > 0.003f) {
+            float fillRight = left + width * Math.min(1f, bar);
+            pen.setColor(bar > 0.85f ? GAIN : COPPER);
             c.drawRoundRect(left, top, Math.max(left + 2f, fillRight), bottom, 1.5f, 1.5f, pen);
         }
-        float peak = displayPeak[ch];
-        if (peak > rms + 0.03f) {
-            float tick = left + (width - 2f) * Math.min(1f, peak);
+        float peak = peaks[ch].marker;
+        if (peak > bar + 0.03f) {
+            float tick = left + Math.max(0f, width * peak - 2f);
             pen.setColor(peak >= 0.94f ? RED : GAIN);
             c.drawRoundRect(tick, top, tick + 2f, bottom, 1f, 1f, pen);
         }

@@ -1,7 +1,7 @@
 package local.audio.atmos;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -20,6 +20,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -49,13 +50,14 @@ import static local.audio.atmos.Studio.medium;
 import static local.audio.atmos.Studio.styleSwitch;
 
 public final class SettingsActivity extends Activity {
+    private Dialog helpDialog;
     private static final int REQ_NOTIFICATIONS = 101;
     private static final String REPO_URL = "https://github.com/boyuanx/oppo-dolby-atmos";
     private static final String REPO_LABEL = "github.com/boyuanx/oppo-dolby-atmos";
     private static final Set<SettingsActivity> activities = new HashSet<>();
     private Switch manage;
     private TextView detail;
-    private Switch notifySwitch;
+    private Switch notifySwitch, lowPowerSwitch;
     private TextView notifyDetail;
     private boolean updatingSwitches;
     private LinearLayout diagRow;
@@ -143,12 +145,17 @@ public final class SettingsActivity extends Activity {
         detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         group.addView(detail, -1, -2);
 
-        View switchRule = new View(this);
-        switchRule.setBackgroundColor(DIVIDER);
-        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(-1, dp(1));
-        srlp.topMargin = dp(4);
-        srlp.bottomMargin = dp(4);
-        group.addView(switchRule, srlp);
+        switchDivider(group);
+        lowPowerSwitch = new Switch(this);
+        styleSwitch(lowPowerSwitch, "Low power", "Fewer animations and slower visual updates",
+                getResources().getDisplayMetrics().density);
+        lowPowerSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitches) return;
+            Studio.setLowPower(this, checked);
+            refresh();
+        });
+        group.addView(lowPowerSwitch, -1, -2);
+        switchDivider(group);
 
         notifySwitch = new Switch(this);
         styleSwitch(notifySwitch, "Status notification", "Show active audio mode and preset in the shade",
@@ -181,43 +188,30 @@ public final class SettingsActivity extends Activity {
         group.addView(notifyDetail, -1, -2);
         body.addView(group, -1, -2);
 
-        View divider = new View(this);
-        divider.setBackgroundColor(DIVIDER);
-        body.addView(divider, -1, dp(1));
+        LinearLayout systemLinks = new LinearLayout(this);
+        systemLinks.setOrientation(LinearLayout.VERTICAL);
+        systemLinks.setBackgroundColor(PANE);
+        insetDivider(systemLinks);
+        linkRow(systemLinks, "ColorOS sound effects", "Open your phone’s sound settings", true,
+                v -> Monitor.openColorOsSoundEffects(this, () -> Toast.makeText(this,
+                        "Sound effects settings unavailable", Toast.LENGTH_SHORT).show()));
+        body.addView(systemLinks, -1, -2);
 
-        Button open = new Button(this);
-        open.setText("Open ColorOS sound effects");
-        open.setTextSize(TYPE_ITEM);
-        open.setTextColor(COPPER);
-        open.setAllCaps(false);
-        open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        open.setPadding(dp(18), dp(14), dp(18), dp(14));
-        open.setMinHeight(dp(52));
-        open.setStateListAnimator(null);
-        open.setBackground(rowRipple());
-        open.setOnClickListener(v -> Monitor.openColorOsSoundEffects(this,
-                () -> Toast.makeText(this, "Sound effects settings unavailable", Toast.LENGTH_SHORT).show()));
-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-1, -2);
-        olp.topMargin = dp(12);
-        body.addView(open, olp);
+        LinearLayout learn = section(body, "LEARN MORE");
+        topic(learn, "Dolby Intelligent EQ", "How the EQ follows your music",
+                "Tap IEQ to let Dolby adjust the bass, mids and treble as the song plays. Tap it again to go back to your manual EQ."
+                + "\n\nRead the graph from left to right, from bass to treble. Above 0 dB, Dolby boosts those frequencies. Below it, Dolby turns them down."
+                + "\n\nThe line shows the combined effect of your Dolby settings. The scale zooms in so you can see small changes.");
+        topic(learn, "Dolby processing", "Surround boost, Volume leveler and LFE",
+                "Surround boost makes sounds around you and overhead stand out more."
+                + "\n\nVolume leveler narrows the gap between quiet verses and loud choruses. Try it if you often reach for the volume buttons."
+                + "\n\nOn your phone’s speakers, turn on Include LFE to hear the low-frequency effects channel when Surround boost is off. This option is hidden on Bluetooth.");
+        topic(learn, "7.1.4 visualization", "How to read the speaker map",
+                "Picture seven speakers around you and four overhead. The “.1” in 7.1.4 is a separate channel for low-frequency effects, like the rumble of thunder."
+                + "\n\nWatch the meters when a drum hits. The bar jumps up and falls back, while the dot holds the peak for a moment. The glow shows the average level of that channel."
+                + "\n\nTap 7.1.4 to fold the map away and give the EQ more room.");
 
-        TextView aboutHeading = new TextView(this);
-        aboutHeading.setText("ABOUT");
-        aboutHeading.setTextSize(TYPE_OVERLINE);
-        aboutHeading.setTextColor(MUTED);
-        aboutHeading.setLetterSpacing(.14f);
-        aboutHeading.setPadding(dp(18), dp(24), dp(18), dp(8));
-        aboutHeading.setAccessibilityHeading(true);
-        body.addView(aboutHeading, -1, -2);
-
-        View aboutTop = new View(this);
-        aboutTop.setBackgroundColor(DIVIDER);
-        body.addView(aboutTop, -1, dp(1));
-
-        LinearLayout about = new LinearLayout(this);
-        about.setOrientation(LinearLayout.VERTICAL);
-        about.setBackgroundColor(PANE);
-
+        LinearLayout about = section(body, "ABOUT");
         LinearLayout versionRow = new LinearLayout(this);
         versionRow.setOrientation(LinearLayout.HORIZONTAL);
         versionRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -237,46 +231,13 @@ public final class SettingsActivity extends Activity {
 
         insetDivider(about);
 
-        LinearLayout repoRow = new LinearLayout(this);
-        repoRow.setOrientation(LinearLayout.HORIZONTAL);
-        repoRow.setGravity(Gravity.CENTER_VERTICAL);
-        repoRow.setMinimumHeight(dp(56));
-        repoRow.setPadding(dp(18), dp(10), dp(18), dp(10));
-        repoRow.setBackground(rowRipple());
-        repoRow.setClickable(true);
-        repoRow.setFocusable(true);
-        repoRow.setContentDescription("Source code, " + REPO_LABEL);
-        repoRow.setOnClickListener(v -> {
+        linkRow(about, "Source code", REPO_LABEL, true, v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)));
             } catch (ActivityNotFoundException ignored) {
                 Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
             }
         });
-        LinearLayout repoText = new LinearLayout(this);
-        repoText.setOrientation(LinearLayout.VERTICAL);
-        TextView repoTitle = new TextView(this);
-        repoTitle.setText("Source code");
-        repoTitle.setTextSize(TYPE_ITEM);
-        repoTitle.setTextColor(WHITE);
-        repoText.addView(repoTitle, -1, -2);
-        TextView repoSub = new TextView(this);
-        repoSub.setText(REPO_LABEL);
-        repoSub.setTextSize(TYPE_CAPTION);
-        repoSub.setTextColor(MUTED);
-        repoSub.setPadding(0, dp(2), 0, 0);
-        repoSub.setSingleLine();
-        repoSub.setEllipsize(TextUtils.TruncateAt.END);
-        repoText.addView(repoSub, -1, -2);
-        repoRow.addView(repoText, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageView repoIcon = new ImageView(this);
-        repoIcon.setImageResource(drawable("studio_external"));
-        repoIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams rilp = new LinearLayout.LayoutParams(dp(18), dp(18));
-        rilp.leftMargin = dp(12);
-        repoRow.addView(repoIcon, rilp);
-        about.addView(repoRow, -1, -2);
-
         insetDivider(about);
 
         diagRow = new LinearLayout(this);
@@ -321,7 +282,6 @@ public final class SettingsActivity extends Activity {
         LinearLayout.LayoutParams dplp = new LinearLayout.LayoutParams(-1, -2);
         dplp.setMargins(dp(18), dp(2), dp(18), dp(14));
         about.addView(diagPanel, dplp);
-        body.addView(about, -1, -2);
 
         View aboutBottom = new View(this);
         aboutBottom.setBackgroundColor(DIVIDER);
@@ -370,6 +330,7 @@ public final class SettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (helpDialog != null) helpDialog.dismiss();
         activities.remove(this);
         super.onDestroy();
     }
@@ -382,6 +343,7 @@ public final class SettingsActivity extends Activity {
         updatingSwitches = true;
         try {
             if (manage.isChecked() != managing) manage.setChecked(managing);
+            lowPowerSwitch.setChecked(Studio.lowPower(this));
             boolean showChecked = wantNotif && granted;
             if (notifySwitch.isChecked() != showChecked) notifySwitch.setChecked(showChecked);
         } finally {
@@ -422,7 +384,7 @@ public final class SettingsActivity extends Activity {
         diagRow.setStateDescription(diagExpanded ? "Expanded" : "Collapsed");
         diagChevron.animate().cancel();
         float target = diagExpanded ? 180f : 0f;
-        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+        if (animate && Studio.motionEnabled(this)) {
             diagChevron.animate().rotation(target).setDuration(220).setInterpolator(ease()).start();
         } else {
             diagChevron.setRotation(target);
@@ -431,7 +393,7 @@ public final class SettingsActivity extends Activity {
         if (diagExpanded) {
             updateDiagnostics(Monitor.state());
             diagPanel.setVisibility(View.VISIBLE);
-            if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            if (animate && Studio.motionEnabled(this)) {
                 diagPanel.setAlpha(0f);
                 diagPanel.animate().alpha(1f).setDuration(200).setInterpolator(ease()).start();
             } else {
@@ -498,9 +460,131 @@ public final class SettingsActivity extends Activity {
         }
     }
 
+    private LinearLayout section(LinearLayout body, String title) {
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(TYPE_OVERLINE);
+        heading.setTextColor(MUTED);
+        heading.setLetterSpacing(.14f);
+        heading.setPadding(dp(18), dp(24), dp(18), dp(8));
+        heading.setAccessibilityHeading(true);
+        body.addView(heading, -1, -2);
+        View rule = new View(this);
+        rule.setBackgroundColor(DIVIDER);
+        body.addView(rule, -1, dp(1));
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackgroundColor(PANE);
+        body.addView(group, -1, -2);
+        return group;
+    }
+
+    private void topic(LinearLayout group, String title, String subtitle, String text) {
+        if (group.getChildCount() > 0) insetDivider(group);
+        linkRow(group, title, subtitle, false, v -> showTopic(title, text));
+    }
+
+    private void linkRow(LinearLayout group, String title, String subtitle, boolean external,
+                         View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(dp(18), dp(10), dp(18), dp(10));
+        row.setBackground(rowRipple());
+        row.setFocusable(true);
+        row.setContentDescription(title + ", " + subtitle);
+        row.setOnClickListener(click);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(this);
+        name.setText(title);
+        name.setTextSize(TYPE_ITEM);
+        name.setTextColor(WHITE);
+        labels.addView(name, -1, -2);
+        TextView hint = new TextView(this);
+        hint.setText(subtitle);
+        hint.setTextSize(TYPE_CAPTION);
+        hint.setTextColor(MUTED);
+        hint.setPadding(0, dp(2), dp(12), 0);
+        if (REPO_LABEL.equals(subtitle)) {
+            hint.setSingleLine();
+            hint.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        labels.addView(hint, -1, -2);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(drawable(external ? "studio_external" : "studio_chevron"));
+        if (!external) arrow.setRotation(-90);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow, dp(20), dp(20));
+        group.addView(row, -1, -2);
+    }
+
+    private void showTopic(String title, String text) {
+        if (helpDialog != null) helpDialog.dismiss();
+        Dialog dialog = new Dialog(this);
+        helpDialog = dialog;
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(Studio.TYPE_TITLE);
+        heading.setTextColor(WHITE);
+        heading.setTypeface(medium());
+        heading.setLetterSpacing(-.02f);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(6), 0, 0, 0);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = new Button(this);
+        close.setText("×");
+        close.setTextSize(23);
+        close.setTextColor(COPPER);
+        close.setPadding(0, 0, 0, 0);
+        close.setBackground(rowRipple());
+        close.setContentDescription("Close");
+        close.setTooltipText("Close");
+        close.setOnClickListener(v -> dialog.dismiss());
+        header.addView(close, dp(44), dp(44));
+        card.addView(header, -1, -2);
+        ScrollView scroll = new ScrollView(this);
+        TextView explanation = new TextView(this);
+        explanation.setText(text);
+        explanation.setTextSize(TYPE_ITEM);
+        explanation.setTextColor(WHITE);
+        explanation.setLineSpacing(dp(3), 1f);
+        explanation.setPadding(dp(6), dp(8), dp(6), dp(12));
+        scroll.addView(explanation, -1, -2);
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
+        dialog.setContentView(card);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(PANE);
+        surface.setCornerRadius(dp(15));
+        surface.setStroke(dp(1), Studio.BORDER);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(surface);
+        window.setElevation(dp(12));
+        window.setLayout(Math.min(dp(388), getWindow().getDecorView().getWidth() - dp(28)), -2);
+        dialog.setOnDismissListener(d -> {
+            if (helpDialog == d) helpDialog = null;
+        });
+        dialog.show();
+    }
+
     private static RippleDrawable rowRipple() {
         return new RippleDrawable(ColorStateList.valueOf(0x26d39960), null,
                 new ColorDrawable(0xffffffff));
+    }
+
+    private void switchDivider(LinearLayout parent) {
+        View rule = new View(this);
+        rule.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.topMargin = lp.bottomMargin = dp(4);
+        parent.addView(rule, lp);
     }
 
     private void insetDivider(LinearLayout parent) {

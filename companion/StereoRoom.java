@@ -40,7 +40,7 @@ final class StereoRoom extends View {
     }
 
     void setControls(int width, int level) {
-        boolean animate = isLaidOut() && isShown() && ValueAnimator.areAnimatorsEnabled();
+        boolean animate = isLaidOut() && isShown() && Studio.motionEnabled(getContext());
         if (width != surround) {
             movement.cancel();
             surround = width;
