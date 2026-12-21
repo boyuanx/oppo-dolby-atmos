@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 namespace studio {
@@ -14,11 +15,13 @@ struct ChannelMeter {
     static constexpr float kFloorDb = -108.0f;
     static constexpr float kFloorLin = 3.9810717e-6f; // 10^(-108/20)
 
-    std::atomic<uint32_t> blocks{0};
-    std::atomic<uint8_t> rms[kChannels]{};
-    std::atomic<uint8_t> peak[kChannels]{};
-    static_assert(std::atomic<uint32_t>::is_always_lock_free, "blocks must be lock-free");
-    static_assert(std::atomic<uint8_t>::is_always_lock_free, "level atomics must be lock-free");
+    // The adapter serializes readers and resets. The single audio writer
+    // publishes the block count in the upper bits, bit zero means writing.
+    std::atomic<uint64_t> revision{0};
+    std::atomic<float> meanSquare[kChannels]{};
+    std::atomic<float> peak[kChannels]{};
+    static_assert(std::atomic<uint64_t>::is_always_lock_free, "blocks must be lock-free");
+    static_assert(std::atomic<float>::is_always_lock_free, "level atomics must be lock-free");
 
     static uint8_t quantize(float amp) {
         if (!(amp > kFloorLin)) return 0;
@@ -41,34 +44,53 @@ struct ChannelMeter {
                 if (a > pk[c]) pk[c] = a;
             }
         }
+        uint64_t next = revision.load(std::memory_order_relaxed) + 2;
+        revision.store(next - 1, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_release);
         const float inv = 1.0f / static_cast<float>(frames);
         for (int c = 0; c < kChannels; ++c) {
-            rms[c].store(quantize(std::sqrt(sumSq[c] * inv)), std::memory_order_relaxed);
-            uint8_t pq = quantize(pk[c]);
-            uint8_t cur = peak[c].load(std::memory_order_relaxed);
-            while (pq > cur && !peak[c].compare_exchange_weak(
-                    cur, pq, std::memory_order_relaxed, std::memory_order_relaxed)) {
+            // Keep the newest power and the peak since the last read, even with the
+            // panel closed. Quantization is monotonic, so only readers need sqrt/log.
+            meanSquare[c].store(sumSq[c] * inv, std::memory_order_relaxed);
+            float cur = peak[c].load(std::memory_order_relaxed);
+            while (pk[c] > cur && !peak[c].compare_exchange_weak(
+                    cur, pk[c], std::memory_order_relaxed, std::memory_order_relaxed)) {
             }
         }
-        blocks.fetch_add(1, std::memory_order_release);
+        revision.store(next, std::memory_order_release);
     }
 
     void reset() {
         for (int c = 0; c < kChannels; ++c) {
-            rms[c].store(0, std::memory_order_relaxed);
+            meanSquare[c].store(0, std::memory_order_relaxed);
             peak[c].store(0, std::memory_order_relaxed);
         }
     }
 
     void snapshot(uint8_t out[kPayloadBytes]) {
-        for (int c = 0; c < kChannels; ++c) {
-            out[4 + c] = rms[c].load(std::memory_order_relaxed);
-            out[16 + c] = peak[c].exchange(0, std::memory_order_relaxed);
+        float power[kChannels], held[kChannels]{};
+        uint32_t seq;
+        for (;;) {
+            uint64_t start = revision.load(std::memory_order_acquire);
+            if (start & 1) {
+                std::this_thread::yield();
+                continue;
+            }
+            seq = static_cast<uint32_t>(start >> 1);
+            for (int c = 0; c < kChannels; ++c) {
+                power[c] = meanSquare[c].load(std::memory_order_relaxed);
+                // An overlapping write requires another read. Retain any
+                // transients already consumed by this snapshot.
+                held[c] = std::max(held[c], peak[c].exchange(0, std::memory_order_relaxed));
+            }
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (revision.load(std::memory_order_relaxed) == start) break;
         }
-        // Load blocks AFTER consuming peaks so a concurrent push() cannot pair
-        // a consumed peak with an older sequence number and drop the transient.
-        uint32_t seq = blocks.load(std::memory_order_acquire);
         std::memcpy(out, &seq, 4);
+        for (int c = 0; c < kChannels; ++c) {
+            out[4 + c] = quantize(std::sqrt(power[c]));
+            out[16 + c] = quantize(held[c]);
+        }
     }
 
     static bool parseRequest(const void* data, size_t size) {

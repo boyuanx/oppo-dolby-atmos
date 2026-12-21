@@ -64,15 +64,9 @@ public:
 
     Path prepare(const float* src, int frames, Clock::time_point now = Clock::now()) {
         if (hint != 0 && now >= hintExpires) hint = 0;
-        if (hasNonFront(src, frames)) {
+        if (hint == 12 || hasNonFront(src, frames)) {
             dolbyLatched = true;
             if (hint == 2 && (stereoEnteredDirect || now >= stereoGraceUntil)) hint = 0;
-            drainFrames = kDrainFrames;
-            ++dolbyBlocks;
-            return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
-        }
-        if (hint == 12) {
-            dolbyLatched = true;
             drainFrames = kDrainFrames;
             ++dolbyBlocks;
             return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;

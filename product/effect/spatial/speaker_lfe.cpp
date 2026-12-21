@@ -2,7 +2,7 @@
 #include "effect_port.h"
 #include "speaker_lfe.h"
 #include "bluetooth_route.h"
-#include "channel_meter.h"
+#include "live_eq.h"
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <android/log.h>
 #include <dlfcn.h>
@@ -19,6 +19,12 @@ extern "C" binder_exception_t destroyEffect(const Effect&);
 namespace {
 struct Backend {
     void* handle = dlopen("libswspatializeraidl.so", RTLD_NOW | RTLD_LOCAL);
+    using Init = void* (*)(void*, void*);
+    using Shutdown = void (*)(void*);
+    Init init = handle ? reinterpret_cast<Init>(dlsym(handle, "dap_cpdp_init")) : nullptr;
+    Shutdown shutdown = handle ? reinterpret_cast<Shutdown>(dlsym(handle, "dap_cpdp_shutdown")) : nullptr;
+    studio::LiveEq::Getter gains = handle ? reinterpret_cast<studio::LiveEq::Getter>(
+            dlsym(handle, "dap_cpdp_vis_bands_get")) : nullptr;
     decltype(&queryEffect) query = handle ? reinterpret_cast<decltype(query)>(dlsym(handle, "queryEffect")) : nullptr;
     decltype(&createEffect) create = handle ? reinterpret_cast<decltype(create)>(dlsym(handle, "createEffect")) : nullptr;
     decltype(&destroyEffect) destroy = handle ? reinterpret_cast<decltype(destroy)>(dlsym(handle, "destroyEffect")) : nullptr;
@@ -124,6 +130,7 @@ class Adapter final : public IEffectDelegator {
     Effect original;
     std::mutex control;
     studio::ChannelMeter meter;
+    studio::LiveEq live;
     std::unique_ptr<Bridge> bridge;
     Parameter::Common config;
     studio::SpeakerMix route;
@@ -151,6 +158,7 @@ class Adapter final : public IEffectDelegator {
         std::lock_guard guard(control);
         std::unique_lock<std::mutex> block;
         if (bridge) block = std::unique_lock(bridge->audio);
+        studio::LiveEq::Scope scope(live);
         auto result = out ? original->reopen(out) : original->close();
         if (!result.isOk()) return result;
         if (bridge) {
@@ -162,7 +170,10 @@ class Adapter final : public IEffectDelegator {
         if (out) {
             route.bluetooth = 0;
             negotiate(out);
-        } else route = {};
+        } else {
+            live.clear();
+            route = {};
+        }
         return result;
     }
 public:
@@ -175,6 +186,7 @@ public:
                 OpenEffectReturn* out) override {
         std::lock_guard guard(control);
         if (bridge) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        studio::LiveEq::Scope scope(live);
         auto result = original->open(c, specific, out);
         if (result.isOk()) {
             config = c;
@@ -191,6 +203,7 @@ public:
         auto next = route;
         auto action = update(next, p);
         if (action == Action::Invalid) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+        studio::LiveEq::Scope scope(live);
         auto result = (action == Action::Local || action == Action::Bluetooth) ? Result::ok() : original->setParameter(p);
         if (result.isOk()) {
             if (p.getTag() == Parameter::common) config = p.get<Parameter::common>();
@@ -230,11 +243,20 @@ public:
         }
         if (ext) {
             std::optional<DefaultExtension> req;
-            if (!ext->extension.getParcelable(&req) && req
-                    && studio::ChannelMeter::parseRequest(req->bytes.data(), req->bytes.size())) {
+            if (ext->extension.getParcelable(&req) || !req) return original->getParameter(id, out);
+            auto key = studio::LiveEq::request(req->bytes.data(), req->bytes.size());
+            if (key || studio::ChannelMeter::parseRequest(req->bytes.data(), req->bytes.size())) {
                 if (!out) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
                 DefaultExtension rep;
-                meter.writeReply(rep.bytes);
+                {
+                    // Serialize peak consumption with other readers and resets.
+                    // The audio processing thread never takes this control lock.
+                    std::lock_guard guard(control);
+                    if (key) {
+                        bool ieq = bridge && route.profile >= 4 && route.profile <= 7;
+                        live.reply(key, meter, rep.bytes, ieq ? backend().gains : nullptr);
+                    } else meter.writeReply(rep.bytes);
+                }
                 VendorExtension v;
                 if (v.extension.setParcelable(rep) != STATUS_OK)
                     return Result::fromExceptionCode(EX_ILLEGAL_STATE);
@@ -247,6 +269,7 @@ public:
     }
     Result command(CommandId id) override {
         std::lock_guard guard(control);
+        studio::LiveEq::Scope scope(live);
         if (!bridge) return original->command(id);
         std::lock_guard block(bridge->audio);
         if (id == CommandId::START && bridge->port.stop)
@@ -270,10 +293,23 @@ public:
 };
 }
 
+// The pinned renderer is a local dependency of this adapter. Observe its
+// lifetime calls only. PCM processing and all parameter setters stay untouched.
+extern "C" void* dap_cpdp_init(void* info, void* memory) {
+    void* state = backend().init(info, memory);
+    studio::LiveEq::initialized(state);
+    return state;
+}
+extern "C" void dap_cpdp_shutdown(void* state) {
+    studio::LiveEq::retiring(state);
+    backend().shutdown(state);
+}
+
 extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) {
     return backend().query ? backend().query(id, out) : EX_ILLEGAL_STATE;
 }
 extern "C" binder_exception_t createEffect(const AudioUuid* id, Effect* out) {
+    if (!backend().init || !backend().shutdown) return EX_ILLEGAL_STATE;
     if (!id || !out || !backend().create || !backend().destroy) return EX_ILLEGAL_ARGUMENT;
     Effect e;
     int version = 0;

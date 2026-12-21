@@ -18,7 +18,10 @@ FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
-LFE_PIN = "09a7fa2e73624031d42a219e8d5872bdabdac5cae2274b7a843a187ad49ac5f2"
+LFE_PIN = "fbb7fd6ff725c2cc2aafba3dc6e9ce8ebd946eec181eca89355ca4450cd23863"
+LFE_PIN_V9 = "2cf7bc8615d4536b6c0b4047b7aa41bf7b5787866db9a249c101d838ad3a6516"
+LFE_PIN_V8 = "5e2a969cc3032d0b04cb0365a7add4c9aeec41e3289350f13bf50452f6fff85e"
+LFE_PIN_V7 = "09a7fa2e73624031d42a219e8d5872bdabdac5cae2274b7a843a187ad49ac5f2"
 LFE_LIB = "libstudiolfe.so"
 
 
@@ -55,7 +58,7 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
             script = repin(script, speaker.BASE, sha(files[name]))
             if lfe is not None:
                 files[LFE_LIB] = lfe.read_bytes()
-                if sha(files[LFE_LIB]) != LFE_PIN:
+                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V9, LFE_PIN_V8, LFE_PIN_V7):
                     raise ValueError("Unexpected speaker LFE library")
                 script = repin(script, "lib=libswspatializeraidl.so", "lib=" + LFE_LIB)
                 script = repin(script, 'needed="libswspatializeraidl.so',
