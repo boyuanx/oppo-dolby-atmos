@@ -105,6 +105,7 @@ jobs:
             product/effect/parametric_test.cpp \
             product/effect/spatial/bluetooth_route_test.cpp \
             product/effect/spatial/channel_meter_test.cpp \
+            product/effect/spatial/live_eq_test.cpp \
             product/effect/spatial/speaker_lfe_test.cpp \
             product/effect/spatial/bluetooth_render_test.cpp \
             product/effect/spatial/bridge_test.cpp \

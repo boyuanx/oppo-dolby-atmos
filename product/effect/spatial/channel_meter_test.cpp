@@ -94,6 +94,57 @@ static void testPushAndPeakHold() {
     }
 }
 
+// No reads while hidden. Reopening must report the latest RMS and the largest
+// quantized peak since the previous read, including a transient in the first block.
+static void testDelayedRead() {
+    using M = studio::ChannelMeter;
+    M meter;
+    uint8_t expected[M::kChannels]{}, snap[M::kPayloadBytes]{};
+    float frame[M::kChannels]{};
+    for (int i = 0; i < 1000; ++i) {
+        for (int c = 0; c < M::kChannels; ++c) {
+            frame[c] = (c % 2 ? -1.f : 1.f) * (1000 - i) / (1000.f * (c + 1));
+            expected[c] = std::max(expected[c], M::quantize(std::fabs(frame[c])));
+        }
+        meter.push(frame, 1);
+    }
+    meter.snapshot(snap);
+    for (int c = 0; c < M::kChannels; ++c) {
+        assert(snap[4 + c] == M::quantize(std::sqrt(frame[c] * frame[c])));
+        assert(snap[16 + c] == expected[c]);
+    }
+}
+
+static void testConcurrentSnapshots() {
+    using M = studio::ChannelMeter;
+    M meter;
+    std::atomic<bool> started{false};
+    std::thread writer([&] {
+        while (!started.load()) std::this_thread::yield();
+        float frame[M::kChannels];
+        for (int i = 1; i <= 20000; ++i) {
+            std::fill_n(frame, M::kChannels, i % 2 ? 0.5f : 0.125f);
+            meter.push(frame, 1);
+        }
+    });
+    uint32_t seq = 0;
+    started.store(true);
+    while (seq < 20000) {
+        uint8_t snap[M::kPayloadBytes];
+        meter.snapshot(snap);
+        uint32_t previous = seq;
+        std::memcpy(&seq, snap, 4);
+        assert(seq >= previous);
+        uint8_t rms = M::quantize(!seq ? 0.f : seq % 2 ? 0.5f : 0.125f);
+        uint8_t peak = seq == previous ? 0 : seq - previous > 1 ? M::quantize(0.5f) : rms;
+        for (int c = 0; c < M::kChannels; ++c) {
+            assert(snap[4 + c] == rms);
+            assert(snap[16 + c] == peak);
+        }
+    }
+    writer.join();
+}
+
 static void testWireFormat() {
     using M = studio::ChannelMeter;
     M meter;
@@ -153,6 +204,8 @@ static void testWireFormat() {
 int main() {
     testQuantize();
     testPushAndPeakHold();
+    testDelayedRead();
+    testConcurrentSnapshots();
     testWireFormat();
     std::puts("channel_meter_test passed");
     return 0;

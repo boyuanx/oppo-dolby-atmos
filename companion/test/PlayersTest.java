@@ -39,6 +39,9 @@ public final class PlayersTest {
         if (!Players.bluetooth(new BufferedReader(new StringReader(bt)), 42, true, 10061, 645081)
                 || !Players.bluetooth(new BufferedReader(new StringReader(bt.replace("SPATIALIZER", "MIXER"))), 42, false, 10061, 645081))
             throw new AssertionError("Missed A2DP");
+        String tabbed = bt.replace("61 yes 27630/ 10061 645081 45 A", "S\t61\tyes\t27630/10061\t645081\t45 A");
+        if (!Players.bluetooth(new BufferedReader(new StringReader(tabbed)), 42, true, 10061, 645081))
+            throw new AssertionError("Missed active row with tabs and no space after slash");
         String mixer = bt.replace("SPATIALIZER", "MIXER");
         String oppo = " Effect ID 19:\n - name: OplusAudioX\n";
         for (String dump : new String[]{mixer + oppo, mixer.replace(" Effect ID", oppo + " Effect ID"),
@@ -73,7 +76,8 @@ public final class PlayersTest {
                 bt.replace("0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)", "0x82 (AUDIO_DEVICE_OUT_SPEAKER, AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)"))),
                 42, true, 10061, 645081))
             throw new AssertionError("Unexpected multi-device match");
-        for (String wrong : new String[]{bt.replace("42", "43"), bt.replace("645081", "645082"), bt.replace("Tracks:1", "Tracks:2"),
+        for (String wrong : new String[]{bt.replace("42", "43"), bt.replace("645081", "645082"),
+                bt.replace("645081", "0645081"), bt.replace("10061", "010061"), bt.replace("Tracks:1", "Tracks:2"),
                 bt.replace("BLUETOOTH_A2DP", "SPEAKER"), bt.replace("SPATIALIZER", "MIXER"),
                 bt.replace("Effect ID", "Local log:\n Effect ID")})
             if (Players.bluetooth(new BufferedReader(new StringReader(wrong)), 42, true, 10061, 645081))

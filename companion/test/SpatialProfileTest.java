@@ -1,5 +1,7 @@
 package local.audio.atmos;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -8,6 +10,31 @@ import java.util.UUID;
 final class SpatialProfileTest {
     private static void check(boolean ok) {
         if (!ok) throw new AssertionError();
+    }
+
+    private static void checkLiveEqPayload() {
+        check(SpatialProfile.LIVE_EQ_METER_BYTES == 72);
+        check(SpatialProfile.liveEqGains(null) == null);
+        check(SpatialProfile.liveEqGains(new byte[28]) == null);
+        check(SpatialProfile.liveEqGains(new byte[73]) == null);
+        byte[] sample = new byte[72];
+        ByteBuffer payload = ByteBuffer.wrap(sample).order(ByteOrder.LITTLE_ENDIAN);
+        check(SpatialProfile.liveEqGains(sample) == null);
+        payload.putInt(28, 1).putShort(32, (short) -192).putShort(70, (short) 576);
+        short[] gains = SpatialProfile.liveEqGains(sample);
+        check(gains != null && gains.length == 20);
+        check(gains[0] == -192 && gains[1] == 0 && gains[19] == 576);
+        // The same Dolby adjustments must survive silent and full-scale meter readings.
+        for (int level : new int[]{0, 64, 128, 255}) {
+            java.util.Arrays.fill(sample, 4, SpatialProfile.METER_BYTES, (byte) level);
+            check(java.util.Arrays.equals(gains, SpatialProfile.liveEqGains(sample)));
+        }
+        payload.putShort(32, (short) -193);
+        check(SpatialProfile.liveEqGains(sample) == null);
+        payload.putShort(32, (short) 0).putShort(70, (short) 577);
+        check(SpatialProfile.liveEqGains(sample) == null);
+        payload.putShort(70, (short) 0).putInt(28, 257);
+        check(SpatialProfile.liveEqGains(sample) == null);
     }
 
     public static void main(String[] args) throws Exception {
@@ -80,6 +107,17 @@ final class SpatialProfileTest {
         check(SpatialProfile.NATIVE_ROUTE_HASH_V4.length() == 64);
         check(SpatialProfile.NATIVE_ROUTE_HASH_V3.length() == 64);
         check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH));
+        check(SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH));
+        check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V9));
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V9) == 12);
+        check(!SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V9));
+        check(!SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V8));
+        check(!SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V7));
+        check(!SpatialProfile.hasLiveEq(""));
+        check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V8));
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V8) == 12);
+        check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V7));
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V7) == 12);
         check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V6));
         check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V5));
         check(!SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V4));
@@ -108,6 +146,7 @@ final class SpatialProfileTest {
         check(SpatialProfile.bluetoothHint(12, "") == 0);
         check(new SpatialProfile().apply(8, true) == SpatialProfile.FAILED);
         check(new SpatialProfile().apply(-2, true) == SpatialProfile.FAILED);
+        checkLiveEqPayload();
         System.out.println("Spatial profile tests passed");
     }
 }

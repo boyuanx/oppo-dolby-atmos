@@ -1,5 +1,11 @@
 package local.audio.atmos;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+
 public final class ChannelMixTest {
     private static void check(boolean ok) {
         if (!ok) throw new AssertionError();
@@ -18,7 +24,49 @@ public final class ChannelMixTest {
         check(ChannelMix.decode(text).encode().equals(new ChannelMix().encode()));
     }
 
-    public static void main(String[] args) {
+    private static RootEngine.RootCurve rootCurve(RootEngine.RootCurve previous, int[] levels,
+                                                  int preamp, String record) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        for (int level : levels) out.writeShort(level);
+        out.writeShort(preamp);
+        out.writeUTF(record);
+        return RootEngine.readCurve(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())),
+                levels.length, previous);
+    }
+
+    private static void rootCache() throws IOException {
+        ChannelMix mix = new ChannelMix(31);
+        int[] levels = new int[31];
+        levels[17] = 600;
+        levels[18] = 850;
+        String record = mix.encode();
+        RootEngine.RootCurve first = rootCurve(null, levels, 0, record);
+        ChannelMix.Effective effective = first.effective();
+        RootEngine.RootCurve same = rootCurve(first, levels.clone(), 0, record);
+        check(same == first && same.effective() == effective);
+        check(same.trim() == -ChannelMix.headroom(levels));
+
+        RootEngine.RootCurve trimmed = rootCurve(first, levels, -1500, record);
+        check(trimmed != first && trimmed.trim() == -1500 && trimmed.effective().trim(0) == -1500);
+        mix.setMuted(0, true);
+        mix.setAttenuation(0, -300);
+        RootEngine.RootCurve remixed = rootCurve(first, levels, 0, mix.encode());
+        check(remixed != first && remixed.effective().muted(0) && !effective.muted(0));
+        check(remixed.effective().trim(0) == effective.trim(0) - 300);
+        levels[17] = 0;
+        check(rootCurve(first, levels, 0, record).trim() == -950);
+        check(rootCurve(first, new int[5], 0, new ChannelMix(5).encode()).trim() == 0);
+
+        try {
+            rootCurve(first, levels, 0, record + ",");
+            throw new AssertionError("Invalid cached mix record accepted");
+        } catch (IllegalArgumentException expected) {
+            // Expected.
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
         String[] names = "FL FR FC LFE BL BR SL SR TFL TFR TBL TBR".split(" ");
         check(ChannelMix.MASK == 0x2d63f && ChannelMix.CHANNELS == names.length);
         for (int i = 0; i < names.length; i++) check(names[i].equals(ChannelMix.name(i)));
@@ -96,5 +144,6 @@ public final class ChannelMixTest {
         invalid(() -> pro.effective(cuts, 0));
         flat(pro.encode());
         check(ChannelMix.decode(record, 31).encode().equals(new ChannelMix(31).encode()));
+        rootCache();
     }
 }

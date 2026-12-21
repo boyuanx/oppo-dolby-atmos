@@ -18,7 +18,16 @@ public final class ResponseViewTest {
         logFrequencyInterpolationAndClamp();
         baseSubtractionAndProClamp();
         invalidInputs();
+        liveEqScale();
+        liveTrace();
         meterLevelCompensation();
+        peakHold();
+        check(Studio.meterDelayMs(false, true, false) == 40, "Normal map cadence");
+        check(Studio.meterDelayMs(false, false, false) == 120, "Normal folded cadence");
+        check(Studio.meterDelayMs(false, true, true) == 100, "Low power map cadence");
+        check(Studio.meterDelayMs(false, false, true) == 200, "Low power folded cadence");
+        check(Studio.meterDelayMs(true, true, true) == 250, "Keep idle backoff in low power");
+        check(Studio.meterDelayMs(true, false, false) == 250, "Keep normal idle backoff");
         System.out.println("Response view tests passed");
     }
 
@@ -86,6 +95,82 @@ public final class ResponseViewTest {
         check(ResponseView.resample(hz, total, null, null, false) == null, "null newHz");
         check(ResponseView.resample(new int[0], new float[0], hz, null, false) == null, "empty oldHz");
         check(ResponseView.resample(hz, new float[]{0f}, hz, null, false) == null, "mismatched lengths");
+    }
+
+    private static void liveTrace() {
+        ResponseView.LiveTrace trace = new ResponseView.LiveTrace();
+        ResponseView.LiveTrace folded = new ResponseView.LiveTrace();
+        short[] sample = new short[20];
+        sample[0] = -32;
+        check(trace.update(sample, 0), "First frame draws immediately");
+        near(trace.db[0], -2, 0, "No ramp from silence");
+        folded.update(sample, 0);
+        sample[0] = 32;
+        trace.update(sample, 40);
+        check(trace.db[0] > -1 && trace.db[0] < 1, "Immediate partial response");
+        trace.update(sample, 80);
+        trace.update(sample, 120);
+        folded.update(sample, 120);
+        near(trace.db[0], folded.db[0], .0001f, "Consistent at both polling rates");
+        trace.update(sample, 160);
+        check(trace.db[0] > 1.6f && trace.db[0] < 2, "Over 90% settled without overshoot");
+        near(trace.db[1], 0, 0, "No spill into adjacent bands");
+        trace.update(sample, 600);
+        check(!trace.update(sample, 640), "Stable input stops redrawing");
+        check(trace.update(null, 680) && !trace.available, "Clear stale data");
+        sample[0] = -16;
+        trace.update(sample, 720);
+        near(trace.db[0], -1, 0, "No history from previous route");
+    }
+
+    private static void liveEqScale() {
+        near(ResponseView.zoomRange(3, 6, .5f), 4, .0001f, "Halfway in pixels per dB");
+        near(ResponseView.zoomRange(6, 3, 1), 3, 0, "Zoom ends at exact scale");
+        near(ResponseView.zoomRange(4, 8, 0), 4, 0, "Retarget from displayed scale");
+        near(ResponseView.tickOpacity(1, 12, 72, 16), 0, 0, "Hide crowded odd labels");
+        near(ResponseView.tickOpacity(2, 12, 72, 16), 1, 0, "Keep spaced labels");
+        near(ResponseView.tickOpacity(4, 12, 60, 16), 0, 0, "Clear endpoint labels");
+        near(ResponseView.liveGainDb((short) -34), -2.125f, 0f, "Signed fractional cut");
+        near(ResponseView.liveGainDb((short) 9), .5625f, 0f, "Fractional boost");
+        near(ResponseView.liveFrequencyPosition(47), 0f, 0f, "First measured band at left edge");
+        near(ResponseView.liveFrequencyPosition(19688), 1f, 0f, "Last measured band at right edge");
+        near(ResponseView.liveFrequencyPosition(2000) - ResponseView.liveFrequencyPosition(200),
+                ResponseView.liveFrequencyPosition(10000) - ResponseView.liveFrequencyPosition(1000),
+                .0001f, "Equal spacing per decade");
+        ResponseView.LiveScale scale = new ResponseView.LiveScale();
+        short[] quiet = {0, 9, -34};
+        check(scale.update(quiet, 0) == 3, "Zoom into small changes");
+        check(scale.update(new short[]{-48}, 40) == 4, "Leave space for a cut");
+        check(scale.update(new short[]{45}, 2100) == 4, "Avoid switching near the boundary");
+        check(scale.update(new short[]{576}, 2200) == 40, "Show a +36 dB boost immediately");
+        check(scale.update(quiet, 4199) == 40, "Hold the peak scale");
+        check(scale.update(quiet, 4200) == 3, "Recover on repeated identical samples");
+        check(scale.update(new short[]{-192}, 4300) == 15, "Show a −12 dB cut");
+        check(scale.update(null, 4400) == 3, "Clear scale on stale data");
+        check(scale.update(quiet, 4500) == 3, "New session starts fresh");
+    }
+
+    private static void peakHold() {
+        SpeakerMap.PeakMeter meter = new SpeakerMap.PeakMeter();
+        meter.sample(0.9f);
+        meter.sample(0.2f);
+        check(meter.step(100, 0.016f), "Transient starts animation");
+        near(meter.bar, 0.9f, 0f, "First frame reaches the peak");
+        near(meter.marker, meter.bar, 0f, "Marker starts at the bar tip");
+        meter.step(200, 0.1f);
+        check(meter.bar < meter.marker, "Bar releases while marker holds");
+        meter.sample(0.8f);
+        meter.step(240, 0.04f);
+        near(meter.bar, 0.8f, 0f, "Lower peak lifts the bar");
+        meter.step(549, 0.1f);
+        near(meter.marker, 0.9f, 0f, "Lower peak leaves the hold unchanged");
+        meter.step(570, 0.021f);
+        check(meter.marker < 0.9f && meter.marker >= meter.bar, "Marker releases after hold");
+        for (int i = 1; i <= 15; i++) meter.step(570 + i * 100, 0.1f);
+        check(!meter.step(2100, 0.03f), "Silence stops animation");
+        meter.sample(1f);
+        meter.clear();
+        check(!meter.step(2200, 0.1f), "Clearing discards pending peaks");
     }
 
     private static void meterLevelCompensation() {
