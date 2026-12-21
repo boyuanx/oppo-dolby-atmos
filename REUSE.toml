@@ -1,0 +1,13 @@
+version = 1
+
+# Attach the notice to original source without changing pinned or generated files.
+# See NOTICE.md for third-party exclusions, including trademarks and patch context.
+[[annotations]]
+path = [
+    "**/*.java", "**/*.aidl", "**/*.c", "**/*.cpp", "**/*.h", "**/*.inc",
+    "**/*.sh", "**/*.py", "**/*.go", "**/*.js", "**/*.cil", "**/*.rc",
+    "**/AndroidManifest.xml", "product/effect/spatial/framework/Overlap.xml",
+    "product/effect/studio_module/module.prop", ".github/workflows/ci.yml",
+]
+SPDX-FileCopyrightText = "2026 boyuanx"
+SPDX-License-Identifier = "MPL-2.0"

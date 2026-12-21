@@ -79,3 +79,7 @@ python3 -B -m unittest discover -s module
 [Studio design](companion/DESIGN.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
 
 </details>
+
+## License
+
+Copyright © 2026 boyuanx. The original source code is licensed under the [Mozilla Public License 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for third-party components and trademarks. The license does not grant permission to redistribute vendor libraries or firmware.
