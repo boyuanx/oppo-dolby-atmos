@@ -9,23 +9,25 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
 </div>
 
 <p align="center">
-  <img src="docs/images/studio-stereo.png" alt="Studio Stereo view with Dolby Mobile and inline Save" width="260" />
+  <img src="docs/images/studio-stereo.png" alt="Studio stereo view with Dolby Mobile controls and a 10-band EQ" width="260" />
   &nbsp;&nbsp;
-  <img src="docs/images/studio-714.png" alt="Studio 7.1.4 view with the 12-channel speaker map and Dolby Intelligent EQ" width="260" />
+  <img src="docs/images/studio-714.png" alt="Studio 7.1.4 speaker map and 20-band live EQ curve" width="260" />
   &nbsp;&nbsp;
-  <img src="docs/images/studio-settings.png" alt="Studio Settings and expanded Diagnostics readout" width="260" />
+  <img src="docs/images/studio-settings.png" alt="Studio 1.0.0 Settings with Low power, Learn more and Diagnostics" width="260" />
 </p>
 
 <p align="center">
   <sub><strong>Stereo &amp; Dolby Mobile</strong> &nbsp;·&nbsp; <strong>7.1.4 &amp; Dolby Atmos</strong> &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong></sub>
 </p>
 
+[Studio 1.0.0 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
+
 ## Tune your music with Studio
 
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
 - **Stereo** — Adjust surround and bass with Dolby Mobile.
-- **Dolby Atmos** — Fine-tune individual channels and save Surround, Leveler and Intelligent EQ with each preset. With the matching adapter, you can watch all 12 channels on the live meters.
+- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt10 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
 - **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
 
 The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
@@ -59,8 +61,8 @@ You’ll need the original codec XML from your OPPO and the matching Xiaomi.eu 1
 
 ### Add Studio (optional)
 
-1. [Install the Studio module](product/effect/studio_module/README.md). Choose the base package for EQ or the combined package with the LFE adapter for the Dolby spatializer and live meters. You can also [try the EQ for one boot](product/effect/README.md).
-2. [Build and install the Studio app](companion/README.md), then open it and grant KernelSU access.
+1. [Build and install Studio 1.0.0](companion/README.md), then open it and grant KernelSU access.
+2. [Install the Studio module](product/effect/studio_module/README.md). Choose the base package for EQ or the combined package with the bt10 adapter for the Dolby spatializer, live meters and live EQ. You can also [try the EQ for one boot](product/effect/README.md).
 3. Play a song and save your first preset. Bluetooth, USB-C and wired headphones share the same presets.
 
 <details>

@@ -1,0 +1,30 @@
+# Changelog
+
+This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
+
+## Unreleased
+
+## 1.0.0 (2026-12-20)
+
+Studio 1.0.0 establishes the current feature set as the baseline for future releases. The Android app uses version code 68. The decoder and Studio modules keep their own versions.
+
+### Listening and presets
+
+- Studio switches between stereo and Dolby Atmos settings as tracks change. Headphones and the phone speaker keep separate settings.
+- Choose a 5, 10 or 31-band EQ with automatic headroom. Save presets and share them as JSON.
+- Adjust Surround and Bass for stereo, or tune individual channels in a 7.1.4 mix.
+- For Atmos playback, choose Dolby Intelligent EQ (IEQ), Surround boost and Volume leveler. Include LFE is available on the built-in speakers.
+
+### Live views
+
+- The speaker map shows levels and held peaks for the 12 channels entering the spatializer.
+- With IEQ enabled, the graph shows Dolby’s combined adjustments across 20 frequency bands. The scale adapts as the music changes. The curve fades to zero on pause and rises again on resume.
+
+### Settings
+
+- Low power reduces animation and refreshes the live displays less often. It is off by default and leaves audio processing unchanged.
+- Learn more explains IEQ, Dolby processing and the speaker map. Diagnostics shows the decoder, spatializer, EQ, active stream and output route.
+
+### Compatibility
+
+Live EQ requires the [bt10 adapter](product/effect/studio_module/README.md). Update the [Studio app](companion/README.md) before activating bt10. See the [tested configuration](README.md#before-you-install) for firmware and root requirements.

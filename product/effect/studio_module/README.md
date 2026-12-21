@@ -4,7 +4,7 @@ This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
 The base package installs the Studio 0.21 EQ effect. The combined package
 adds the tested system spatializer and its recovery monitor. Both use the
 same module ID and work alongside the separate Atmos decoder module. Use
-the [Studio 0.31.0 companion](../../../companion/README.md) for profile controls.
+the [Studio 1.0.0 companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
@@ -60,8 +60,8 @@ and is incompatible with `--lfe`. See the [speaker comparison](../../../evidence
 
 ## Installation and status
 
-**Update Studio before activating a new adapter.** Install Studio 0.31.0
-or a compatible newer APK before activating bt10. Studio 0.31.0 also recognizes
+**Update Studio before activating a new adapter.** Install Studio 1.0.0
+or a compatible newer APK before activating bt10. Studio 1.0.0 also recognizes
 bt7 through bt9 for channel meters and routing. Live EQ requires bt10. Older APKs that do not recognize the adapter digest disable live
 meters and explicit headphone routing hints.
 

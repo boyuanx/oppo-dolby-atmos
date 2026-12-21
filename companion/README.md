@@ -1,4 +1,4 @@
-# Studio
+# Studio 1.0.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -27,7 +27,7 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Dolby Live EQ
 
-With Studio 0.31.0 and the [bt10 adapter](../product/effect/studio_module/README.md),
+With Studio 1.0.0 and the [bt10 adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
@@ -42,7 +42,7 @@ gain requests. An unavailable or stale reading clears the trace.
 
 ## Output settings
 
-Studio 0.30.4 shows the media output as an icon beside the app name while
+Studio shows the media output as an icon beside the app name while
 playing and paused (with the output name as its accessibility label and
 tooltip). Bluetooth, USB and Wired headphones share one settings bank
 (`power`, `Bass`, `Surround`, EQ modes, curves, presets, channel adjustments
@@ -180,7 +180,7 @@ After editing a saved or loaded preset, choose **Presets → Update · [name]** 
 
 ## Playback
 
-Studio 0.26.3 disables the insert on an explicit pause and holds it for
+Studio disables the insert on an explicit pause and holds it for
 up to five seconds for the same automatically followed AudioTrack. Reuse
 requires matching player, session, process, device, attributes and format.
 A resume rechecks control and stream configuration and resends settings.
