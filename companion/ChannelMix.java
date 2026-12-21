@@ -1,5 +1,7 @@
 package local.audio.atmos;
 
+import java.util.Arrays;
+
 /** Per-channel settings for the native Android 7.1.4 output mask. All gains are millibels. */
 final class ChannelMix {
     // AudioFormat.CHANNEL_OUT_7POINT1POINT4 >> 2, in ascending native bit order.
@@ -94,6 +96,7 @@ final class ChannelMix {
         for (int mb : levelsMb) checked(mb, -1500, 1500);
         Effective result = new Effective(bands);
         int shared = checked(preampMb, -1500, 0);
+        int[] requiredHeadroom = new int[CHANNELS];
         // Include muted channels so toggling mute cannot change any other channel's gain.
         for (int ch = 0; ch < CHANNELS; ch++) {
             result.muted[ch] = muted[ch];
@@ -101,7 +104,10 @@ final class ChannelMix {
                 int level = levelsMb[band] + overlays[ch][band];
                 result.levels[ch][band] = bands == 31 ? Math.max(-1500, Math.min(1500, level)) : level;
             }
-            shared = Math.min(shared, -headroom(result.levels[ch]) - attenuation[ch]);
+            int previous = 0;
+            while (previous < ch && !Arrays.equals(result.levels[previous], result.levels[ch])) previous++;
+            requiredHeadroom[ch] = previous == ch ? headroom(result.levels[ch]) : requiredHeadroom[previous];
+            shared = Math.min(shared, -requiredHeadroom[ch] - attenuation[ch]);
         }
         result.sharedTrim = shared;
         for (int ch = 0; ch < CHANNELS; ch++) result.trims[ch] =

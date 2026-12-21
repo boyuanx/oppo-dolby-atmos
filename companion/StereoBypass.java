@@ -7,10 +7,15 @@ import android.util.Log;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Temporarily control the existing OPPO output insert only while it shares Studio's mixer. */
 final class StereoBypass implements AutoCloseable {
     private static final UUID OPPO = UUID.fromString("41f6c0f4-5d8f-11ec-bf63-0242ac130002");
+    private static final Pattern EFFECT_ID = Pattern.compile("Effect ID [0-9]+:");
+    // Session zero, IDLE, registered, external, disabled, unsuspended.
+    private static final Pattern IDLE_EFFECT = Pattern.compile("00000\\s+000\\s+y\\s+n\\s+n\\s+n");
     private AudioEffect held;
     private long nextCheck;
 
@@ -24,6 +29,8 @@ final class StereoBypass implements AutoCloseable {
     static final class Probe {
         private final String studioLine;
         private final int idleId;
+        private final Matcher effectId = EFFECT_ID.matcher("");
+        private final Matcher idleEffect;
         private boolean mixer, single, studio, idle;
         private int id = -1, oppo = -1;
         int result = -1;
@@ -31,6 +38,7 @@ final class StereoBypass implements AutoCloseable {
         Probe(int studioId, int idleId) {
             studioLine = "Effect ID " + studioId + ":";
             this.idleId = idleId;
+            idleEffect = idleId > 0 ? IDLE_EFFECT.matcher("") : null;
         }
 
         void accept(String line) {
@@ -51,13 +59,12 @@ final class StereoBypass implements AutoCloseable {
                 idle = false;
                 id = -1;
                 if (line.equals(studioLine)) studio = true;
-                else if (line.matches("Effect ID [0-9]+:"))
-                    id = Integer.parseInt(line.substring(10, line.length() - 1));
+                else if (effectId.reset(line).matches())
+                    id = Integer.parseInt(line, 10, line.length() - 1, 10);
             } else if (line.equals("- name: OplusAudioX")) {
                 if (idleId < 0 || (id == idleId && idle)) oppo = id;
-            } else if (id == idleId && id > 0 && line.startsWith("00000 ")) {
-                // Session zero, IDLE, registered, external, disabled, unsuspended.
-                idle = line.matches("00000\\s+000\\s+y\\s+n\\s+n\\s+n");
+            } else if (idleEffect != null && id == idleId && line.startsWith("00000 ")) {
+                idle = idleEffect.reset(line).matches();
             }
             if (single && studio && oppo > 0) result = oppo;
         }

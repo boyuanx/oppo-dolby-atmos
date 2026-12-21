@@ -12,6 +12,13 @@ final class Players {
     private static final Pattern TRACK = Pattern.compile(
             "type:android\\.media\\.AudioTrack +u/pid:(\\d+)/(\\d+) +state:(started|paused) +"
             + "attr:AudioAttributes: +usage=USAGE_MEDIA +.* +sessionId:(\\d+)\\b");
+    private static final Pattern TRACK_KEY = Pattern.compile(
+            "AudioPlaybackConfiguration piid:[0-9]+ deviceIds:\\[[0-9]+\\] .*FormatInfo\\{.*\\}");
+    private static final Pattern ACTIVE_ROW = Pattern.compile(
+            "(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*(-?[0-9]+)\\s+(-?[0-9]+)\\s+.*");
+    private static final Pattern HEADPHONE_OUTPUT = Pattern.compile(
+            "Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_(BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?"
+            + "|BLE_(HEADSET|SPEAKER)|USB_(HEADSET|DEVICE)|WIRED_(HEADSET|HEADPHONES))[)]");
 
     static final class Result {
         // Only an unambiguous live or paused AudioTrack can supply a reuse key.
@@ -43,11 +50,12 @@ final class Players {
     // Only current clients for the process owning the playing track. Ignore historical events.
     static String codec(BufferedReader reader, int pid) throws IOException {
         boolean match = false;
+        String owner = "Pid: " + pid;
         String name = "", codec = "";
         for (String line; (line = reader.readLine()) != null;) {
             line = line.trim();
             if (line.startsWith("Process Pid override:") || line.startsWith("Events logs")) break;
-            if (line.startsWith("Pid:")) match = pid > 0 && line.equals("Pid: " + pid);
+            if (line.startsWith("Pid:")) match = pid > 0 && line.equals(owner);
             if (!match) continue;
             if (line.equals("Client:")) name = "";
             if (line.startsWith("Name: ")) name = line.substring(6);
@@ -68,10 +76,22 @@ final class Players {
     }
 
     static boolean endsOutput(String line) {
-        return line.startsWith("Input thread ") || line.startsWith("Record thread ")
+        if (line.startsWith("Input thread ") || line.startsWith("Record thread ")
                 || line.startsWith("Mmap thread ") || line.startsWith("MMAP thread ")
-                || line.startsWith("- Output thread ") || line.startsWith("- Input thread ")
-                || line.trim().startsWith("Local log:");
+                || line.startsWith("- Output thread ") || line.startsWith("- Input thread ")) return true;
+        int start = 0;
+        while (start < line.length() && line.charAt(start) <= ' ') start++;
+        return line.startsWith("Local log:", start);
+    }
+
+    private static boolean groupEquals(String line, Matcher match, int group, String value) {
+        int start = match.start(group);
+        return match.end(group) - start == value.length() && line.startsWith(value, start);
+    }
+
+    private static boolean activeRow(Matcher row, String line, String uid, String session) {
+        return row.reset(line).matches()
+                && groupEquals(line, row, 1, uid) && groupEquals(line, row, 2, session);
     }
 
     // Require the actual insert on one active headphone output, never a connected-device list.
@@ -81,8 +101,9 @@ final class Players {
 
     static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session,
                              StereoBypass.Probe probe) throws IOException {
-        Pattern active = Pattern.compile("^(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*"
-                + uid + "\\s+" + session + "\\s+.*");
+        Matcher row = ACTIVE_ROW.matcher("");
+        Matcher devices = HEADPHONE_OUTPUT.matcher("");
+        String uidText = Integer.toString(uid), sessionText = Integer.toString(session);
         boolean output = false, single = false, a2dp = false, owner = false;
         String effect = "Effect ID " + effectId + ":";
         for (String line; (line = lines.readLine()) != null;) {
@@ -99,14 +120,14 @@ final class Players {
             line = line.trim();
             if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
             else if (line.startsWith("Output devices:"))
-                a2dp = line.matches("Output devices: 0x[0-9a-fA-F]+ [(]AUDIO_DEVICE_OUT_(BLUETOOTH_A2DP(_HEADPHONES|_SPEAKER)?|BLE_(HEADSET|SPEAKER)|USB_(HEADSET|DEVICE)|WIRED_(HEADSET|HEADPHONES))[)]");
+                a2dp = devices.reset(line).matches();
             else if (line.equals(effect)) {
                 while (probe != null && probe.result < 0 && (line = lines.readLine()) != null) {
                     if (line.startsWith("Output thread ") || endsOutput(line)) break;
                     probe.accept(line);
                 }
                 return single && a2dp && owner;
-            } else if (line.contains("yes") && active.matcher(line).matches()) owner = true;
+            } else if (!owner && line.contains("yes") && activeRow(row, line, uidText, sessionText)) owner = true;
         }
         return false;
     }
@@ -114,8 +135,8 @@ final class Players {
     // Muted static tracks can keep advancing while the mixer never starts new inserts.
     // Defer a retry only for a matching active row in the current output track table.
     static boolean inStandby(BufferedReader lines, int uid, int session) throws IOException {
-        Pattern row = Pattern.compile("^(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*"
-                + uid + "\\s+" + session + "\\s+.*");
+        Matcher row = ACTIVE_ROW.matcher("");
+        String uidText = Integer.toString(uid), sessionText = Integer.toString(session);
         boolean output = false, standby = false, tracks = false;
         for (String line; (line = lines.readLine()) != null;) {
             if (line.startsWith("Output thread ")) {
@@ -127,7 +148,7 @@ final class Players {
             if (line.startsWith("Local log:")) output = false;
             else if (line.startsWith("activeTracks:")) standby = line.endsWith("standby:yes");
             else if (line.startsWith("Type") && line.contains("Client(pid/uid)")) tracks = true;
-            else if (tracks && row.matcher(line).matches()) return standby;
+            else if (tracks && line.contains("yes") && activeRow(row, line, uidText, sessionText)) return standby;
         }
         return false;
     }
@@ -141,6 +162,9 @@ final class Players {
         boolean players = false;
         int found = 0, pid = 0, candidates = 0, candidateSession = 0;
         String track = null;
+        String uidText = Integer.toString(uid);
+        Matcher m = TRACK.matcher("");
+        Matcher key = TRACK_KEY.matcher("");
         Set<Integer> other = new HashSet<>();
         for (String line; (line = reader.readLine()) != null;) {
             line = line.trim();
@@ -153,18 +177,17 @@ final class Players {
                 return new Result(other.contains(found) ? MULTIPLE : found, stereo, atmos, pid, routedStereo,
                         candidates == 1 && !other.contains(candidateSession) ? track : null, unspatializedAtmos);
             if (!line.startsWith("AudioPlaybackConfiguration piid:")) return new Result(UNAVAILABLE, false);
-            Matcher m = TRACK.matcher(line);
-            if (!m.find()) continue;
-            boolean paused = m.group(3).equals("paused");
+            if (!m.reset(line).find()) continue;
+            boolean paused = line.charAt(m.start(3)) == 'p';
             int id, process;
             try {
-                process = Integer.parseInt(m.group(2));
-                id = Integer.parseInt(m.group(4));
+                process = Integer.parseInt(line, m.start(2), m.end(2), 10);
+                id = Integer.parseInt(line, m.start(4), m.end(4), 10);
             } catch (NumberFormatException e) {
                 return new Result(UNAVAILABLE, false);
             }
             if (id == 0) continue;
-            if (!m.group(1).equals(Integer.toString(uid))) {
+            if (!groupEquals(line, m, 1, uidText)) {
                 if (!paused) other.add(id);
                 continue;
             }
@@ -172,7 +195,7 @@ final class Players {
             candidateSession = id;
             // Include piid, output devices, UID/PID, session ID and the full format.
             // Unknown or changed metadata simply forces a fresh insert.
-            if (line.matches("AudioPlaybackConfiguration piid:[0-9]+ deviceIds:\\[[0-9]+\\] .*FormatInfo\\{.*\\}"))
+            if (candidates == 1 && key.reset(line).matches())
                 track = line.substring(0, m.start(3)) + line.substring(m.end(3));
             if (paused) continue;
             if (found != 0 && found != id) return new Result(MULTIPLE, false);
