@@ -9,6 +9,8 @@ def make(project, output):
     pins = (HERE.parent / "evidence/oppo-live/files.sha256").read_bytes()
     entries = {name: (HERE / name).read_bytes() for name in
                ["package.py", "rom.py", "README.md", *("hooks/" + s for s in HOOKS)]}
+    for name in ("LICENSE", "NOTICE.md"):
+        entries[name] = (HERE.parent / name).read_bytes()
     entries["files.sha256"] = pins
     for name in ("mediaswcodec", "libdmshal.so"):
         data = (project / name).read_bytes()

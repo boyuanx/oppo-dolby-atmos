@@ -31,6 +31,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -238,6 +241,10 @@ public final class SettingsActivity extends Activity {
                 Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
             }
         });
+        insetDivider(about);
+
+        linkRow(about, "Open source licenses", "Mozilla Public License 2.0", false,
+                v -> showLicenses());
         insetDivider(about);
 
         diagRow = new LinearLayout(this);
@@ -518,6 +525,27 @@ public final class SettingsActivity extends Activity {
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(arrow, dp(20), dp(20));
         group.addView(row, -1, -2);
+    }
+
+    private String licenseAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open(name)) {
+            // Reflow hard-wrapped paragraphs and ASCII borders for narrow screens.
+            // Keep the original files in the APK for offline redistribution.
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                    .replaceAll("(?m)^\\*+ *| *\\*+$", "")
+                    .replaceAll("(?m)^[-=]{3,}$", "")
+                    .replaceAll("(?<=\\S)\\n *(?=\\S)", " ")
+                    .replaceAll("\\n{3,}", "\n\n");
+        }
+    }
+
+    private void showLicenses() {
+        try {
+            showTopic("Open source licenses", licenseAsset("NOTICE.md") + "\n" + licenseAsset("LICENSE"));
+        } catch (IOException e) {
+            Toast.makeText(this, "Couldn’t open the license. See Source code in About.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showTopic(String title, String text) {

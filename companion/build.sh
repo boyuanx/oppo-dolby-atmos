@@ -25,11 +25,12 @@ else
     echo "Usage: bash companion/build.sh [--release /absolute/path/to/keystore alias]" >&2
     exit 2
 fi
-mkdir -p "$out" "$tmp/classes"
+mkdir -p "$out" "$tmp/classes" "$tmp/assets"
+cp ../LICENSE ../NOTICE.md "$tmp/assets/"
 javac --release 11 -classpath "$jar" -d "$tmp/classes" *.java
 d8 --lib "$jar" --min-api 33 --output "$tmp" "$tmp"/classes/local/audio/atmos/*.class
 aapt2 compile --dir res -o "$tmp/res.zip"
-aapt2 link -I "$jar" --manifest AndroidManifest.xml -o "$tmp/base.apk" "$tmp/res.zip"
+aapt2 link -I "$jar" --manifest AndroidManifest.xml -A "$tmp/assets" -o "$tmp/base.apk" "$tmp/res.zip"
 zip -qj "$tmp/base.apk" "$tmp/classes.dex"
 zipalign -f 4 "$tmp/base.apk" "$tmp/aligned.apk"
 if [[ $# == 0 && ! -f "$key" ]]; then
@@ -40,5 +41,8 @@ apksigner sign "${signing[@]}" --v4-signing-enabled false \
     --out "$tmp/AtmosEQ.apk" "$tmp/aligned.apk"
 apksigner verify --print-certs "$tmp/AtmosEQ.apk"
 zipalign -c 4 "$tmp/AtmosEQ.apk"
+for file in LICENSE NOTICE.md; do
+    unzip -p "$tmp/AtmosEQ.apk" "assets/$file" | cmp "../$file" -
+done
 aapt2 dump permissions "$tmp/AtmosEQ.apk"
 mv "$tmp/AtmosEQ.apk" "$out/"

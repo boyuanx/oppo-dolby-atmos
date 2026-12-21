@@ -4,6 +4,8 @@ This changelog starts with Studio 1.0.0. Earlier development and device tests ar
 
 ## Unreleased
 
+- Licensed the original source code under MPL 2.0. Read the license and third-party notices offline in **Settings → About → Open source licenses**.
+
 ## 1.0.0 (2026-12-20)
 
 Studio 1.0.0 establishes the current feature set as the baseline for future releases. The Android app uses version code 68. The decoder and Studio modules keep their own versions.
