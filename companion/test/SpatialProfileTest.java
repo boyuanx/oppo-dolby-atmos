@@ -108,6 +108,22 @@ final class SpatialProfileTest {
         check(SpatialProfile.NATIVE_ROUTE_HASH_V3.length() == 64);
         check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH));
         check(SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH));
+        check(SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V10));
+        for (int i = 0; i < 8; i++) {
+            int hint = SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, i);
+            check(hint == 0x100 + i && SpatialProfile.isStereoRenderer(hint));
+            check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH, i) == 12);
+            check(SpatialProfile.bluetoothHint(0, SpatialProfile.NATIVE_ROUTE_HASH, i) == 0);
+            check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V10, i) == 2);
+            check(SpatialProfile.bluetoothHint(2, "", i) == 0);
+        }
+        check(!SpatialProfile.isStereoRenderer(2) && !SpatialProfile.isStereoRenderer(12) && !SpatialProfile.isStereoRenderer(0x109));
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, -1) == 2);
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, 8) == 0x108);
+        check(SpatialProfile.isStereoRenderer(0x108) && SpatialProfile.stereoIeq(8) && !SpatialProfile.valid(8));
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH_V10, 8) == 2);
+        check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH, 8) == 12);
+        check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, 9) == 2);
         check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH_V9));
         check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH_V9) == 12);
         check(!SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V9));

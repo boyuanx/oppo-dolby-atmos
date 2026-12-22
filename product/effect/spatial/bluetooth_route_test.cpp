@@ -20,6 +20,19 @@ int main() {
     assert(mix.parameter(p, sizeof p) == Action::Bluetooth && mix.bluetooth == 0);
     p[4] = 6;
     assert(mix.parameter(p, sizeof p) == Action::Invalid);
+    for (int hint : {0xff, 0x109, -1}) {
+        p[4] = hint;
+        assert(mix.parameter(p, sizeof p) == Action::Invalid);
+    }
+    for (int hint = 0x100; hint <= 0x108; ++hint) {
+        p[4] = hint;
+        assert(mix.parameter(p, sizeof p) == Action::Bluetooth && mix.bluetooth == hint);
+        assert(mix.profile == -1);
+        assert(mix.stereoProfile(hint) == (hint == 0x108 ? 4 : hint - 0x100));
+        assert(mix.parameter(p, sizeof(p)-1) == Action::Invalid);
+    }
+    mix.setDevice(true, mix.kOutSpeaker, "");
+    assert(mix.parameter(p, sizeof p) == Action::Bluetooth && mix.bluetooth == 0);
 
     constexpr int n = 512;
     steady_clock::time_point t{};
@@ -202,5 +215,40 @@ int main() {
         assert(dst[0] == 0.f && dst[1] == 1.f);
     }
 
+    // Upmix needs a fresh, explicit selection. Every legacy hint replaces it.
+    {
+        studio::BluetoothRoute route;
+        float src[n * 12]{};
+        route.renew(0x100, t);
+        assert(route.prepare(src, n, t) == Path::StereoEffect);
+        route.renew(0x108, t + seconds(7));
+        assert(route.prepare(src, n, t + seconds(8)) == Path::StereoEffect);
+        assert(route.prepare(src, n, t + seconds(15)) == Path::Direct);
+        for (int clear : {0, 2, 12}) {
+            route.renew(0x104, t);
+            assert(route.prepare(src, n, t) == Path::StereoEffect);
+            route.renew(clear, t);
+            assert(route.prepare(src, n, t) == (clear == 12 ? Path::BlendToDolby : Path::Direct));
+        }
+    }
+    // Non-front audio overrides the upmix hint. A fresh request has to wait
+    // for the original 7.1.4 renderer's complete zero drain before switching.
+    for (int ch = 2; ch < 12; ++ch) {
+        studio::BluetoothRoute route;
+        float src[n * 12]{}, dst[n * 2]{};
+        route.renew(0x108, t);
+        assert(route.prepare(src, n, t) == Path::StereoEffect);
+        src[12*n - 12 + ch] = .001f;
+        assert(route.prepare(src, n, t) == Path::BlendToDolby);
+        route.finish(Path::BlendToDolby, src, dst, n);
+        src[12*n - 12 + ch] = 0.f;
+        assert(route.prepare(src, n, t) == Path::Dolby);
+        route.renew(0x106, t);
+        for (int i = 0; i < 4800; i += n) {
+            assert(route.prepare(src, n, t) == Path::FadeToDirect);
+            route.finish(Path::FadeToDirect, src, dst, n);
+        }
+        assert(route.prepare(src, n, t) == Path::StereoEffect);
+    }
     return 0;
 }

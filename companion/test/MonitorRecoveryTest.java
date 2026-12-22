@@ -59,6 +59,21 @@ final class MonitorRecoveryTest {
                 || saved.matches(new Players.Result(9, true, false, 17, true, "track B"), 0)
                 || saved.matches(new Players.Result(9, true), 0))
             throw new AssertionError("Wrong playback identity");
+        for (int manual : new int[]{5, 31}) {
+            RootEngine engine = new RootEngine();
+            if (engine.confirmInsert(9, 10, 0, saved) != null)
+                throw new AssertionError("Inactive insert offered for recovery");
+            for (int bands : new int[]{10, manual, 10}) {
+                Monitor.Recovery immediate = new Monitor.Recovery();
+                immediate.remember(1, 5, engine.confirmInsert(9, bands, 42, saved));
+                immediate.begin(1);
+                if (immediate.candidate(1, 5) != saved)
+                    throw new AssertionError("Lost insert after IEQ switch to " + bands + " bands");
+            }
+            if (engine.confirmInsert(9, manual, 0, saved) != null
+                    || engine.confirmInsert(Monitor.FAILED, manual, 42, saved) != null)
+                throw new AssertionError("Unconfirmed or failed insert offered for recovery");
+        }
         String clients = "  1 Clients:\n  Pid Priority Ctrl Locked client server\n  17 0 yes yes 0 0\n";
         if (!sole(clients)) throw new AssertionError("Missing sole owner");
         for (String invalid : new String[]{clients.replace("17 ", "177 "), clients.replace("1 Clients", "2 Clients"),

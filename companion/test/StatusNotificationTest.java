@@ -44,6 +44,17 @@ public final class StatusNotificationTest {
                 false, false, false, "", ""),
                 "Stereo  ·  Output", "Flat  ·  EQ only");
 
+        check(StatusNotification.format(1, true, false, 2, false,
+                true, true, true, "USB", "Flat", true),
+                "Upmixed to 5.1.2  ·  USB", "Intelligent EQ  ·  Surround · Leveler");
+        check(StatusNotification.format(1, true, false, 2, false,
+                false, false, false, "Bluetooth", "Warm", true),
+                "Upmixed to 5.1.2  ·  Bluetooth", "Warm  ·  Pure");
+
+        check(StatusNotification.format(1, true, false, 2, true,
+                false, false, true, "Wired", "Warm", false),
+                "Stereo  ·  Wired", "Intelligent EQ  ·  Dolby Mobile");
+
         // 7. Ready / idle
         check(StatusNotification.format(0, true, false, 0, false,
                 false, false, false, "Bluetooth", "Flat"),

@@ -255,6 +255,21 @@ public final class PresetTest {
         mobile();
         spatialDolby();
         layouts();
+        SharedPreferences profiles = preferences();
+        profiles.edit().putInt("spatialProfile", 2).putInt("txBass", 3).apply();
+        if (Monitor.profile(profiles, true) != 0 || Monitor.profile(profiles, false) != 6)
+            throw new AssertionError("Independent upmix defaults and Atmos migration");
+        for (int i = 0; i < 8; i++) {
+            profiles.edit().putInt("upmixProfile", i).apply();
+            if (Monitor.stereoRequest(profiles, Monitor.MOBILE) != (i >= 4 ? SpatialProfile.MOBILE_IEQ : -1)
+                    || Monitor.stereoRequest(profiles, Monitor.OFF) != -1
+                    || Monitor.stereoRequest(profiles, Monitor.UPMIX) != i)
+                throw new AssertionError("Shared stereo IEQ and independent upmix controls");
+            if (Monitor.profile(profiles, true) != i || Monitor.profile(profiles, false) != 6
+                    || profiles.getInt("txBass", 0) != 3) throw new AssertionError("Stereo profile isolation");
+        }
+        profiles.edit().putInt("upmixProfile", 8).apply();
+        if (Monitor.profile(profiles, true) != 0) throw new AssertionError("Invalid profile");
         editing();
         PresetLibrary library = new PresetLibrary();
         library.entries.put("Quiet", curve(5));

@@ -10,6 +10,7 @@ struct Renderer {
     int gain = -96;
     unsigned first = 47;
     unsigned calls = 0;
+    bool stereo = false, decoder = true;
 };
 
 static void get(void* state, unsigned* count, unsigned* hz, int* gain, int* levels) {
@@ -64,6 +65,34 @@ int main() {
     }
     sample(a, true, -96);
     sample(b, true, 576);
+    auto setMode = [](void* state, int mode, int channels, void* matrix) {
+        assert(mode == 1 && channels == 0 && !matrix);
+        static_cast<Renderer*>(state)->stereo = true;
+    };
+    auto setDecoder = [](void* state, int enabled) {
+        auto& r = *static_cast<Renderer*>(state);
+        assert(r.stereo && enabled == 0);
+        r.decoder = false;
+    };
+    assert(!b.mobileIeq(setMode, setDecoder));
+    {
+        LiveEq::Scope stereo(b);
+        assert(!a.mobileIeq(setMode, setDecoder));
+        assert(!b.mobileIeq(nullptr, setDecoder));
+        assert(!b.mobileIeq(setMode, nullptr));
+        assert(!second.stereo && second.decoder);
+        assert(b.mobileIeq(setMode, setDecoder));
+        assert(!first.stereo && first.decoder);
+        assert(second.stereo && !second.decoder);
+    }
+    {
+        LiveEq unknown;
+        LiveEq::Scope scope(unknown);
+        assert(!unknown.mobileIeq(setMode, setDecoder));
+        LiveEq::initialized(&first); // aliased with the main renderer
+        assert(!unknown.mobileIeq(setMode, setDecoder));
+        assert(!first.stereo && first.decoder);
+    }
     a.reply(LiveEq::kKey, meter, bytes, nullptr);
     assert(bytes[32] == 255 && bytes[44] == 0 && first.calls == 2);
     a.reply(LiveEq::kKey, meter, bytes, get);
@@ -88,4 +117,6 @@ int main() {
     sample(b, true, 576);
     b.clear();
     sample(b, false);
+    LiveEq::Scope closed(b);
+    assert(!b.mobileIeq(setMode, setDecoder));
 }
