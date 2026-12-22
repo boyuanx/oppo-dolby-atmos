@@ -399,8 +399,11 @@ static bool txSweep(IEffect& effect, Parameter::Common common) {
         for (int n = 0; n < 50; ++n) {
             memcpy(block,dry,sizeof(block));
             if (!stream.process(block,n)) return false;
+            // The previous bass bank contributes for the first 960 frames.
+            const bool bass = i % 4 != 0 || (i > 0 && n * frames < 960);
+            const float ceiling = bass ? .641f : .081f;
             for (float sample : block)
-                if (!std::isfinite(sample) || std::abs(sample) > .081f) return false;
+                if (!std::isfinite(sample) || std::abs(sample) > ceiling) return false;
         }
         for (int j = 0; j < i; ++j) if (!memcmp(block,variants[j].data(),sizeof(block))) return false;
         if (i == 0 && memcmp(block,dry,sizeof(block))) return false;

@@ -41,7 +41,7 @@ class CombinedBuilder(unittest.TestCase):
                 self.build()
             self.xml.write_bytes(b"sample")
             (self.root / build_zip.LFE_LIB).write_bytes(b"older adapter")
-            with self.assertRaisesRegex(ValueError, "bt11"):
+            with self.assertRaisesRegex(ValueError, "bt12"):
                 self.build()
             self.assertFalse(self.output.exists())
             self.output.mkdir()

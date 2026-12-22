@@ -46,7 +46,7 @@ static int readValue(IEffect& e, int key, int size = 4, int offset = 0) {
     return value;
 }
 
-static void exercise(IEffect& e, Stream& stream, int hint) {
+static double exercise(IEffect& e, Stream& stream, int hint) {
     set(e, 0x53544254, hint);
     double power = 0, difference = 0;
     float peak = 0, right = 0;
@@ -78,7 +78,9 @@ static void exercise(IEffect& e, Stream& stream, int hint) {
     if ((hint == 0x108 && right > 1e-7f) || (hint == 0x104 && right < 1e-5f)) exit(17);
     bool stereoEffect = hint >= 0x100;
     if (active != (stereoEffect ? hint : -1) || power <= 0 || (hint == 2) != (difference == 0)
-            || (stereoEffect && (peak > .01001f || live != (hint >= 0x104)))) exit(16);
+            || (stereoEffect && (peak > (hint >= 0x110 ? .081f : .01001f)
+                                 || live != (hint >= 0x104)))) exit(16);
+    return power;
 }
 
 int main() {
@@ -126,6 +128,13 @@ int main() {
     exercise(*effect, stream, 2);
     for (int i = 0; i < 8; ++i) exercise(*effect, stream, 0x100 + i);
     exercise(*effect, stream, 0x108);
+    double previous = 0;
+    for (int hint = 0x110; hint <= 0x11f; ++hint) {
+        double power = exercise(*effect, stream, hint);
+        // Bass alone must lift this fixture beyond IEQ's input-power limit.
+        if (hint <= 0x113 && power <= previous) return 18;
+        previous = power;
+    }
     exercise(*effect, stream, 12);
     exercise(*effect, stream, 0x104);
     exercise(*effect, stream, 2);

@@ -2,6 +2,99 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Studio 0.25
+
+On the OPPO, bt12 runs IEQ before Dolby Mobile. The isolated adapter test
+matched the output fingerprint of a separate IEQ-then-TxDolby reference
+for Surround/Bass pairs 0/0, 0/1, 0/3, 3/1 and 3/3. With a 70 Hz and
+997 Hz two-tone input at 3/1, the low tone rose by 0.61 dB and the mid
+tone fell by 1.21 dB relative to bt11. The settled output fingerprints
+matched bt11 for all eight upmix profiles, a synthetic 7.1.4 fixture,
+upmix reentry and direct stereo.
+
+Live Apple Music stereo used Bluetooth A2DP, Surround 3 and IEQ at a
+fixed media volume. Each pass replayed the same passage on the phone.
+The table compares mean AudioFlinger output power over five aligned
+seconds. Bass 1 averages three passes per order. Bass 0 and 3 each had
+one pass per order. The mixer reported no underruns in these ten runs.
+
+| Bass | Mobile then IEQ (0.24) | IEQ then Mobile (0.25) |
+| --- | ---: | ---: |
+| 0 | −27.58 dB | −27.53 dB |
+| 1 | −26.93 dB | −26.80 dB |
+| 3 | −25.71 dB | −25.32 dB |
+
+These are whole-mix levels for one passage. The frequency comparison
+above uses synthetic signals. IEQ off and back on restored the selected
+Mobile controls, and changes to Bass kept the Mobile IEQ counter moving.
+
+## Studio 0.24
+
+Dolby Mobile uses the original TxDolby bass gain at all three steps.
+With Bass enabled, the linked limiter allows peaks up to full scale or
+eight times the recent input peak, whichever is lower. The relative limit
+suppresses lingering filter output after sudden drops to silence. Bass off
+retains the 0.23 surround limiter.
+
+With Surround off, the 60/40 fixture below at 0.32 peak input gave +4.78,
++6.58 and +8.15 dB at 70 Hz for Bass 1 through 3. The 997 Hz component
+stayed within 0.02 dB of bypass. At 0.80 peak, Bass 3 gave +3.81 dB at
+70 Hz and −1.29 dB at 997 Hz. The OPPO reproduced the host readings
+in an isolated process and passed all 16 control pairs, routed stereo and
+multichannel bypass.
+
+On the OPPO with 0.24 active, Apple Music played the same stereo passage
+over Bluetooth A2DP at a fixed media volume. Each row compares 4.5 seconds
+of aligned AudioFlinger output power with Bass 0 in the same configuration.
+Both repeats of Bass 0 came within 0.01 dB of the initial readings. The
+mixer reported zero partial and empty underruns across all ten runs.
+
+| Bass | Surround 3 with IEQ | Surround off with flat EQ |
+| --- | --- | --- |
+| 1 | +2.52 dB | +0.98 dB |
+| 2 | +3.40 dB | +1.91 dB |
+| 3 | +4.69 dB | +3.26 dB |
+
+These live readings cover the whole mix. They do not isolate bass or
+measure acoustic loudness at the headphones.
+
+## Studio 0.23
+
+Dolby Mobile now restores the one bit of input headroom before peak limiting.
+On the host, the 24-tone stereo fixture in `tx_stereo_test.cpp` measured
++0.57, +0.41 and −0.21 dB relative to bypass at Surround 1, 2 and 3 with
+Bass off. Studio 0.22 measured −3.41, −4.02 and −5.05 dB respectively.
+These are combined-channel RMS levels over the final second. Bass boosts
+and the peak limiter still make output level dependent on the signal.
+
+The bass stage now mixes its synthesized contribution at one eighth of
+the seed level to reduce midrange ducking. With Surround off and a 60/40
+mix of 70 Hz and 997 Hz tones at 0.32 peak input, Bass 3 changed the
+997 Hz component by −0.84 dB, compared with −5.39 dB with the scaling
+fix alone. The OPPO and host tests agreed at all three input levels.
+At 0.04 peak, Bass 3 still reduced the midrange by 1.85 dB.
+
+On the OPPO, the isolated AIDL test passed all 16 control pairs, routed
+stereo equivalence and multichannel bypass and reset with synthetic buffers.
+
+Live Apple Music stereo over Bluetooth A2DP used flat EQ, IEQ off and
+unchanged media volume. The table compares mean signal power from 90
+aligned 50 ms AudioFlinger spatializer output samples on one repeated
+passage against both sliders off. The final repeat of the baseline differed
+by 0.01 dB. One baseline after resuming playback failed alignment and was
+excluded. These readings describe digital output on this passage only.
+
+| Surround | Bass | Change |
+| --- | --- | --- |
+| 1 | 0 | +0.38 dB |
+| 2 | 0 | +0.29 dB |
+| 3 | 0 | −0.24 dB |
+| 0 | 1 | −0.80 dB |
+| 0 | 2 | −0.72 dB |
+| 0 | 3 | −0.63 dB |
+| 3 | 1 | −0.33 dB |
+| 3 | 3 | −0.18 dB |
+
 ## Studio and companion 0.21
 
 The muted emulator matched the final stereo block bit for bit for all 16 Surround and Bass settings with the same signal in the front pair of a 12-channel insert. A marker in any of the ten other channels bypassed the whole block and subsequent blocks until reset, including a marker received while both controls were off. Volume tracking, mute and all 372 EQ centers passed.

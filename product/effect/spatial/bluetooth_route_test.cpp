@@ -20,9 +20,22 @@ int main() {
     assert(mix.parameter(p, sizeof p) == Action::Bluetooth && mix.bluetooth == 0);
     p[4] = 6;
     assert(mix.parameter(p, sizeof p) == Action::Invalid);
-    for (int hint : {0xff, 0x109, -1}) {
+    for (int hint : {0xff, 0x109, 0x10f, 0x120, -1}) {
         p[4] = hint;
         assert(mix.parameter(p, sizeof p) == Action::Invalid);
+    }
+    for (int hint = 0x110; hint <= 0x11f; ++hint) {
+        p[4] = hint;
+        assert(mix.parameter(p, sizeof p) == Action::Bluetooth && mix.bluetooth == hint);
+        assert(mix.postMobile(hint) && mix.mobileIeq(hint) && mix.stereoProfile(hint) == 4);
+        studio::BluetoothRoute route;
+        float pcm[12]{};
+        route.renew(hint, {});
+        assert(route.prepare(pcm, 1, {}) == Path::StereoEffect);
+        pcm[8] = .01f;
+        assert(route.prepare(pcm, 1, {}) == Path::BlendToDolby);
+        pcm[8] = 0;
+        assert(route.prepare(pcm, 1, {}) != Path::StereoEffect);
     }
     for (int hint = 0x100; hint <= 0x108; ++hint) {
         p[4] = hint;

@@ -29,6 +29,18 @@ double rms(const Pcm& pcm, int lane) {
     return std::sqrt(power * 4 / pcm.size());
 }
 
+// Project the final second onto both phases to ignore processing delay.
+double amplitude(const Pcm& pcm, int hz) {
+    double x = 0, y = 0;
+    for (int i = 0; i < 48000; ++i) {
+        double phase = i * 6.283185307179586 * hz / 48000;
+        float s = pcm[pcm.size() - 96000 + 2*i];
+        x += s * std::cos(phase);
+        y += s * std::sin(phase);
+    }
+    return std::hypot(x, y) / 24000;
+}
+
 Pcm tone(int frames, float level, double hz) {
     Pcm pcm(frames*2);
     for (int i = 0; i < frames; ++i)
@@ -54,6 +66,53 @@ int main() {
     render(a, dry, 127);
     check(source == dry, "bypass");
 
+    // A midrange tone alone misses bass-driven gain reduction.
+    for (float level : {.04f, .32f, .8f}) {
+        auto mix = tone(96000, .6f * level, 70);
+        auto mid = tone(96000, .4f * level, 997);
+        for (size_t i = 0; i < mix.size(); i += 2) {
+            mix[i] += mid[i];
+            mix[i+1] = mix[i];
+        }
+        double previous = 0;
+        for (int bass = 1; bass <= 3; ++bass) {
+            TxStereo tx;
+            check(tx.adjust(0, bass), "bass only");
+            auto wet = mix;
+            render(tx, wet, 127);
+            bounds(wet, 1.f);
+            double lowDb = 20 * std::log10(amplitude(wet, 70) / (.6 * level));
+            double midDb = 20 * std::log10(amplitude(wet, 997) / (.4 * level));
+            std::printf("Bass %d level %.2f low %+.2f mid %+.2f dB\n", bass, level, lowDb, midDb);
+            check(lowDb > previous, "progressive bass boost");
+            if (level == .32f) {
+                constexpr double expected[] = {0, 4.78, 6.58, 8.15};
+                check(std::abs(lowDb - expected[bass]) < .1, "native bass gain");
+            }
+            check(std::abs(midDb) < (level > .5f ? 1.5 : .1), "bass ducks midrange");
+            previous = lowDb;
+        }
+    }
+
+    // Measure both channels together so surround can redistribute energy.
+    Pcm mix(96000 * 2);
+    for (int k = 0; k < 24; ++k) {
+        const double step = 6.283185307179586 * 50 * std::pow(1.26, k) / 48000;
+        for (int i = 0; i < 96000; ++i)
+            for (int c = 0; c < 2; ++c)
+                mix[2*i+c] += .036 * std::sin(i * step + k*k*1.1 + c*k*.41);
+    }
+    auto level = [](const Pcm& pcm) { return std::hypot(rms(pcm, 0), rms(pcm, 1)); };
+    for (int room = 1; room <= 3; ++room) {
+        TxStereo tx;
+        check(tx.adjust(room, 0), "surround only");
+        auto wet = mix;
+        render(tx, wet, 127);
+        double db = 20 * std::log10(level(wet) / level(mix));
+        std::printf("Surround %d stereo mix vs bypass: %.2f dB\n", room, db);
+        check(std::abs(db) < 1., "surround stereo mix level");
+    }
+
     for (int p = 0; p < 16; ++p) {
         const int room = p / 4, intensity = p % 4;
         check(a.adjust(room, intensity) && b.adjust(room, intensity), "room and bass");
@@ -64,7 +123,7 @@ int main() {
         render(a, reference, source.size()/2);
         render(b, chunked, 127);
         check(chunked == reference, "chunk boundaries");
-        bounds(reference, .05f + 1.f/16384); // One attenuated PCM quantization step.
+        bounds(reference, intensity ? .4005f : .05f + 1.f/16384); // One attenuated PCM quantization step.
         if (!p) check(reference == source, "both zero is exact dry");
         // Regression for overwritten state near frame 2,600. Inspect the
         // final half-second only, after many complete delay-ring cycles.
@@ -75,20 +134,22 @@ int main() {
         auto bass = tone(48000, .01f, 60);
         a.reset();
         render(a, bass, 31);
-        bounds(bass, .01004f);
+        bounds(bass, intensity ? .0805f : .01004f);
         auto loud = tone(48000, .90f, 997);
         render(a, loud, 481);
-        bounds(loud, .90004f);
+        bounds(loud, intensity ? 1.f : .90004f);
+        if (!room) check(std::abs(rms(loud, 0) - .90 / std::sqrt(2.)) < .01,
+                         "bass only preserves midrange level");
         check(rms(loud, 0) > .03, "limiter release");
 
         // Recover after loud material without retaining its peak as the
         // ceiling for a sustained quiet bass passage.
         auto quiet = tone(96000, .01f, 60);
         render(a, quiet, 481);
-        bounds(quiet, .90004f);
+        bounds(quiet, intensity ? 1.f : .90004f);
         for (int ms : {100, 300, 1000}) {
             Pcm window(quiet.begin()+96*ms, quiet.begin()+96*(ms+100));
-            bounds(window, .0101f);
+            bounds(window, intensity ? .0805f : .0101f);
         }
         Pcm silence(7778);
         a.reset();

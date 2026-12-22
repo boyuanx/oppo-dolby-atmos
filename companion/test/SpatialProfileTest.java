@@ -109,8 +109,29 @@ final class SpatialProfileTest {
         check(SpatialProfile.hasMeter(SpatialProfile.NATIVE_ROUTE_HASH));
         check(SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH));
         check(SpatialProfile.hasLiveEq(SpatialProfile.NATIVE_ROUTE_HASH_V10));
+        String bt12 = SpatialProfile.NATIVE_ROUTE_HASH_V12;
+        check(bt12.length() == 64 && SpatialProfile.hasMeter(bt12) && SpatialProfile.hasLiveEq(bt12));
+        for (int width = 0; width <= 3; width++) {
+            for (int bass = 0; bass <= 3; bass++) {
+                int hint = SpatialProfile.bluetoothHint(2, bt12, SpatialProfile.MOBILE_IEQ, width, bass);
+                check(hint == 0x110 + width * 4 + bass);
+                check(SpatialProfile.postMobile(hint) && SpatialProfile.isStereoRenderer(hint));
+                check(SpatialProfile.sameRenderer(0x110, hint) && !SpatialProfile.sameRenderer(0x108, hint));
+                check(SpatialProfile.postMobileActive(hint, SpatialProfile.IEQ) == (width + bass > 0));
+                check(!SpatialProfile.postMobileActive(hint, SpatialProfile.UNSET));
+                check(!SpatialProfile.postMobileActive(hint, SpatialProfile.UNAVAILABLE));
+                check(SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, 8, width, bass) == 0x108);
+                check(SpatialProfile.bluetoothHint(12, bt12, 8, width, bass) == 12);
+                check(SpatialProfile.bluetoothHint(2, bt12, -1, width, bass) == 2);
+            }
+        }
+        check(SpatialProfile.bluetoothHint(2, bt12, 8, 4, 0) == 2);
+        check(SpatialProfile.bluetoothHint(2, bt12, 8, 0, -1) == 2);
+        check(!SpatialProfile.isStereoRenderer(0x10f) && !SpatialProfile.isStereoRenderer(0x120));
+        check(!SpatialProfile.postMobileActive(0x108, SpatialProfile.IEQ));
         for (int i = 0; i < 8; i++) {
             int hint = SpatialProfile.bluetoothHint(2, SpatialProfile.NATIVE_ROUTE_HASH, i);
+            check(SpatialProfile.bluetoothHint(2, bt12, i, 3, 3) == hint && !SpatialProfile.postMobile(hint));
             check(hint == 0x100 + i && SpatialProfile.isStereoRenderer(hint));
             check(SpatialProfile.bluetoothHint(12, SpatialProfile.NATIVE_ROUTE_HASH, i) == 12);
             check(SpatialProfile.bluetoothHint(0, SpatialProfile.NATIVE_ROUTE_HASH, i) == 0);
