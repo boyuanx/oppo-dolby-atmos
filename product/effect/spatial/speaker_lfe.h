@@ -13,8 +13,12 @@ struct SpeakerMix {
     bool includeLfe = false;
 
     static constexpr int kUpmix = 0x100, kMobileIeq = 0x108;
-    static bool stereoEffect(int hint) { return hint >= kUpmix && hint <= kMobileIeq; }
-    static int stereoProfile(int hint) { return hint == kMobileIeq ? 4 : hint - kUpmix; }
+    // bt12 carries the two Mobile sliders in the low nibble. Legacy
+    // 0x108 already received Mobile in the session insert.
+    static bool postMobile(int hint) { return hint >= 0x110 && hint <= 0x11f; }
+    static bool mobileIeq(int hint) { return hint == kMobileIeq || postMobile(hint); }
+    static bool stereoEffect(int hint) { return (hint >= kUpmix && hint < kMobileIeq) || mobileIeq(hint); }
+    static int stereoProfile(int hint) { return mobileIeq(hint) ? 4 : hint - kUpmix; }
 
     static constexpr int kOutDevice = 133, kOutHeadphone = 136, kOutHeadset = 137, kOutSpeaker = 140;
 

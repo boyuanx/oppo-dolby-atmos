@@ -20,9 +20,13 @@ namespace atmos {
 // workspace, so a live processor must stay at the same address.
 class TxStereo {
     struct Bank {
+        // Keep one bit of headroom inside TDAS. Restore it before peak
+        // protection so the limiter sees exactly the scale we emit.
+        static constexpr float pcmScale = 16384.f;
         alignas(16) uint8_t primary[40960], secondary[768];
         int16_t input[64], output[64];
         float gains[32], peaks[4], gain = 1;
+        bool bassEnabled = false;
         int peakBlock = 0;
         int cursor = 0;
         void* state = nullptr;
@@ -55,6 +59,7 @@ class TxStereo {
             tdas_set(state, 6, 2, seed[3]);
             tdas_set(state, 6, 3, 0);
             atmos_tx_bass(state, bass);
+            bassEnabled = bass != 0;
             cursor = 0;
             peakBlock = 0;
             std::fill_n(peaks, 4, 0.f);
@@ -63,23 +68,22 @@ class TxStereo {
             std::memset(output, 0, sizeof(output));
         }
 
-        // Rumbler can lift low-level bass substantially. Bound the next wet
-        // block by the recent dry peak, using one envelope for both channels.
-        // Look ahead within the block for attack and recover over ~100 ms.
+        // Leave room for the full native bass boost. Keep tracking the dry
+        // envelope to suppress delay tails after a sudden drop to silence.
+        // Both channels share the same limiter and never exceed full scale.
         void protect() {
-            // Four 16 ms buckets cover bass cycles but forget a loud passage
-            // within 64 ms, even when the next passage is near silence.
             float& bucket = peaks[peakBlock / 24];
             if (peakBlock % 24 == 0) bucket = 0;
             peakBlock = (peakBlock + 1) % 96;
-            for (int16_t s : input) bucket = std::max(bucket, std::abs(float(s)) / 16384.f);
+            for (int16_t s : input) bucket = std::max(bucket, std::abs(float(s)) / pcmScale);
             const float recentPeak = *std::max_element(peaks, peaks + 4);
+            const float ceiling = bassEnabled ? std::min(1.f, 8.f * recentPeak) : recentPeak;
             float limit = 1;
             for (int i = 31; i >= 0; --i) {
                 const float peak = std::max(std::abs(float(output[2*i])),
-                                            std::abs(float(output[2*i+1]))) / 32768.f;
+                                            std::abs(float(output[2*i+1]))) / pcmScale;
                 limit = std::min(1.f, limit + .03125f);
-                if (peak > recentPeak) limit = std::min(limit, recentPeak / peak);
+                if (peak > ceiling) limit = std::min(limit, ceiling / peak);
                 gains[i] = limit;
             }
             for (float& value : gains)
@@ -91,9 +95,8 @@ class TxStereo {
         void tick(float* pair) {
             if (!state) return;
             for (int c = 0; c < 2; ++c) {
-                // Match the manager's one-bit input attenuation.
-                input[cursor] = int16_t(std::floor(pair[c] * 16384.f));
-                pair[c] = output[cursor] / 32768.f * gains[cursor / 2];
+                input[cursor] = int16_t(std::floor(pair[c] * pcmScale));
+                pair[c] = output[cursor] / pcmScale * gains[cursor / 2];
                 ++cursor;
             }
             if (cursor == 64) {

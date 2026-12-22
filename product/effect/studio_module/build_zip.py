@@ -1,4 +1,4 @@
-"""Build the local KernelSU ZIP from the pinned Atmos EQ Studio 0.22 library."""
+"""Build the local KernelSU ZIP from the pinned Atmos EQ Studio 0.25 library."""
 import argparse
 from pathlib import Path
 import sys
@@ -13,12 +13,13 @@ else:
     import speaker
 
 LIB = "libatmoseqlab.so"
-PIN = "471f624f8d7206bedd96b415c730d24736a98498bbe2b18112a429a92d7d227a"
+PIN = "87fcd8f844e22ab4477ecfb476ef9aeb8008884f65739f73816e4f8c97d76fc5"
 FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.prop")
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
-LFE_PIN = "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7"
+LFE_PIN = "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee"
+LFE_PIN_V11 = "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7"
 LFE_PIN_V10 = "fbb7fd6ff725c2cc2aafba3dc6e9ce8ebd946eec181eca89355ca4450cd23863"
 LFE_PIN_V9 = "2cf7bc8615d4536b6c0b4047b7aa41bf7b5787866db9a249c101d838ad3a6516"
 LFE_PIN_V8 = "5e2a969cc3032d0b04cb0365a7add4c9aeec41e3289350f13bf50452f6fff85e"
@@ -41,7 +42,7 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
         raise ValueError("--keep-virtualizer requires --speaker-dap")
     data = library.read_bytes()
     if sha(data) != PIN:
-        raise ValueError("Supply the pinned Atmos EQ Studio 0.22 arm64 library")
+        raise ValueError("Supply the pinned Atmos EQ Studio 0.25 arm64 library")
     entries = {name: (HERE / name).read_bytes() for name in FILES}
     entries.update({LIB: data, "skip_mount": b"", "trial.sh": (HERE.parent / "trial.sh").read_bytes()})
     if spatial is not None:
@@ -59,7 +60,7 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
             script = repin(script, speaker.BASE, sha(files[name]))
             if lfe is not None:
                 files[LFE_LIB] = lfe.read_bytes()
-                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V10, LFE_PIN_V9, LFE_PIN_V8, LFE_PIN_V7):
+                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V11, LFE_PIN_V10, LFE_PIN_V9, LFE_PIN_V8, LFE_PIN_V7):
                     raise ValueError("Unexpected speaker LFE library")
                 script = repin(script, "lib=libswspatializeraidl.so", "lib=" + LFE_LIB)
                 script = repin(script, 'needed="libswspatializeraidl.so',

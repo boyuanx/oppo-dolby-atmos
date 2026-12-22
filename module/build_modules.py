@@ -11,7 +11,7 @@ from product.effect.spatial import patch_vendor
 from product.effect.studio_module import build_zip
 
 DECODER = "Atmos-Decoder-CPH2841.zip"
-STUDIO = "Studio-bt11-CPH2841.zip"
+STUDIO = "Studio-bt12-CPH2841.zip"
 
 
 def build(source, xml, output, root=package.HERE):
@@ -22,7 +22,7 @@ def build(source, xml, output, root=package.HERE):
         raise ValueError("Install patchelf 0.19.3 to prepare the spatializer")
     eq, adapter = root / build_zip.LIB, root / build_zip.LFE_LIB
     if package.sha(eq.read_bytes()) != build_zip.PIN or package.sha(adapter.read_bytes()) != build_zip.LFE_PIN:
-        raise ValueError("Expected the Studio 0.22 EQ and bt11 adapter from the release kit")
+        raise ValueError("Expected the Studio 0.25 EQ and bt12 adapter from the release kit")
     output.parent.mkdir(parents=True, exist_ok=True)
     # Publish the pair only after both packagers finish their own ZIP verification.
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:

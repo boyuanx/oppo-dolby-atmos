@@ -62,8 +62,8 @@ pro=/data/adb/atmos-studio-trial
 lab=libatmoseqlab.so
 config=/odm/etc/audio_effects_config.xml
 cfgsha=52118a780a5cec614e1d806d6305d7fbceb6d45d723b14971437ad755251c290
-labsha=471f624f8d7206bedd96b415c730d24736a98498bbe2b18112a429a92d7d227a
-protree=f1af59440410de58b7f75ceba4b70cb97cd4cc5b5fe7bf6d63812931cab045b3
+labsha=87fcd8f844e22ab4477ecfb476ef9aeb8008884f65739f73816e4f8c97d76fc5
+protree=37d1d58e4d107d0b7d2bbcdd5a41ddd6fadfc21d97657fc05f20f495b31e9ac3
 procfg=a30de80e062998d4b25db6690800be173a28c3987a8d5604971f7469d7316282
 pro_rollback() {
     trap - EXIT HUP INT TERM
@@ -112,7 +112,7 @@ workspace_ready() {
     [ ! -e "$pro" ] && [ ! -L "$pro" ]
 }
 pro_trial() {
-    src=${module:-/data/local/tmp/atmos-studio-022}
+    src=${module:-/data/local/tmp/atmos-studio-024}
     hal_ready
     [ "$(tree_digest "$fx")" = "$tree" ]
     [ "$(digest "$config")" = "$cfgsha" ]

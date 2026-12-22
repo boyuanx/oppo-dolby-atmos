@@ -4,6 +4,7 @@
 #include "bluetooth_route.h"
 #include "live_eq.h"
 #include "stereo_upmix.h"
+#include "../tx_stereo.h"
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <android/log.h>
 #include <dlfcn.h>
@@ -94,7 +95,7 @@ struct StereoEffect {
         running = effect->command(CommandId::START).isOk();
         // Profile 4 supplies IEQ without Leveler or Surround boost. Mobile
         // must never feed its processed stereo through a second virtualizer.
-        return running && (hint != studio::SpeakerMix::kMobileIeq ||
+        return running && (!studio::SpeakerMix::mobileIeq(hint) ||
                 live.mobileIeq(backend().mode, backend().decoder));
     }
     ~StereoEffect() {
@@ -125,6 +126,7 @@ struct Bridge {
     std::mutex audio;
     studio::SpeakerMix mix;
     studio::BluetoothRoute bluetooth;
+    atmos::TxStereo mobile;
     studio::ChannelMeter* meter = nullptr;
     unsigned blocks = 0, folded = 0;
     bool retired = false, pendingReopen = false;
@@ -148,15 +150,26 @@ struct Bridge {
             using Path = studio::BluetoothRoute::Path;
             if (path == Path::StereoEffect) {
                 if (stereo && stereo->process(src, scratch.data(), dst, n)) {
-                    if (mix.bluetooth == studio::SpeakerMix::kMobileIeq) ++bluetooth.mobileIeqBlocks;
+                    if (studio::SpeakerMix::mobileIeq(mix.bluetooth)) ++bluetooth.mobileIeqBlocks;
                     else ++bluetooth.upmixBlocks;
+                    // Apply Mobile after IEQ's dry/wet gain matching.
+                    if (studio::SpeakerMix::postMobile(mix.bluetooth)) mobile.process(dst, n);
                     tail.finish(stereo->mix.audible(), dst, n);
                     return true;
                 }
                 ++bluetooth.directBlocks;
+                if (studio::SpeakerMix::postMobile(mix.bluetooth)) {
+                    // IEQ failed. Keep Mobile on the manual stereo fallback
+                    // without ever enabling a second copy in the insert.
+                    bluetooth.finish(Path::Direct, src, dst, n);
+                    mobile.process(dst, n);
+                    tail.finish(false, dst, n);
+                    return true;
+                }
                 path = Path::Direct;
-            } else if (stereo && stereo->state != StereoEffect::Ready) {
-                stereo->state = StereoEffect::Retired;
+            } else {
+                if (studio::SpeakerMix::postMobile(mix.bluetooth)) mobile.reset();
+                if (stereo && stereo->state != StereoEffect::Ready) stereo->state = StereoEffect::Retired;
             }
             if (path != Path::Direct) {
                 const float* dolbyInput = src;
@@ -298,7 +311,9 @@ public:
         bool replace = false;
         if (bridge && action == Action::Bluetooth) {
             const bool stereo = studio::SpeakerMix::stereoEffect(next.bluetooth);
-            replace = !stereo || next.bluetooth != route.bluetooth || !bridge->stereo ||
+            const bool edit = studio::SpeakerMix::postMobile(next.bluetooth) &&
+                              studio::SpeakerMix::postMobile(route.bluetooth);
+            replace = !stereo || (!edit && next.bluetooth != route.bluetooth) || !bridge->stereo ||
                     bridge->stereo->state == StereoEffect::Retired || !bridge->bluetooth.fresh();
             if (stereo && replace && !bridge->pendingReopen) {
                 replacement = std::make_unique<StereoEffect>();
@@ -310,6 +325,10 @@ public:
         }
         std::unique_lock<std::mutex> block;
         if (bridge) block = std::unique_lock(bridge->audio);
+        if (bridge && action == Action::Bluetooth && studio::SpeakerMix::postMobile(next.bluetooth)) {
+            if (!bridge->mobile.adjust((next.bluetooth >> 2) & 3, next.bluetooth & 3))
+                return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        }
         studio::LiveEq::Scope scope(live);
         auto result = (action == Action::Local || action == Action::Bluetooth) ? Result::ok() : original->setParameter(p);
         if (result.isOk()) {
@@ -353,6 +372,8 @@ public:
                     }
                 }
             }
+            if (bridge && studio::SpeakerMix::postMobile(route.bluetooth) &&
+                    !studio::SpeakerMix::postMobile(next.bluetooth)) bridge->mobile.reset();
             route = next;
             if (bridge) bridge->mix = route;
         }
@@ -419,6 +440,7 @@ public:
         }
         if (id == CommandId::STOP || id == CommandId::RESET) {
             previous.swap(bridge->stereo);
+            bridge->mobile.reset();
             bridge->bluetooth = {};
             bridge->tail = {};
             bridge->mix.bluetooth = route.bluetooth = 0;

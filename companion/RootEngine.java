@@ -166,7 +166,8 @@ public final class RootEngine implements AutoCloseable {
             if (!wasConfirmed && confirmedBands != 0)
                 android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
             InsertIdentity.write(out, recovery);
-            out.writeBoolean(dedicated != null && dedicated.txActive());
+            out.writeBoolean(dedicated != null && (dedicated.txActive()
+                    || SpatialProfile.postMobileActive(bluetoothLayout, sent)));
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
             out.writeUTF(result > 0 ? codec.name : "");
@@ -280,7 +281,8 @@ public final class RootEngine implements AutoCloseable {
             dedicated.adopt(reclaim.policyEnabled);
         }
         if (direct != 0 && probe != null) probe.result = Playback.oppoOnMixer(dedicated.id(), -1);
-        int layout = bluetooth && spatialized ? SpatialProfile.bluetoothHint(n, spatial.adapterHash(), stereoProfile) : 0;
+        int layout = bluetooth && spatialized
+                ? SpatialProfile.bluetoothHint(n, spatial.adapterHash(), stereoProfile, wirelessWidth, bass) : 0;
         // Select on the detected session, before applying even the first block of settings.
         RootCurve curve = n == ChannelMix.CHANNELS ? atmos
                 : SpatialProfile.isStereoRenderer(layout) && SpatialProfile.stereoIeq(stereoProfile) ? flat : stereo;
@@ -288,17 +290,21 @@ public final class RootEngine implements AutoCloseable {
             if (systemAudio.isManaging()) bypass.close();
             else if (probe != null) bypass.update(dedicated.id(), probe.result);
         }
-        // Drop the old renderer request before enabling the upstream Mobile insert.
-        boolean mobile = n == 2 && (stereoProfile == SpatialProfile.UNSET || stereoProfile == SpatialProfile.MOBILE_IEQ)
+        // bt12 owns Mobile even on its IEQ fallback path. Clear the upstream
+        // processor before sending that lease, and release it before switching back.
+        boolean postMobile = SpatialProfile.postMobile(layout);
+        boolean mobile = !postMobile && n == 2
+                && (stereoProfile == SpatialProfile.UNSET || stereoProfile == SpatialProfile.MOBILE_IEQ)
                 && spatial.prepareMobile(layout);
         appliedWidth = mobile ? (bluetooth ? wirelessWidth : width) : 0;
         appliedBass = mobile ? bass : 0;
-        if (layout != failedIeqLayout) failedIeqLayout = 0;
+        if (!SpatialProfile.sameRenderer(layout, failedIeqLayout)) failedIeqLayout = 0;
         applyCurve(failedIeqLayout == 0 ? curve : stereo);
         if (reclaim != null) android.util.Log.i("AtmosRoot", "Reclaimed active insert id=" + dedicated.id());
         if (bluetoothLayout != layout || (confirmedBands != bands && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
-                    + " surround=" + appliedWidth + " bass=" + appliedBass
+                    + " surround=" + (postMobile ? wirelessWidth : appliedWidth)
+                    + " bass=" + (postMobile ? bass : appliedBass)
                     + " adjustable=" + dedicated.txAdjustable());
         bluetoothLayout = layout;
         activeInsert = direct == 0 && bluetooth && player.reclaimTrack != null && dedicated.id() > 0

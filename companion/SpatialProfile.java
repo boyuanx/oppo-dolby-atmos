@@ -20,6 +20,7 @@ final class SpatialProfile {
     private static final int BLUETOOTH = 0x53544254;
     private static final int UPMIX_STATUS = 0x53545550;
     private static final int STEREO_BASE = 0x100;
+    private static final int POST_MOBILE_BASE = 0x110;
     // Private routing code only. The vendor accepts only the eight profile IDs.
     static final int MOBILE_IEQ = 8;
     static final int METER = 0x53544d54;
@@ -28,6 +29,8 @@ final class SpatialProfile {
     private static final int LIVE_EQ = 0x53544c47;
     private static final int LIVE_EQ_BANDS = 20;
     static final int LIVE_EQ_METER_BYTES = METER_BYTES + Integer.BYTES + LIVE_EQ_BANDS * Short.BYTES;
+    static final String NATIVE_ROUTE_HASH_V12 =
+            "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee";
     static final String NATIVE_ROUTE_HASH =
             "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7";
     static final String NATIVE_ROUTE_HASH_V10 =
@@ -118,7 +121,8 @@ final class SpatialProfile {
     }
 
     static boolean hasLiveEq(String hash) {
-        return NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V10.equals(hash);
+        return NATIVE_ROUTE_HASH_V12.equals(hash) || NATIVE_ROUTE_HASH.equals(hash)
+                || NATIVE_ROUTE_HASH_V10.equals(hash);
     }
 
     private IBinder serviceBinder(String name) throws ReflectiveOperationException {
@@ -254,13 +258,35 @@ final class SpatialProfile {
 
     // The upper flag separates confirmed stereo from a plain 2 / 12 channel hint.
     static int bluetoothHint(int channels, String hash, int stereoProfile) {
-        if (channels == 2 && validStereo(stereoProfile) && NATIVE_ROUTE_HASH.equals(hash))
+        return bluetoothHint(channels, hash, stereoProfile, 0, 0);
+    }
+
+    static int bluetoothHint(int channels, String hash, int stereoProfile, int width, int bass) {
+        if (channels == 2 && stereoProfile == MOBILE_IEQ && NATIVE_ROUTE_HASH_V12.equals(hash)) {
+            // The private bt12 lease carries both controls, never a vendor profile ID.
+            if (!DedicatedEffect.validTx(width, bass)) return 2;
+            return POST_MOBILE_BASE | (width << 2) | bass;
+        }
+        if (channels == 2 && validStereo(stereoProfile)
+                && (NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V12.equals(hash)))
             return STEREO_BASE | stereoProfile;
         return bluetoothHint(channels, hash);
     }
 
+    static boolean postMobile(int hint) {
+        return (hint & ~15) == POST_MOBILE_BASE;
+    }
+
+    static boolean sameRenderer(int previous, int next) {
+        return previous == next || (postMobile(previous) && postMobile(next));
+    }
+
+    static boolean postMobileActive(int hint, int result) {
+        return postMobile(hint) && hint != POST_MOBILE_BASE && result == IEQ;
+    }
+
     static boolean isStereoRenderer(int hint) {
-        return hint >= STEREO_BASE && hint <= STEREO_BASE + MOBILE_IEQ;
+        return (hint >= STEREO_BASE && hint <= STEREO_BASE + MOBILE_IEQ) || postMobile(hint);
     }
 
     static int bluetoothHint(int channels, String hash) {
@@ -347,7 +373,7 @@ final class SpatialProfile {
                     .getMethod("asInterface", IBinder.class).invoke(null, binder);
             int port = (int) service.getMethod("getSpatializerOutput").invoke(proxy);
             if (port <= 0) return sent = UNAVAILABLE;
-            boolean repeated = layout == channels && sent >= UNSET;
+            boolean repeated = sameRenderer(layout, channels) && sent >= UNSET;
             boolean changed = output != port || audio != binder || flinger != mixer || sent < UNSET;
             if (changed || included != lfe || sent != value || layout != 0 || channels != 0) {
                 java.lang.reflect.Method set = service.getMethod("setSpatializerParameter", int.class, byte[].class);
@@ -373,7 +399,7 @@ final class SpatialProfile {
                         .invoke(proxy, UPMIX_STATUS, reply);
                 int active = ByteBuffer.wrap(reply).order(ByteOrder.nativeOrder()).getInt();
                 if (active != channels) return repeated && !changed ? UNAVAILABLE : UNSET;
-                return active == STEREO_BASE + MOBILE_IEQ ? IEQ : active - STEREO_BASE;
+                return postMobile(active) || active == STEREO_BASE + MOBILE_IEQ ? IEQ : active - STEREO_BASE;
             }
             return sent;
         } catch (ReflectiveOperationException | RuntimeException failure) {
