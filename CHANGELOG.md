@@ -2,6 +2,14 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## 1.1.0 (2026-12-21)
+
+- The offline builder generates the decoder and Studio bt11 KernelSU ZIPs together from the matching Xiaomi.eu ROM and original OPPO codec XML. See the [installation guide](module/README.md).
+- Choose Off, Dolby Mobile or Dolby Atmos for headphone stereo playback. Studio shows **Upmixed to 5.1.2** when the renderer confirms processing. Native Atmos retains its 7.1.4 controls.
+- Dolby Mobile and the upmixer share stereo Intelligent EQ. Native Atmos remembers IEQ separately. Settings → Learn More explains each mode.
+- Fixed delayed EQ recovery when meter reads fail before the helper exits and when stereo IEQ switches to or from a manual curve.
+- Update the app (version code 70) before activating Studio module 0.22 with bt11. The decoder is unchanged. The previous bt10 adapter retains native Atmos support but lacks stereo IEQ and upmix.
+
 ## 1.0.1 (2026-12-21)
 
 - Studio now detects when the root helper exits unexpectedly and restarts it without requiring you to reopen the app.
