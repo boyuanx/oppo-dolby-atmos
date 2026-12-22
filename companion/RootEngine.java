@@ -130,6 +130,16 @@ public final class RootEngine implements AutoCloseable {
                 android.util.Log.w("AtmosRoot", "EQ update failed", e);
                 result = Monitor.FAILED;
             }
+            boolean headphones = result > 0 && count == 2 && bluetooth && direct == 0;
+            boolean needsRenderer = headphones && !routedStereo && systemAudio.isManaging()
+                    && SpatialProfile.validStereo(stereoProfile)
+                    && SpatialProfile.isStereoRenderer(SpatialProfile.bluetoothHint(
+                            2, spatial.adapterHash(), stereoProfile, wirelessWidth, bass));
+            if (systemAudio.recoverStereo(needsRenderer ? activeTrack : null,
+                    headphones && routedStereo, android.os.SystemClock.elapsedRealtime())) {
+                result = Monitor.CHECKING;
+                blocks = 0;
+            }
             if (result < 0) closeEffect();
             int sent = direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET;
             if (result > 0 && count == 2 && stereoProfile != SpatialProfile.UNSET && !SpatialProfile.isStereoRenderer(bluetoothLayout))

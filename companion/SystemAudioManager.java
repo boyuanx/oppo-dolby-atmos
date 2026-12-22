@@ -32,6 +32,9 @@ final class SystemAudioManager implements AutoCloseable {
     private boolean orealitySnapshotted, priorOReality, holdingOReality;
     private Boolean pendingSpatializer;
     private long nextCheckMs, nextBounceMs;
+    private String mixerTrack;
+    private long mixerSince;
+    private boolean stereoRefreshAttempted;
 
     SystemAudioManager() {
         this(new AndroidBackend());
@@ -62,6 +65,8 @@ final class SystemAudioManager implements AutoCloseable {
 
     void sync(boolean enable, long nowMs) {
         if (!enable) {
+            mixerTrack = null;
+            stereoRefreshAttempted = false;
             if (managing) restore();
             else retrySpatializer();
             return;
@@ -98,6 +103,28 @@ final class SystemAudioManager implements AutoCloseable {
                     + ", priorOReality="
                     + (orealitySnapshotted ? priorOReality : "unknown") + ")");
         }
+    }
+
+    // ColorOS can leave a headphone track on the mixer after the audio service
+    // restarts, even with Spatial enabled. Allow a normal handoff to settle first.
+    boolean recoverStereo(String candidate, boolean routed, long nowMs) {
+        if (routed) stereoRefreshAttempted = false;
+        if (!managing || routed || candidate == null || stereoRefreshAttempted) {
+            mixerTrack = null;
+            return false;
+        }
+        if (!candidate.equals(mixerTrack)) {
+            mixerTrack = candidate;
+            mixerSince = nowMs;
+            return false;
+        }
+        if (nowMs - mixerSince < CHECK_INTERVAL_MS || nowMs < nextBounceMs
+                || pendingSpatializer != null) return false;
+        // Consume the attempt only after the off transition. A failed query or
+        // rejected write during service startup must not strand this route.
+        boolean restored = recoverStaleSpatializer(nowMs);
+        stereoRefreshAttempted = restored || pendingSpatializer != null;
+        return restored;
     }
 
     boolean recoverStaleSpatializer() {
