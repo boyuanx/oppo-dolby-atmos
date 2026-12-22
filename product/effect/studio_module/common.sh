@@ -8,7 +8,7 @@ payload() {
     lib=$MOD/libatmoseqlab.so
     [ -f "$lib" ] && [ ! -L "$lib" ] || return 1
     hash=$(/system/bin/sha256sum "$lib") || return 1
-    [ "${hash%% *}" = cfc48b01de730d3e3dfabd0b02f717a7336bd3035b4d243d14ca6368be06f4c7 ] || return 1
+    [ "${hash%% *}" = 471f624f8d7206bedd96b415c730d24736a98498bbe2b18112a429a92d7d227a ] || return 1
     [ ! -d "$MOD/spatial" ] || (
         cd "$MOD/spatial" || exit 1
         manifest=$(/system/bin/sha256sum SHA256SUMS) || exit 1

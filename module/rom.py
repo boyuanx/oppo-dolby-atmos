@@ -1,4 +1,4 @@
-"""Extract the four pinned Xiaomi.eu NEZHA HyperOS 3 Dolby libraries offline."""
+"""Extract pinned Xiaomi.eu NEZHA HyperOS 3 Dolby files offline."""
 
 from contextlib import contextmanager
 from hashlib import sha256
@@ -20,9 +20,29 @@ LIBRARY_PINS = {
     "libdeccfg.so": "c52d691f520014dd74feefbd0d54d59f55390ecddc92a43c52195c6054ef22b7",
 }
 
-# vendor_a's linear extent in the OS3.0.312.0.WPACNXM super metadata. The
-# complete partition is verified before the native EROFS reader opens it.
+STUDIO_PINS = {
+    "vendor/lib64/soundfx/libswspatializeraidl.so": "3e548b860be17116f7e7ee803e3e975c37435070d40f29fea079fd27d4103421",
+    "vendor/lib64/libdapparamstorage.so": LIBRARY_PINS["libdapparamstorage.so"],
+    "vendor/lib64/libspatializerparamstorage.so": "c8ce38511c3ed2550ca098c0c0d96bcc0adbdb1e754a8b0a28ec0b06f3bd1e56",
+    "vendor/lib64/libdlbpreg.so": "4ccc471be8475efc568293976a11cd3e88aff43c4486569d7efa9db560b53398",
+    "vendor/lib64/libdmshal.so": "f7ed18e66670d75599a3ba063cca69babd9386cb796e5d1bcdaa30ce980e5d00",
+    "vendor/lib64/vendor.dolby.dms-V1-ndk.so": "42f9a1ab6982d40adeb2c69302aaa2a65ac9855855b919e2efce78a3de07fc1a",
+    "vendor/lib64/vendor.dolby.hardware.dms@2.0.so": "4a81762a90140e859a9831d02438d8ce521baee46a2b40273d86b617b54aed65",
+    "odm/etc/dolby/dax-default-spatializer.xml": "0120f9815b86b764628b7d0f90d60e9bf95464c76bb55e7a37c6b4f26e6164b2",
+    "odm/etc/dolby/dax-default.xml": "808f849e459e5f34ee1b28c690a76bd8aa01e2de1787031615a5c15c6e044e39",
+}
+
+
+def decoder_pins():
+    return {f"vendor/lib64/{name}": digest for name, digest in LIBRARY_PINS.items()}
+
+
+# Linear extents in the OS3.0.312.0.WPACNXM super metadata. Verify complete
+# partitions before the native EROFS reader opens them.
 BLOCK_SIZE = 4096
+ODM_START = 256 * BLOCK_SIZE
+ODM_SIZE = 1142541 * BLOCK_SIZE
+ODM_SHA256 = "d739fe7556352bdb0fe4c44192e5ffa18cd0b470603b52e42c8fe6d5e4bcbe9a"
 VENDOR_START = 2422784 * BLOCK_SIZE
 VENDOR_SIZE = 229881 * BLOCK_SIZE
 VENDOR_SHA256 = "d2ce340a8ec91e292bb453ee38e5267e4cb2f902dc5ed65c41b403d591980086"
@@ -76,7 +96,7 @@ def sparse_chunks(source, size):
     require(offset == total * block and source.tell() == size, "Unexpected Android sparse image length")
 
 
-def build_vendor(part_sizes, open_part, image):
+def build_vendor(part_sizes, open_part, image, odm_image=None):
     require(sorted(part_sizes) == list(range(len(part_sizes))), "Missing Android sparse image split")
     starts = []
     for index, size in sorted(part_sizes.items()):
@@ -92,8 +112,13 @@ def build_vendor(part_sizes, open_part, image):
             all(right > left for (_, left), (_, right) in zip(starts, starts[1:])),
             "Unexpected Android sparse image split order")
 
-    limit = VENDOR_START + VENDOR_SIZE
-    position = VENDOR_START
+    build_partition(part_sizes, open_part, starts, image, VENDOR_START, VENDOR_SIZE, VENDOR_SHA256)
+    if odm_image is not None:
+        build_partition(part_sizes, open_part, starts, odm_image, ODM_START, ODM_SIZE, ODM_SHA256)
+
+
+def build_partition(part_sizes, open_part, starts, image, position, size, expected):
+    limit = position + size
     digest = sha256()
     stops = [start for _, start in starts[1:]] + [limit]
     with image.open("xb") as output:
@@ -108,7 +133,7 @@ def build_vendor(part_sizes, open_part, image):
                     last = min(limit, stop, offset + length)
                     if kind not in (RAW, FILL) or first >= last:
                         continue
-                    require(first == position, "Missing data in the donor vendor partition")
+                    require(first == position, f"Missing data in the donor {image.stem} partition")
                     if kind == RAW:
                         source.seek(source.tell() + first - offset)
                     else:
@@ -119,38 +144,49 @@ def build_vendor(part_sizes, open_part, image):
                         output.write(chunk)
                         digest.update(chunk)
                         position += count
-    require(position == limit and digest.hexdigest() == VENDOR_SHA256,
-            "Donor vendor partition does not match the pinned HyperOS 3 ROM")
+    require(position == limit and digest.hexdigest() == expected,
+            f"Donor {image.stem} partition does not match the pinned HyperOS 3 ROM")
 
 
-def libraries_from_parts(part_sizes, open_part):
+def libraries_from_parts(part_sizes, open_part, pins=None):
+    if pins is None:
+        pins = decoder_pins()
     dump = shutil.which("dump.erofs")
-    require(dump is not None, "Install erofs-utils with dump.erofs --cat support or use an extracted vendor directory")
+    require(dump is not None, "Install erofs-utils with dump.erofs --cat support or use an extracted ROM tree")
     with tempfile.TemporaryDirectory(prefix="atmos-donor-") as temp:
-        image = Path(temp) / "vendor.img"
-        build_vendor(part_sizes, open_part, image)
+        odm = Path(temp) / "odm.img" if any(path.startswith("odm/") for path in pins) else None
+        build_vendor(part_sizes, open_part, Path(temp) / "vendor.img", odm)
         libraries = {}
-        for name in LIBRARY_PINS:
-            result = subprocess.run([dump, "--cat", f"--path=/lib64/{name}", str(image)],
+        for path in pins:
+            partition, relative = path.split("/", 1)
+            image = Path(temp) / f"{partition}.img"
+            result = subprocess.run([dump, "--cat", f"--path=/{relative}", str(image)],
                                     capture_output=True, timeout=60)
-            require(result.returncode == 0, f"dump.erofs failed for {name} (exit {result.returncode})")
-            libraries[name] = result.stdout
+            require(result.returncode == 0, f"dump.erofs failed for {path} (exit {result.returncode})")
+            libraries[Path(path).name] = result.stdout
         return libraries
 
 
-def libraries_from_directory(root):
-    require(not root.is_symlink(), "ROM directory cannot be a symbolic link")
+def libraries_from_directory(root, pins):
     vendor = root / "vendor"
     require(not vendor.is_symlink(), "Vendor directory cannot be a symbolic link")
-    libraries = (vendor if vendor.is_dir() else root) / "lib64"
-    require(not libraries.is_symlink(), "lib64 directory cannot be a symbolic link")
-    if libraries.is_dir():
+    # The decoder also accepts /vendor itself. Studio needs both sibling trees.
+    direct = not vendor.is_dir()
+    lib64 = (root if direct else vendor) / "lib64"
+    require(not lib64.is_symlink(), "lib64 directory cannot be a symbolic link")
+    if lib64.is_dir():
+        require(not direct or all(path.startswith("vendor/") for path in pins),
+                "Studio requires a ROM tree containing both vendor and odm")
         result = {}
-        for name in LIBRARY_PINS:
-            path = libraries / name
-            require(not path.is_symlink(), f"Library cannot be a symbolic link: {name}")
+        for relative in pins:
+            path = root
+            if direct:
+                relative = relative.removeprefix("vendor/")
+            for part in Path(relative).parts:
+                path = path / part
+                require(not path.is_symlink(), f"Donor path cannot be a symbolic link: {relative}")
             with regular_file(path) as source:
-                result[name] = source.read(COPY_SIZE + 1)
+                result[path.name] = source.read(COPY_SIZE + 1)
         return result
 
     images = root / "images"
@@ -164,10 +200,10 @@ def libraries_from_directory(root):
             members[int(match[1])] = path
     require(members, "Expected an extracted vendor directory or images/super.img.N splits")
     return libraries_from_parts({index: path.stat().st_size for index, path in members.items()},
-                                lambda index: regular_file(members[index]))
+                                lambda index: regular_file(members[index]), pins)
 
 
-def libraries_from_zip(path):
+def libraries_from_zip(path, pins):
     with regular_file(path) as source, ZipFile(source) as archive:
         members = {}
         seen = set()
@@ -185,7 +221,7 @@ def libraries_from_zip(path):
                 members[int(match[1])] = info
         require(members, "Expected images/super.img.N splits in the donor ZIP")
         return libraries_from_parts({index: info.file_size for index, info in members.items()},
-                                    lambda index: archive.open(members[index]))
+                                    lambda index: archive.open(members[index]), pins)
 
 
 def write_libraries(destination, libraries):
@@ -207,17 +243,28 @@ def write_libraries(destination, libraries):
         os.close(fd)
 
 
-def extract(rom_path: Path, destination: Path):
-    """Write only the four hash-verified libraries to a fresh destination."""
+def _extract(rom_path, destination, pins):
     require(not destination.is_symlink() and (not destination.exists() or
             (destination.is_dir() and not any(destination.iterdir()))),
             "The library destination must be a fresh empty directory")
     require(not rom_path.is_symlink(), "ROM path cannot be a symbolic link")
     try:
-        libraries = (libraries_from_directory(rom_path) if rom_path.is_dir()
-                     else libraries_from_zip(rom_path))
+        libraries = (libraries_from_directory(rom_path, pins) if rom_path.is_dir()
+                     else libraries_from_zip(rom_path, pins))
     except (BadZipFile, NotImplementedError, subprocess.TimeoutExpired) as exc:
         raise ValueError(f"Could not read the donor ROM: {exc}") from exc
-    for name, expected in LIBRARY_PINS.items():
-        require(sha256(libraries[name]).hexdigest() == expected, f"SHA-256 mismatch for donor library: {name}")
+    for path, expected in pins.items():
+        name = Path(path).name
+        require(sha256(libraries[name]).hexdigest() == expected, f"SHA-256 mismatch for donor file: {name}")
     write_libraries(destination, libraries)
+
+
+def extract(rom_path: Path, destination: Path):
+    """Write only the four hash-verified decoder libraries to a fresh destination."""
+    _extract(rom_path, destination, decoder_pins())
+
+
+def extract_studio(source: Path, dest: Path, *, include_decoder=False):
+    """Stage original Studio libraries and ODM tuning, optionally with the decoder."""
+    pins = STUDIO_PINS | decoder_pins() if include_decoder else STUDIO_PINS
+    _extract(source, dest, pins)

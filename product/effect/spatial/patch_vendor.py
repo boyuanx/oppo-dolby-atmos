@@ -76,6 +76,10 @@ def main(argv):
     if len(argv) != 3:
         raise SystemExit("usage: patch_vendor.py STAGE OUT")
     stage, out = pathlib.Path(argv[1]), pathlib.Path(argv[2])
+    prepare(stage, out)
+
+
+def prepare(stage, out):
     library = stage / LIBRARY
     tuning = stage / TUNING
     library_digest = digest(library)
@@ -99,7 +103,6 @@ def main(argv):
     print("vendor:", KNOWN_LIBRARIES[library_digest])
     print("patched detail:", digest(out / LIBRARY))
     print("tuning:", digest(out / TUNING))
-    print("output:", out)
 
 
 if __name__ == "__main__":

@@ -31,7 +31,10 @@ SUMS
             "$bin/aarch64-linux-android36-clang" -std=c11 -O2 -fwrapv -fno-strict-aliasing -fPIC \
                 -I"$tx/src" -c "$eq/tdas_stereo.c" -o "$eq/tdas.o"
             "$bin/llvm-ar" rcs "$eq/libtdas.a" "$eq/tdas.o"
-            args+=(-DATMOS_TX -Wl,--exclude-libs,libtdas.a)
+            # Stable diagnostic paths retain the tested library layout without local build paths.
+            args+=(-DATMOS_TX -Wl,--exclude-libs,libtdas.a
+                  "-ffile-prefix-map=$eq=studio-0.21/android-17/arm64-v8a/audio/aidl/generated/headers/ndk"
+                  "-ffile-prefix-map=$common=/studio-0.21/android-17/arm64-v8a/platform")
             libs+=("$eq/libtdas.a")
         fi
         "$bin/aarch64-linux-android36-clang++" "${args[@]}" -isystem "$eq/fmq" -shared -fPIC dedicated.cpp \

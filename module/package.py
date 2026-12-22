@@ -60,18 +60,20 @@ def archive(entries, output):
         data = buf.read()
         with output.open("xb") as f:
             f.write(data)
-        print(sha(data), output)
+        print(sha(data), output.name)
 
 
 def build(source, xml, output, root=HERE):
-    pins = {path: digest for digest, path in
-            (line.split() for line in (root / "files.sha256").read_text().splitlines())}
     with tempfile.TemporaryDirectory() as work:
         dest = Path(work) / "vendor"
         rom.extract(source, dest)
-        files = {"lib64/" + f.name: f.read_bytes() for f in dest.iterdir()}
-    if len(files) != 4:
-        raise ValueError("Expected four donor libraries")
+        build_decoder(dest, xml, output, root)
+
+
+def build_decoder(dest, xml, output, root=HERE):
+    pins = {path: digest for digest, path in
+            (line.split() for line in (root / "files.sha256").read_text().splitlines())}
+    files = {"lib64/" + name: (dest / name).read_bytes() for name in rom.LIBRARY_PINS}
     files["bin/mediaswcodec"] = (root / "mediaswcodec").read_bytes()
     files["lib64/libdmshal.so"] = (root / "libdmshal.so").read_bytes()
     files["etc/media_codecs.xml"] = codec_xml(xml.read_bytes())

@@ -1,14 +1,19 @@
 """Prepare the redistributable builder using only project-built artifacts."""
 import argparse
+import sys
 from pathlib import Path
 
 from package import HERE, HOOKS, PROBE, archive, sha
+
+sys.path.insert(0, str(HERE.parent))
+from product.effect.studio_module import build_zip
 
 
 def make(project, output):
     pins = (HERE.parent / "evidence/oppo-live/files.sha256").read_bytes()
     entries = {name: (HERE / name).read_bytes() for name in
-               ["package.py", "rom.py", "README.md", *("hooks/" + s for s in HOOKS)]}
+               ["build_modules.py", "package.py", "rom.py", "README.md", "THIRD_PARTY.md",
+                "Apache-2.0.txt", "LLVM-exceptions.txt", *("hooks/" + s for s in HOOKS)]}
     for name in ("LICENSE", "NOTICE.md"):
         entries[name] = (HERE.parent / name).read_bytes()
     entries["files.sha256"] = pins
@@ -21,6 +26,17 @@ def make(project, output):
     entries["probe.jar"] = (project / "probe.jar").read_bytes()
     if sha(entries["probe.jar"]) != PROBE:
         raise ValueError("Unexpected discovery probe")
+    for name, pin in ((build_zip.LIB, build_zip.PIN), (build_zip.LFE_LIB, build_zip.LFE_PIN)):
+        data = (project / name).read_bytes()
+        if sha(data) != pin:
+            raise ValueError("Unexpected build of " + name)
+        entries[name] = data
+    # Explicit allowlist. Never recurse into local firmware or staging directories.
+    for name in ("trial.sh", "spatial/oppo_spatializer_trial.sh", "spatial/patch_vendor.py",
+                 *("studio_module/" + s for s in (*build_zip.FILES, "route.sh", "monitor.sh",
+                                                 "build_zip.py", "speaker.py"))):
+        path = "product/effect/" + name
+        entries[path] = (HERE.parent / path).read_bytes()
     archive(entries, output)
 
 
