@@ -24,6 +24,8 @@ Open **Studio → Settings → Battery optimization** for shortcuts to both sett
 
 Return to Studio Settings to refresh the status. **Off** confirms the Android exemption. Studio also warns if Android reports a background restriction, but it can’t verify the separate ColorOS switch. These changes apply only to Studio and may increase battery use.
 
+<img src="../docs/images/studio-settings.png" alt="Studio Settings on the emulator with Battery optimization turned on and a shortcut to turn it off" width="300" />
+
 ## Release build
 
 The default build uses a local debug key. For distribution, use a dedicated signing key kept outside the checkout. Use the same signing identity for every update. A differently signed APK cannot update the local build in place.
