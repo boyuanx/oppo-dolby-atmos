@@ -20,14 +20,14 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Stereo &amp; Dolby Mobile</strong> &nbsp;·&nbsp; <strong>7.1.4 &amp; Dolby Atmos</strong> &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong></sub>
 </p>
 
-[Studio 1.0.1 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
+[Studio 1.1.0 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
 
 ## Tune your music with Studio
 
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
-- **Stereo** — Adjust surround and bass with Dolby Mobile.
-- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt10 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
+- **Stereo** — Choose Off, Dolby Mobile or Dolby Atmos on headphones. Dolby Mobile and the 5.1.2 upmixer share your Intelligent EQ setting.
+- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt11 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
 - **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
 
 The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
@@ -50,20 +50,15 @@ The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on th
 
 ## Get started
 
-### Enable Dolby Atmos in Apple Music
+1. Download the [signed Studio APK and offline builder](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.1.0). Install the APK and grant Studio KernelSU access.
+2. [Follow the installation guide](module/README.md) to save your stock codec XML. Extract the builder on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
 
-You’ll need the original codec XML from your OPPO and the matching Xiaomi.eu 17 Ultra HyperOS 3 ROM. The module ZIP contains donor libraries, so build it locally and keep it private.
+```sh
+python3 build_modules.py /path/to/rom.zip stock.xml modules
+```
 
-1. [Save the stock codec XML](module/README.md#build-a-local-zip) before installing anything.
-2. [Build the decoder kit](module/BUILD.md), then [package and install the module](module/README.md) in KernelSU.
-3. After the KernelSU soft reboot, check the module’s `status` file. When it says `ready`, Android can find the decoder. If needed, tap **Action** in KernelSU while audio is idle.
-4. Open Apple Music, turn on **Spatial Audio** and play a Dolby Atmos track. Look for the **Dolby Atmos** badge during playback.
-
-### Add Studio (optional)
-
-1. [Build and install Studio 1.0.1](companion/README.md), then open it and grant KernelSU access.
-2. [Install the Studio module](product/effect/studio_module/README.md). Choose the base package for EQ or the combined package with the bt10 adapter for the Dolby spatializer, live meters and live EQ. You can also [try the EQ for one boot](product/effect/README.md).
-3. Play a song and save your first preset. Bluetooth, USB-C and wired headphones share the same presets.
+3. Install the two generated ZIPs in KernelSU. Keep them private because they contain donor files. If your 1.0.x decoder already works, keep it and update just the app and Studio module.
+4. Check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. The app labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
 
 <details>
 <summary>Developer guides and offline tests</summary>
@@ -76,7 +71,7 @@ python3 -B -m unittest discover -s runtime
 python3 -B -m unittest discover -s module
 ```
 
-[Studio design](companion/DESIGN.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
+[Build the kit](module/BUILD.md) · [Build the APK](companion/README.md) · [Studio design](companion/DESIGN.md) · [Phone logs](evidence/oppo-live/) · [Emulator tests](evidence/mmrs-swcodec/loose/) · [Firmware comparison](docs/firmware-comparison.md)
 
 </details>
 

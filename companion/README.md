@@ -1,4 +1,4 @@
-# Studio 1.0.1
+# Studio 1.1.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -29,7 +29,7 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Dolby Live EQ
 
-With Studio 1.0.0 or later and the [bt10 adapter](../product/effect/studio_module/README.md),
+With Studio 1.1.0 and the [bt11 adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
@@ -58,7 +58,7 @@ when the document picker opened.
 
 Leave Spatial enabled on the headphone device so Android can offer Apple Music
 the multichannel path. The matching [combined module](../product/effect/studio_module/README.md)
-(`Studio-bt4.zip`, with `Studio-bt3.zip` kept supported for rollback) supports
+(`Studio-bt11-CPH2841.zip`) supports
 these modes during single-track Apple Music playback across Bluetooth A2DP,
 BLE headsets/speakers, USB headsets/DAC devices and wired headphones/headsets.
 On the native adapter, direct stereo routing matches explicit AIDL
@@ -67,17 +67,15 @@ On the native adapter, direct stereo routing matches explicit AIDL
 and `analog` with `OUT_HEADSET`/`OUT_HEADPHONE`), while built-in speaker LFE
 folding requires `OUT_SPEAKER` with an empty connection string.
 
-- Stereo passes the front pair directly and skips Xiaomi Dolby completely,
-  independently of EQ power, pauses, resumes and song changes. Move Surround
-  and Bass to the leftmost stops for transparent stereo; Dolby Mobile is the
-  only stereo enhancement. On USB-C, spatialized Apple Music stereo routes
-  through the 48 kHz `SPATIALIZER` thread (even though non-spatialized USB
-  `MIXER` threads opened at 96 kHz, outside the 48 kHz insert check).
-- Spatialized 7.1.4 always uses Xiaomi Dolby with no Dolby Mobile (width and
-  bass forced to zero), even when no Dolby profile is saved. The popup lets
-  you switch among Movie, Music and Voice on 7.1.4 only. Music and Voice
-  differ from Movie in volume leveling, iEQ and dialog enhancer tuning.
-  **Include LFE** is a speaker-only control.
+Tap the current mode beside **STEREO** to choose headphone processing. Selecting **Dolby Atmos** reveals Surround boost and Volume leveler in the same menu. The choice applies to automatic playback and leaves the built-in speaker settings alone.
+
+- **Off** passes the front pair through the manual EQ. It preserves the saved IEQ choice.
+- **Dolby Mobile** is the default. Adjust Surround and Bass with the two sliders. With IEQ on, a separate stereo instance applies Xiaomi Intelligent EQ after TxDolby with surround decoding and headphone virtualization disabled.
+- **Dolby Atmos** sends the front pair as two-channel PCM to the Xiaomi headphone renderer. The 5.1.2 illustration previews its upmix. Studio reports an active upmix only after the adapter confirms processing. The diagram does not measure individual channel levels.
+
+Mobile and upmix share one **IEQ** choice. Selecting a manual stereo preset turns it off for both. Switching engines keeps the stereo curve, the Mobile slider positions and the upmix switches. Native 7.1.4 always uses its own Dolby settings and EQ bank with Mobile disabled.
+
+Stereo IEQ and upmix require bt11 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
 
 ## Settings menu
 
@@ -100,9 +98,7 @@ Tap the gear button beside the power button to open the **Settings** page:
   one option is available, so greying it out requires patching/hooking
   `com.android.settings`.
 
-On A2DP, the adapter defaults to direct FL/FR without calling Xiaomi Dolby
-until either non-front activity (lanes 2–11) arrives or a confirmed 7.1.4
-layout hint is received. Any non-front activity routes the entire block
+On A2DP, the adapter defaults to direct FL/FR until a confirmed stereo effect request, non-front activity (lanes 2–11) or a 7.1.4 hint arrives. Any non-front activity routes the entire block
 immediately to Xiaomi Dolby and latches Dolby through quiet or front-only
 passages. A confirmed 7.1.4 hint blends from direct to Dolby over 512 frames;
 a confirmed stereo hint after Atmos allows up to 200 ms for trailing Atmos
@@ -129,32 +125,9 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to �
 
 ## Spatializer profiles
 
-Tap **Dolby profile** in the channel bar to show **Movie**, **Music** and
-**Voice**. The popup stays open as you switch profiles,
-change Include LFE or clear the selection. Tap outside it or press Back
-to close it. The channel bar shows the selected name. The profile can affect
-other apps that use the same Dolby spatializer. Audio that bypasses it is
-unaffected. EQ presets and band modes
-have their own settings. The profile control is available in the main app.
+Tap **Dolby** to toggle **Surround boost** and **Volume leveler**. The **IEQ** chip controls Intelligent EQ. Each combination selects one of eight tuned profiles. **Pure** leaves both popup switches off. Stereo upmix and native 7.1.4 remember separate choices. The native profile can affect other apps on the shared spatializer.
 
-**Include LFE** starts off. With the matching Studio 0.25 adapter, leaving
-it off keeps Xiaomi’s speaker behavior. Movie renders the low-frequency
-effects channel itself. Music and Voice omit that channel from the stereo
-downmix. Switch it on to mix LFE into the front channels for those two
-profiles on the built-in speakers. Movie and headphones are unchanged. The
-switch is saved separately from the selected profile and applies while the
-EQ is running. Update both the module and the app.
-
-On the speaker, tap **Clear** to remove the saved selection and keep the current
-setting on the effect. You can save a profile with the EQ off. Studio
-sends the command only while the EQ is on and a matching Dolby output is
-available.
-
-The highlight shows the saved choice. The effect provides no reliable
-profile readback. The popup reports when the profile cannot be applied. The helper checks
-the effect type, implementation UUID, name, implementor and output. Stock
-Oplus receives no profile command. The [speaker tests](../evidence/oppo-live/speaker/README.md)
-show how the tuning file affects output and how closely Movie and Music can match.
+**Include LFE** is available only on the built-in speaker. When Surround boost is off it mixes the low-frequency effects channel into the front pair. With Surround boost on the speaker virtualizer already renders that channel.
 
 The [combined module](../product/effect/studio_module/README.md) can
 restore the tested effect after KernelSU startup. The companion resumes
@@ -198,7 +171,7 @@ an effect it disabled on pause, stop, session change or normal shutdown
 while it still owns control. A forced helper termination can interrupt
 cleanup. See the [speaker tests](../evidence/oppo-live/speaker/README.md).
 
-The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Studio 0.21 also supports Dolby Mobile on the front pair of that insert. Activity on any other channel disables Dolby Mobile until the stream resets. Earlier effects provide EQ only on this route. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
+The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Studio 0.21 and 0.22 also support Dolby Mobile on the front pair of that insert. Activity on any other channel disables Dolby Mobile until the stream resets. Earlier effects provide EQ only on this route. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
 
