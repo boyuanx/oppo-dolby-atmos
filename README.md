@@ -11,16 +11,16 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
 <p align="center">
   <img src="docs/images/studio-stereo.png" alt="Studio stereo view with Dolby Mobile controls and a 10-band EQ" width="260" />
   &nbsp;&nbsp;
-  <img src="docs/images/studio-upmix.png" alt="Stereo upmixed to 5.1.2 with Dolby Atmos and live Intelligent EQ" width="260" />
-  &nbsp;&nbsp;
   <img src="docs/images/studio-714.png" alt="Native Dolby Atmos with a 7.1.4 speaker map and live Intelligent EQ" width="260" />
+  &nbsp;&nbsp;
+  <img src="docs/images/studio-settings.png" alt="Studio Settings with battery optimization, Learn More and Diagnostics" width="260" />
 </p>
 
 <p align="center">
-  <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Atmos upmix (5.1.2)</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4)</strong></sub>
+  <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4)</strong> &nbsp;·&nbsp; <strong>Settings</strong></sub>
 </p>
 
-[Studio 1.2.1 changelog](CHANGELOG.md) · [Studio Settings](docs/images/studio-settings.png)
+[Studio 1.2.1 changelog](CHANGELOG.md)
 
 Emulator previews use simulated playback, sample meter levels and replayed Dolby EQ readings.
 
