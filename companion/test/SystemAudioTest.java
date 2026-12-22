@@ -192,6 +192,33 @@ final class SystemAudioTest {
         restoring.close();
         check(!original.spatializer, "retain original off preference across failed restore");
 
+        FakeBackend headphones = new FakeBackend(true, false);
+        SystemAudioManager stereo = new SystemAudioManager(headphones);
+        stereo.recoverStereo("track", false, 0);
+        check(!stereo.recoverStereo("track", false, 3000), "respect unmanaged stereo");
+        stereo.sync(true, 3100);
+        check(!stereo.recoverStereo("track", false, 3200), "wait for headphone routing");
+        check(!stereo.recoverStereo("next", false, 5500), "new track starts a fresh wait");
+        check(!stereo.recoverStereo(null, false, 8000), "ineligible scan cancels wait");
+        check(!stereo.recoverStereo("next", false, 8100), "require consecutive observations");
+        check(!stereo.recoverStereo("next", false, 9600), "allow normal route transition");
+        check(stereo.recoverStereo("next", false, 11100), "recover stuck headphone mixer");
+        check(!stereo.recoverStereo("next", false, 30000)
+                && !stereo.recoverStereo("another", false, 35000)
+                && !stereo.recoverStereo("another", false, 38000), "no loop on unsupported output");
+        check(headphones.setSpatCalls == 2 && headphones.spatializer, "one complete refresh");
+        check(!stereo.recoverStereo(null, true, 39000), "never disturb working route");
+        stereo.recoverStereo("later", false, 41000);
+        headphones.spatializer = null;
+        check(!stereo.recoverStereo("later", false, 44000), "wait for service");
+        headphones.spatializer = true;
+        headphones.allowSetSpatializer = false;
+        check(!stereo.recoverStereo("later", false, 45000), "disable rejected");
+        headphones.allowSetSpatializer = true;
+        check(!stereo.recoverStereo("later", false, 48000), "respect failed write cooldown");
+        check(stereo.recoverStereo("later", false, 60000), "retry after transient failure");
+        stereo.close();
+
         System.out.println("System audio tests passed");
     }
 }
