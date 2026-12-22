@@ -2,6 +2,14 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## 1.2.0 (2026-12-21)
+
+- Dolby Mobile now applies Intelligent EQ before Surround and Bass on supported headphone routes. The manual stereo EQ, Dolby Atmos upmix and native 7.1.4 paths retain their processing order.
+- Fixed the volume drop when enabling Dolby Mobile. Bass uses its full strength with peak protection. Start at Bass 0 and raise it gradually, especially on bass-heavy tracks.
+- **Settings → Battery optimization** shows Android’s optimization status, warns about background restrictions and links to battery settings and Studio app info. On ColorOS, also check **Allow background activity** manually.
+- Install the signed app (version code 71) before activating Studio module 0.25 with bt12. The app still supports bt11 with the previous processing order. Keep your working decoder and follow the [upgrade instructions](module/README.md#upgrading-studio).
+- With Mobile IEQ on, other stereo sounds playing at the same time may also receive Mobile processing on the shared headphone output.
+
 ## 1.1.0 (2026-12-21)
 
 - The offline builder generates the decoder and Studio bt11 KernelSU ZIPs together from the matching Xiaomi.eu ROM and original OPPO codec XML. See the [installation guide](module/README.md).
