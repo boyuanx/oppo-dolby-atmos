@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Stereo &amp; Dolby Mobile</strong> &nbsp;·&nbsp; <strong>7.1.4 &amp; Dolby Atmos</strong> &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong></sub>
 </p>
 
-[Studio 1.0.0 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
+[Studio 1.0.1 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
 
 ## Tune your music with Studio
 
@@ -61,7 +61,7 @@ You’ll need the original codec XML from your OPPO and the matching Xiaomi.eu 1
 
 ### Add Studio (optional)
 
-1. [Build and install Studio 1.0.0](companion/README.md), then open it and grant KernelSU access.
+1. [Build and install Studio 1.0.1](companion/README.md), then open it and grant KernelSU access.
 2. [Install the Studio module](product/effect/studio_module/README.md). Choose the base package for EQ or the combined package with the bt10 adapter for the Dolby spatializer, live meters and live EQ. You can also [try the EQ for one boot](product/effect/README.md).
 3. Play a song and save your first preset. Bluetooth, USB-C and wired headphones share the same presets.
 

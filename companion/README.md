@@ -1,4 +1,4 @@
-# Studio 1.0.0
+# Studio 1.0.1
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -15,6 +15,8 @@ output has processing enabled. Turning both outputs off stops automatic
 startup. With one output off, the monitor stays available to detect a route
 change. Boot behavior with separate settings has not been tested.
 
+If effects only recover when you open Studio on ColorOS, enable **Allow background activity** in Studio’s battery usage settings. On the test phone, exempting Studio from Android battery optimization alone was insufficient.
+
 ## Release build
 
 The default build uses a local debug key. For distribution, use a dedicated signing key kept outside the checkout. Use the same signing identity for every update. A differently signed APK cannot update the local build in place.
@@ -27,7 +29,7 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Dolby Live EQ
 
-With Studio 1.0.0 and the [bt10 adapter](../product/effect/studio_module/README.md),
+With Studio 1.0.0 or later and the [bt10 adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms

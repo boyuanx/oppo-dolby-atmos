@@ -2,13 +2,19 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
-## Unreleased
+## 1.0.1 (2026-12-21)
 
-- Licensed the original source code under MPL 2.0. Read the license and third-party notices offline in **Settings → About → Open source licenses**.
+- Studio now detects when the root helper exits unexpectedly and restarts it without requiring you to reopen the app.
+- During recovery, Studio tries to reuse the active EQ after checking the playback session, effect ownership and DSP activity. It retries a rejected attachment once immediately and can still create a fresh effect.
+- Existing 1.0.0 installations only need the app update (version code 69). The modules are unchanged.
 
 ## 1.0.0 (2026-12-20)
 
 Studio 1.0.0 establishes the current feature set as the baseline for future releases. The Android app uses version code 68. The decoder and Studio modules keep their own versions.
+
+### Licensing
+
+- Licensed the original source code under MPL 2.0. Read the license and third-party notices offline in **Settings → About → Open source licenses**.
 
 ### Listening and presets
 
