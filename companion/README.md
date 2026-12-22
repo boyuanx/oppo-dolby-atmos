@@ -1,4 +1,4 @@
-# Studio 1.2.0
+# Studio 1.2.1
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -38,7 +38,7 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Dolby Live EQ
 
-With Studio 1.2.0 and the [bt12 adapter](../product/effect/studio_module/README.md),
+With Studio 1.2.0 or later and the [bt12 adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
@@ -85,6 +85,8 @@ Tap the current mode beside **STEREO** to choose headphone processing. Selecting
 Mobile and upmix share one **IEQ** choice. Selecting a manual stereo preset turns it off for both. Switching engines keeps the stereo curve, the Mobile slider positions and the upmix switches. Native 7.1.4 always uses its own Dolby settings and EQ bank with Mobile disabled.
 
 Stereo IEQ and upmix require bt11 or bt12 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
+
+Starting with Studio 1.2.1, **Manage system audio** can recover a stalled headphone route. If the same stereo track stays on the ordinary mixer for at least two seconds while Mobile IEQ or Atmos upmix needs the spatializer, Studio briefly switches Spatial Audio off and back on. This can interrupt playback momentarily. If the route stays on the mixer, Studio keeps the fallback instead of repeatedly interrupting playback.
 
 ## Settings menu
 

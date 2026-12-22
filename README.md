@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Atmos upmix (5.1.2)</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4)</strong></sub>
 </p>
 
-[Studio 1.2.0 changelog](CHANGELOG.md) · [Studio Settings](docs/images/studio-settings.png)
+[Studio 1.2.1 changelog](CHANGELOG.md) · [Studio Settings](docs/images/studio-settings.png)
 
 Emulator previews use simulated playback, sample meter levels and replayed Dolby EQ readings.
 
@@ -52,7 +52,9 @@ The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on th
 
 ## Get started
 
-1. Download the [signed Studio APK and offline builder](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
+Already running Studio 1.2.0 with bt12? Install just the [signed APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.2.1/Studio-1.2.1.apk).
+
+1. Download the [signed Studio 1.2.1 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.1) and the [offline builder from 1.2.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
 2. [Follow the installation guide](module/README.md) to save your stock codec XML. Extract the builder on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
 
 ```sh

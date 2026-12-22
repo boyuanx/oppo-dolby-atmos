@@ -2,6 +2,12 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## 1.2.1 (2026-12-22)
+
+- Fixed a case where stereo playback stayed on the ordinary headphone mixer even with Spatial Audio enabled, leaving Dolby Mobile Intelligent EQ or Dolby Atmos upmix unavailable.
+- With **Settings → Manage system audio** enabled, Studio waits at least two seconds for the same track to reach the spatializer. If it stays on the mixer, Studio briefly switches Spatial Audio off and back on. Playback may pause momentarily. If the route still fails, Studio keeps the fallback without repeatedly interrupting audio.
+- This is an app-only update (version code 72). Install the signed APK over 1.2.0 and keep your existing decoder and Studio bt12 module.
+
 ## 1.2.0 (2026-12-21)
 
 - Dolby Mobile now applies Intelligent EQ before Surround and Bass on supported headphone routes. The manual stereo EQ, Dolby Atmos upmix and native 7.1.4 paths retain their processing order.

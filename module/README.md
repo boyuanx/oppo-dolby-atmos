@@ -43,7 +43,7 @@ If the XML fails verification, check that it came from the versioned APEX above.
 
 ## Activate
 
-1. Install **Studio-1.2.0.apk** before activating bt12. Open Studio and grant KernelSU access. Release-signed 1.x users can update in place. For a differently signed debug build, export your presets before switching signatures.
+1. Install [Studio 1.2.1](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.1) before activating bt12. Open Studio and grant KernelSU access. Release-signed 1.x users can update in place. For a differently signed debug build, export your presets before switching signatures.
    In phone settings, find **Studio** under **Battery optimization** and choose **Don’t optimize** or **Allow background usage → Unrestricted**. On ColorOS, also open **Studio → App info → Battery usage** and turn on **Allow background activity** so effects can recover with the screen off.
 2. Configure Magic Mount RS with only `apex` added to the default KernelSU partitions list. Check for conflicting system/apex overlays. The decoder checks the exact MMRS configuration including whitespace. The tested SHA-256 is `7190add45c08a9cf83be46bf04ade88a8ba28901e01fef06b04080b524e8fb97` (stock KernelSU config with `partitions = ["apex"]`).
 3. For an existing active Studio module, first follow **Upgrading Studio** below. Install the **decoder** ZIP in KernelSU. Existing users with the working 1.x decoder can keep it. Install the **Studio** ZIP for bt12. Pause playback, calls and recording before activation because audio services restart.
