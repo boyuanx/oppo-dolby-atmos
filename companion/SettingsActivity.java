@@ -1,6 +1,7 @@
 package local.audio.atmos;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -17,6 +18,8 @@ import android.media.MediaCodecList;
 import android.media.Spatializer;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -62,6 +65,7 @@ public final class SettingsActivity extends Activity {
     private TextView detail;
     private Switch notifySwitch, lowPowerSwitch;
     private TextView notifyDetail;
+    private TextView batteryDetail;
     private boolean updatingSwitches;
     private LinearLayout diagRow;
     private ImageView diagChevron;
@@ -195,6 +199,13 @@ public final class SettingsActivity extends Activity {
         systemLinks.setOrientation(LinearLayout.VERTICAL);
         systemLinks.setBackgroundColor(PANE);
         insetDivider(systemLinks);
+        batteryDetail = linkRow(systemLinks, "Battery optimization", null, false,
+                v -> showTopic("Battery optimization",
+                        "To help Studio restore effects when playback changes with the screen off, "
+                        + "turn off optimization for Studio only. This may increase battery use.\n\n"
+                        + "On ColorOS, also allow background activity. Android’s optimization status "
+                        + "doesn’t confirm this separate setting.", true));
+        insetDivider(systemLinks);
         linkRow(systemLinks, "ColorOS sound effects", "Open your phone’s sound settings", true,
                 v -> Monitor.openColorOsSoundEffects(this, () -> Toast.makeText(this,
                         "Sound effects settings unavailable", Toast.LENGTH_SHORT).show()));
@@ -316,6 +327,11 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        boolean exempt = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+        boolean restricted = getSystemService(ActivityManager.class).isBackgroundRestricted();
+        batteryDetail.setText((exempt ? "Off" : "On") + (restricted ? " · Background activity restricted"
+                : exempt ? " · Check ColorOS background settings" : " · How to turn it off for Studio"));
+        batteryDetail.setTextColor(exempt && !restricted ? MUTED : COPPER);
         OutputSettings.refresh(this);
         updateState();
         if (Monitor.statusNotification(this) && Monitor.notificationGranted(this)) {
@@ -501,7 +517,7 @@ public final class SettingsActivity extends Activity {
         linkRow(group, title, subtitle, false, v -> showTopic(title, text));
     }
 
-    private void linkRow(LinearLayout group, String title, String subtitle, boolean external,
+    private TextView linkRow(LinearLayout group, String title, String subtitle, boolean external,
                          View.OnClickListener click) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -509,7 +525,8 @@ public final class SettingsActivity extends Activity {
         row.setPadding(dp(18), dp(10), dp(18), dp(10));
         row.setBackground(rowRipple());
         row.setFocusable(true);
-        row.setContentDescription(title + ", " + subtitle);
+        if (subtitle == null) row.setScreenReaderFocusable(true);
+        else row.setContentDescription(title + ", " + subtitle);
         row.setOnClickListener(click);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -535,6 +552,7 @@ public final class SettingsActivity extends Activity {
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(arrow, dp(20), dp(20));
         group.addView(row, -1, -2);
+        return hint;
     }
 
     private String licenseAsset(String name) throws IOException {
@@ -559,6 +577,21 @@ public final class SettingsActivity extends Activity {
     }
 
     private void showTopic(String title, String text) {
+        showTopic(title, text, false);
+    }
+
+    private void openBatterySettings(boolean optimization) {
+        Intent intent = optimization ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this, optimization ? "Search phone settings for “Battery optimization”"
+                    : "Long press Studio’s icon and choose App info", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showTopic(String title, String text, boolean battery) {
         if (helpDialog != null) helpDialog.dismiss();
         Dialog dialog = new Dialog(this);
         helpDialog = dialog;
@@ -595,7 +628,21 @@ public final class SettingsActivity extends Activity {
         explanation.setTextColor(WHITE);
         explanation.setLineSpacing(dp(3), 1f);
         explanation.setPadding(dp(6), dp(8), dp(6), dp(12));
-        scroll.addView(explanation, -1, -2);
+        if (battery) {
+            LinearLayout steps = new LinearLayout(this);
+            steps.setOrientation(LinearLayout.VERTICAL);
+            steps.addView(explanation, -1, -2);
+            insetDivider(steps);
+            linkRow(steps, "Battery settings", "Find Studio under All apps. Choose Don’t optimize or tap "
+                    + "Allow background usage → Unrestricted.",
+                    true, v -> openBatterySettings(true));
+            insetDivider(steps);
+            linkRow(steps, "Studio app info", "Open Battery usage and turn on Allow background activity.",
+                    true, v -> openBatterySettings(false));
+            scroll.addView(steps, -1, -2);
+        } else {
+            scroll.addView(explanation, -1, -2);
+        }
         card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
         dialog.setContentView(card);
         GradientDrawable surface = new GradientDrawable();
