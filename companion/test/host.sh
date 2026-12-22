@@ -13,7 +13,7 @@ fi
 classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
 javac --release 11 -classpath "$sdk/platforms/android-36/android.jar" -d "$classes" \
-    *.java test/{PlayersTest,ChannelMixTest,SpatialProfileTest,StereoBypassTest,PresetTest,SystemAudioTest,ResponseViewTest,StatusNotificationTest}.java
-for suite in PlayersTest ChannelMixTest SpatialProfileTest StereoBypassTest PresetTest SystemAudioTest ResponseViewTest StatusNotificationTest; do
+    *.java test/{PlayersTest,ChannelMixTest,SpatialProfileTest,StereoBypassTest,PresetTest,SystemAudioTest,ResponseViewTest,StatusNotificationTest,MonitorRecoveryTest}.java
+for suite in PlayersTest ChannelMixTest SpatialProfileTest StereoBypassTest PresetTest SystemAudioTest ResponseViewTest StatusNotificationTest MonitorRecoveryTest; do
     java -cp "$classes:$layoutlib" "local.audio.atmos.$suite"
 done

@@ -39,6 +39,24 @@ public final class PlayersTest {
         if (!Players.bluetooth(new BufferedReader(new StringReader(bt)), 42, true, 10061, 645081)
                 || !Players.bluetooth(new BufferedReader(new StringReader(bt.replace("SPATIALIZER", "MIXER"))), 42, false, 10061, 645081))
             throw new AssertionError("Missed A2DP");
+        String snapshot = bt + "Session State Registered Internal Enabled Suspended:\n"
+                + "645081 003 y n n n\n1 Clients:\nPid Priority Ctrl Locked client server\n17 0 yes yes 0 0\n";
+        Players.Reclaim reclaim = new Players.Reclaim(17);
+        if (!Players.bluetooth(new BufferedReader(new StringReader(snapshot)), 42, true, 10061, 645081, null, reclaim)
+                || reclaim.policyEnabled)
+            throw new AssertionError("Expected active Studio owner");
+        String padded = snapshot.replace("645081", "42").replace("42 003", "00042 003");
+        if (!Players.bluetooth(new BufferedReader(new StringReader(padded)), 42, true, 10061, 42, null, reclaim))
+            throw new AssertionError("Padded session");
+        if (!Players.bluetooth(new BufferedReader(new StringReader(snapshot.replace("y n n n", "y n y n"))),
+                42, true, 10061, 645081, null, reclaim) || !reclaim.policyEnabled)
+            throw new AssertionError("Missed enabled policy");
+        for (String invalid : new String[]{snapshot.replace("y n n n", "y n n y"),
+                snapshot.replace("645081 003", "645082 003"), snapshot.replace("ID 42", "ID 43"), snapshot.replace("10061", "10062"),
+                snapshot.replace("645081", "645082"), snapshot.replace("17 0", "18 0"),
+                snapshot.replace("standby:no", "standby:yes"), bt})
+            if (Players.bluetooth(new BufferedReader(new StringReader(invalid)), 42, true, 10061, 645081, null, reclaim))
+                throw new AssertionError("Invalid insert identity");
         String tabbed = bt.replace("61 yes 27630/ 10061 645081 45 A", "S\t61\tyes\t27630/10061\t645081\t45 A");
         if (!Players.bluetooth(new BufferedReader(new StringReader(tabbed)), 42, true, 10061, 645081))
             throw new AssertionError("Missed active row with tabs and no space after slash");
@@ -118,6 +136,10 @@ public final class PlayersTest {
         String stereo = spatial.replace("true", "false").replace("0x2d63f", "0x3");
         String pause = stereo.replace("started", "paused");
         String active = key(stereo);
+        Players.Result emptyDevice = Players.inspect(new BufferedReader(new StringReader(
+                "players:\n" + stereo.replace("[2]", "[]") + "\n")), 10157);
+        if (emptyDevice.track != null || emptyDevice.reclaimTrack == null
+                || active.equals(emptyDevice.reclaimTrack)) throw new AssertionError("Missing device ID");
         if (active == null || !active.equals(key(pause)) || key(pause + pause) != null
                 || key(pause + track(10158, 17)) != null || key(pause.replace("paused", "stopped")) != null)
             throw new AssertionError("Only explicit, unambiguous pauses are reusable");
