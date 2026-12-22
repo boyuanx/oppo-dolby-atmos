@@ -45,7 +45,7 @@ public final class Monitor extends Service {
     private int generation, channels, startRetries, overlapRetries, drainingBtRetries;
     private int liveEqUnsupportedGeneration = -1;
     private long liveEqRetryAt;
-    private boolean busy, pending;
+    private boolean busy, pending, pendingExit;
     private String player = PLAYER;
     // Access only on worker. No APK-side effect is ever created.
     private RootBridge bridge;
@@ -243,6 +243,8 @@ public final class Monitor extends Service {
                     }
                 });
             } catch (IOException e) {
+                // Let the exit watcher trigger the normal scan and preserve the insert.
+                if (m.bridge != null && m.bridge.exited()) return;
                 m.disconnect();
                 m.handler.post(() -> {
                     if (running != m || m.status == DENIED) return;
@@ -265,7 +267,7 @@ public final class Monitor extends Service {
                 try {
                     ok = m.bridge.openSoundEffects();
                 } catch (IOException | RuntimeException e) {
-                    m.disconnect();
+                    if (!m.bridge.exited()) m.disconnect();
                 }
             } else {
                 try (RootBridge temp = RootBridge.launch(apk)) {
@@ -456,10 +458,81 @@ public final class Monitor extends Service {
         super.onDestroy();
     }
 
+    private void watchHelper() {
+        bridge.watchExit(handler::post, () -> {
+            if (running != this || status == DENIED) return;
+            android.util.Log.i("AtmosMonitor", "Helper exit detected");
+            // Coalesce with a pending or in-flight scan. Only scanFailed owns
+            // reconnect and the saved effect identity. An exit must still be
+            // handled if an in-flight scan reports a missing player.
+            pendingExit = true;
+            schedule(0);
+        });
+    }
+
     private void disconnect() {
         if (bridge != null) bridge.close();
         bridge = null;
         lastManaged = false;
+    }
+
+    // Only a previously working pipe earns a reconnect. A failed launch or
+    // first exchange must not cause repeated background su requests.
+    static boolean shouldReconnect(boolean established, Exception failure) {
+        return established && failure instanceof IOException;
+    }
+
+    // A killed owner can leave an enabled insert with no client. AudioFlinger
+    // may reject creation, then release the stale insert on the next attempt.
+    static final class Recovery {
+        private int generation, remaining, lastGeneration, lastPort;
+        private InsertIdentity last;
+
+        void remember(int token, int port, InsertIdentity insert) {
+            lastPort = port;
+            lastGeneration = token;
+            last = insert;
+        }
+
+        InsertIdentity candidate(int token, int port) {
+            if (port <= 0 || port != lastPort) return null;
+            return remaining > 0 && token == generation && token == lastGeneration ? last : null;
+        }
+
+        void begin(int token) {
+            generation = token;
+            remaining = 2;
+        }
+
+        boolean retry(int token, int result) {
+            if (token != generation || result != FAILED || remaining == 0) {
+                remaining = 0;
+                return false;
+            }
+            remaining--;
+            return true;
+        }
+    }
+
+    private final Recovery recovery = new Recovery();
+
+    private void scanFailed(boolean established, Exception failure, int token) {
+        boolean retry = shouldReconnect(established, failure);
+        boolean exited = retry && bridge != null && bridge.exited();
+        android.util.Log.w("AtmosMonitor", (retry ? "Helper disconnected, reconnecting" :
+                established ? "Helper scan failed" : "Helper startup failed")
+                + " (" + failure.getClass().getSimpleName() + ")");
+        disconnect();
+        handler.post(() -> {
+            busy = false;
+            if (running != this) return;
+            pending = false;
+            report(retry ? CHECKING : DENIED, 0);
+            if (retry) {
+                recovery.begin(token);
+                schedule(exited ? 0 : 200);
+            }
+        });
     }
 
     private void schedule(long delay) {
@@ -480,6 +553,7 @@ public final class Monitor extends Service {
 
     private void scan() {
         if (running != this || status == DENIED || busy) return;
+        pendingExit = false;
         if (OutputSettings.refresh(this)) {
             generation++;
             sentProfile = SpatialProfile.UNSET;
@@ -494,11 +568,12 @@ public final class Monitor extends Service {
                 busy = true;
                 worker.execute(() -> {
                     if (running != this) return;
-                    int next = 0;
+                    boolean established = bridge != null;
                     try {
                         if (keepManaging) {
                             if (bridge == null) bridge = RootBridge.launch(getPackageCodePath());
                             bridge.profileOnly(SpatialProfile.UNSET, false, true);
+                            if (!established) watchHelper();
                             lastManaged = true;
                         } else if (bridge != null) {
                             try {
@@ -509,20 +584,22 @@ public final class Monitor extends Service {
                         } else {
                             lastManaged = false;
                         }
-                    } catch (IOException | RuntimeException denied) {
+                    } catch (IOException | RuntimeException failure) {
+                        if (keepManaging) {
+                            scanFailed(established, failure, token);
+                            return;
+                        }
                         disconnect();
-                        if (keepManaging) next = DENIED;
                     }
-                    final int state = next;
                     handler.post(() -> {
                         busy = false;
                         if (running != this) return;
-                        if (state == DENIED || token == generation) report(state, 0);
+                        if (token == generation) report(0, 0);
                         boolean rerun = token != generation || pending;
                         pending = false;
                         if (rerun) schedule(0);
-                        else if (keepManaging && state != DENIED) schedule(5000);
-                        else if (anyEnabled(this) && state != DENIED) schedule(2000);
+                        else if (keepManaging) schedule(5000);
+                        else if (anyEnabled(this)) schedule(2000);
                     });
                 });
                 return;
@@ -534,6 +611,8 @@ public final class Monitor extends Service {
         }
         busy = true;
         int token = generation, requested = direct;
+        int port = OutputSettings.outputPort();
+        InsertIdentity previous = recovery.candidate(token, port);
         boolean outputBluetooth = OutputSettings.bluetooth();
         String target = player;
         CurveSettings stereo = new CurveSettings(bank(this, false));
@@ -550,6 +629,8 @@ public final class Monitor extends Service {
         worker.execute(() -> {
             if (running != this) return;
             int next, count = 0, sent = SpatialProfile.UNSET;
+            boolean established = bridge != null;
+            InsertIdentity insert;
             boolean supported = false, applied = false, bt = false;
             String format = "";
             try {
@@ -563,9 +644,11 @@ public final class Monitor extends Service {
                     }
                 }
                 RootBridge.Reply response = uid >= 10000
-                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manage)
+                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manage, previous)
                         : bridge.profileOnly(profile, lfe, manage);
                 lastManaged = manage;
+                if (!established) watchHelper();
+                insert = response.insert;
                 sent = response.profile;
                 next = response.status;
                 count = response.channels;
@@ -573,9 +656,9 @@ public final class Monitor extends Service {
                 supported = response.txAdjustable;
                 bt = response.bluetooth;
                 format = response.codec;
-            } catch (IOException | RuntimeException denied) {
-                disconnect();
-                next = DENIED;
+            } catch (IOException | RuntimeException failure) {
+                scanFailed(established, failure, token);
+                return;
             }
             final int result = next, layout = count, profileResult = sent;
             final boolean canAdjust = supported, tx = applied, wireless = bt;
@@ -597,6 +680,8 @@ public final class Monitor extends Service {
                 // The spatializer can wake just after the insert's initial wait.
                 // Recheck twice before normal backoff. RootEngine still rejects a
                 // matching standby mixer without allocating another effect.
+                boolean retryInsert = token == generation && recovery.retry(token, result);
+                if (!retryInsert) recovery.remember(token, port, insert);
                 if (result != CHECKING) startRetries = 0;
                 boolean quickRetry = result == CHECKING && startRetries < 2;
                 if (quickRetry) startRetries++;
@@ -608,10 +693,10 @@ public final class Monitor extends Service {
                 boolean drainingBtRetry = btMissing && drainingBtRetries < 5;
                 if (drainingBtRetry) drainingBtRetries++;
                 int display = (result == CHECKING && !quickRetry) ? FAILED
-                        : overlapRetry ? CHECKING : result;
+                        : (overlapRetry || retryInsert) ? CHECKING : result;
                 if (token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
-                if (token != generation || (pending && (result != MISSING || profile >= 0 || manage))) schedule(0);
-                else if (quickRetry) schedule(80);
+                if (pendingExit || token != generation || (pending && (result != MISSING || profile >= 0 || manage))) schedule(0);
+                else if (quickRetry || retryInsert) schedule(80);
                 else if (overlapRetry) schedule(180);
                 else if (drainingBtRetry) schedule(250);
                 else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))

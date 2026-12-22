@@ -1,11 +1,12 @@
 package local.audio.atmos;
 
 import java.io.*;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x45510011;
+    static final int VERSION = 0x45510013;
     static final int PROFILE_ONLY = 1;
     static final int OPEN_SOUND_EFFECTS = 2;
     static final int READ_METERS = 3;
@@ -21,6 +22,8 @@ public final class RootEngine implements AutoCloseable {
     private int waitingUid, waitingSession;
     private final Playback.CodecPoll codec = new Playback.CodecPoll();
     private DedicatedEffect dedicated;
+    private boolean retriedAttachment;
+    private InsertIdentity activeInsert;
     private String activeTrack;
     private final PausedInsert paused = new PausedInsert();
     private boolean confirmed, routedStereo;
@@ -95,6 +98,7 @@ public final class RootEngine implements AutoCloseable {
                 continue;
             }
             int uid = in.readInt(), direct = in.readInt();
+            InsertIdentity previous = InsertIdentity.read(in);
             int width = in.readByte(), wirelessWidth = in.readByte(), bass = in.readByte(), profile = in.readByte();
             if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
             boolean lfe = in.readBoolean();
@@ -108,7 +112,7 @@ public final class RootEngine implements AutoCloseable {
             systemAudio.sync(direct == 0 && manageSystem);
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, width, wirelessWidth, bass);
+                result = sync(uid, direct, width, wirelessWidth, bass, previous);
                 if (result > 0 && dedicated != null) {
                     blocks = dedicated.blocks();
                     if (!confirmed && blocks > 0) {
@@ -138,6 +142,7 @@ public final class RootEngine implements AutoCloseable {
             out.writeInt(result);
             out.writeInt(count);
             out.writeInt(blocks);
+            InsertIdentity.write(out, result > 0 && confirmed ? activeInsert : null);
             out.writeBoolean(dedicated != null && dedicated.txActive());
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
@@ -183,7 +188,7 @@ public final class RootEngine implements AutoCloseable {
         }
     }
 
-    private int sync(int uid, int direct, int width, int wirelessWidth, int bass) throws Exception {
+    private int sync(int uid, int direct, int width, int wirelessWidth, int bass, InsertIdentity previous) throws Exception {
         Players.Result player = Playback.find(uid);
         // A2DP may still be draining the old session when the player reports
         // pause. Keep its insert through the tail, then recheck for a quick skip.
@@ -221,7 +226,19 @@ public final class RootEngine implements AutoCloseable {
             dedicated = paused.take(track);
             if (dedicated == null) {
                 if (!DedicatedEffect.available()) return Monitor.NO_ENGINE;
-                dedicated = new DedicatedEffect(id, n, player.routedStereo);
+                boolean reclaim = previous != null && previous.matches(player, direct);
+                try {
+                    dedicated = new DedicatedEffect(id, n, player.routedStereo,
+                            reclaim ? previous.id : 0, reclaim ? previous.ports : 0);
+                } catch (InvocationTargetException failure) {
+                    // One immediate retry per replacement helper. No settings have
+                    // been sent yet. Both attempts use the same guarded constructor.
+                    if (!reclaim || retriedAttachment || !DedicatedEffect.attachmentRejected(failure))
+                        throw failure;
+                    retriedAttachment = true;
+                    android.util.Log.i("AtmosRoot", "Retrying Studio attachment immediately");
+                    dedicated = new DedicatedEffect(id, n, player.routedStereo, previous.id, previous.ports);
+                }
             }
             routedStereo = player.routedStereo;
             session = id;
@@ -246,11 +263,16 @@ public final class RootEngine implements AutoCloseable {
             trims[ch] = mix == null ? stereoTrim : mix.trim(ch);
             mute[ch] = mix != null && mix.muted(ch);
         }
-        // The disabled insert already identifies our mixer. Finish the handoff before enabling it.
+        // Identify the mixer before applying settings, including on a reclaimed insert.
         boolean spatialized = routedStereo || n == 12;
         StereoBypass.Probe probe = !spatialized && !systemAudio.isManaging()
                 ? bypass.probe(dedicated.id()) : null;
-        bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id, probe);
+        Players.Reclaim reclaim = dedicated.needsAdoption() ? new Players.Reclaim(android.os.Process.myPid()) : null;
+        bluetooth = direct == 0 && Playback.bluetooth(dedicated.id(), spatialized, uid, id, probe, reclaim);
+        if (reclaim != null) {
+            if (!bluetooth) throw new IllegalStateException("Cannot verify exclusive Studio client");
+            dedicated.adopt(reclaim.policyEnabled);
+        }
         if (direct != 0 && probe != null) probe.result = Playback.oppoOnMixer(dedicated.id(), -1);
         int layout = bluetooth && spatialized ? spatial.bluetoothHint(n) : 0;
         if (n == 2 && !routedStereo) {
@@ -260,11 +282,14 @@ public final class RootEngine implements AutoCloseable {
         int appliedWidth = n == 2 ? (bluetooth ? wirelessWidth : width) : 0;
         int appliedBass = n == 2 ? bass : 0;
         dedicated.apply(levels, trims, mute, appliedWidth, appliedBass);
+        if (reclaim != null) android.util.Log.i("AtmosRoot", "Reclaimed active insert id=" + dedicated.id());
         if (bluetoothLayout != layout || (!confirmed && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
                     + " surround=" + appliedWidth + " bass=" + appliedBass
                     + " adjustable=" + dedicated.txAdjustable());
         bluetoothLayout = layout;
+        activeInsert = direct == 0 && bluetooth && player.reclaimTrack != null && dedicated.id() > 0
+                ? new InsertIdentity(dedicated.id(), dedicated.effectChannels(), player.reclaimTrack) : null;
         pendingPid = player.pid;
         return session;
     }

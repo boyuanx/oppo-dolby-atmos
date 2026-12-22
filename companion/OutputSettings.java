@@ -11,6 +11,7 @@ import java.util.List;
 final class OutputSettings {
     private static boolean initialized, wireless;
     private static String label = "Speaker";
+    private static int outputPort;
     private static int deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     private static String deviceAddress = "";
 
@@ -24,6 +25,7 @@ final class OutputSettings {
                 .getAudioDevicesForAttributes(new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA).build());
         // A route can briefly disappear during a handoff. Keep the previous editor.
+        outputPort = devices.size() == 1 ? devices.get(0).getId() : 0;
         if (devices.isEmpty()) return false;
         int type = devices.size() == 1 ? devices.get(0).getType() : -1;
         if (devices.size() == 1) {
@@ -59,6 +61,7 @@ final class OutputSettings {
         return "Bluetooth".equals(name) || "USB".equals(name) || "Wired".equals(name);
     }
     static String label() { return label; }
+    static int outputPort() { return outputPort; }
     static int deviceType() { return deviceType; }
     static String deviceAddress() { return deviceAddress; }
 

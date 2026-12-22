@@ -60,11 +60,12 @@ final class Playback {
         return mixer(lines -> StereoBypass.find(lines, studioId, idleId));
     }
 
-    static boolean bluetooth(int effectId, boolean spatial, int uid, int session, StereoBypass.Probe probe) throws IOException {
+    static boolean bluetooth(int effectId, boolean spatial, int uid, int session, StereoBypass.Probe probe,
+                             Players.Reclaim reclaim) throws IOException {
         try {
-            return mixer(lines -> Players.bluetooth(lines, effectId, spatial, uid, session, probe));
+            return mixer(lines -> Players.bluetooth(lines, effectId, spatial, uid, session, probe, reclaim));
         } catch (IOException | SecurityException failure) {
-            if (probe != null) throw new IOException("Cannot verify stereo bypass", failure);
+            if (probe != null && reclaim == null) throw new IOException("Cannot verify stereo bypass", failure);
             return false;
         }
     }

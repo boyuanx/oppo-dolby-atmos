@@ -34,16 +34,54 @@ final class RootBridge implements AutoCloseable {
         } finally { timeout.cancel(false); }
     }
 
+    boolean exited() {
+        return !process.isAlive();
+    }
+
+    // Only the long-lived monitor bridge is watched, after its first successful exchange.
+    // Never block the serialized command worker or the watchdog executor.
+    void watchExit(Executor main, Runnable onExit) {
+        exitWatch.start(process, main, onExit);
+    }
+
+    private final ExitWatch exitWatch = new ExitWatch();
+
+    static final class ExitWatch {
+        private volatile boolean closed;
+
+        void start(Process child, Executor main, Runnable onExit) {
+            Thread waiter = new Thread(() -> {
+                try {
+                    child.waitFor();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                // A simultaneous pipe failure or intentional shutdown can close
+                // this bridge while the notification is queued on the main thread.
+                if (!closed) main.execute(() -> {
+                    if (!closed) onExit.run();
+                });
+            }, "StudioExit");
+            waiter.setDaemon(true);
+            waiter.start();
+        }
+
+        void cancel() { closed = true; }
+    }
+
     static final class Reply {
         final int status, channels, blocks, profile;
         final String codec;
+        final InsertIdentity insert;
         final boolean txActive, txAdjustable, bluetooth;
-        Reply(int status, int channels, int blocks, boolean txActive, boolean txAdjustable, boolean bluetooth, String codec, int profile) {
+        Reply(int status, int channels, int blocks, InsertIdentity insert, boolean txActive, boolean txAdjustable, boolean bluetooth, String codec, int profile) {
             this.bluetooth = bluetooth;
             this.profile = profile;
             this.txAdjustable = txAdjustable;
             this.txActive = txActive;
             this.codec = codec;
+            this.insert = insert;
             this.status = status;
             this.channels = channels;
             this.blocks = blocks;
@@ -99,7 +137,7 @@ final class RootBridge implements AutoCloseable {
             out.writeBoolean(lfe);
             out.writeBoolean(manageSystem);
             out.flush();
-            return new Reply(Monitor.MISSING, 0, 0, false, false, false, "", in.readByte());
+            return new Reply(Monitor.MISSING, 0, 0, null, false, false, false, "", in.readByte());
         } finally { timeout.cancel(false); }
     }
 
@@ -112,13 +150,22 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass, int profile, boolean lfe, boolean manageSystem) throws IOException {
+        return sync(uid, session, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manageSystem, null);
+    }
+
+    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth,
+               int bass, int profile, boolean lfe, boolean manageSystem, InsertIdentity previous) throws IOException {
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         if (!DedicatedEffect.validTx(width, bass) || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException("Invalid Dolby Mobile settings");
-        ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
+        ScheduledFuture<?> timeout = timer.schedule(() -> {
+            android.util.Log.w("AtmosMonitor", "Helper sync timed out after 5 seconds");
+            abort();
+        }, 5, TimeUnit.SECONDS);
         try {
             out.writeByte(stereo.hz.length);
             out.writeInt(uid);
             out.writeInt(session);
+            InsertIdentity.write(out, previous);
             out.writeByte(width);
             out.writeByte(wirelessWidth);
             out.writeByte(bass);
@@ -129,7 +176,7 @@ final class RootBridge implements AutoCloseable {
             out.writeByte(atmos.hz.length);
             writeCurve(atmos);
             out.flush();
-            return new Reply(in.readInt(), in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readUTF(), in.readByte());
+            return new Reply(in.readInt(), in.readInt(), in.readInt(), InsertIdentity.read(in), in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readUTF(), in.readByte());
         } finally { timeout.cancel(false); }
     }
 
@@ -145,6 +192,7 @@ final class RootBridge implements AutoCloseable {
     }
 
     @Override public void close() {
+        exitWatch.cancel();
         try {
             out.close();
             if (!process.waitFor(1, TimeUnit.SECONDS)) abort();

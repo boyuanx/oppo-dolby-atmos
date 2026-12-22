@@ -2,6 +2,7 @@ package local.audio.atmos;
 
 import android.media.audiofx.AudioEffect;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -50,11 +51,24 @@ final class DedicatedEffect implements AutoCloseable {
         return raw;
     }
 
+    // The observed native -38 surfaced as Java ERROR_NO_INIT (-3), which
+    // can also have other causes. Unknown messages use normal backoff.
+    static boolean attachmentRejected(InvocationTargetException failure) {
+        Throwable cause = failure.getCause();
+        return cause != null && cause.getClass() == RuntimeException.class
+                && ("Cannot initialize effect engine for type: " + TYPE + " Error: -3").equals(cause.getMessage());
+    }
+
     DedicatedEffect(int session, int channels) throws Exception {
         this(session, channels, false);
     }
 
     DedicatedEffect(int session, int channels, boolean routedStereo) throws Exception {
+        this(session, channels, routedStereo, 0, 0);
+    }
+
+    DedicatedEffect(int session, int channels, boolean routedStereo, int expectedId, int expectedPorts)
+            throws Exception {
         if (session <= 0 || (channels != 2 && channels != 12))
             throw new IllegalArgumentException("Unsupported session or layout");
         this.channels = channels;
@@ -64,7 +78,14 @@ final class DedicatedEffect implements AutoCloseable {
                 .newInstance(TYPE, IMPL, 0, session);
         try {
             if (!matches(effect.getDescriptor())) throw new IllegalStateException("Unexpected effect");
-            verify(false, routedStereo);
+            if (expectedId > 0 && effect.getId() == expectedId && effect.getEnabled()) {
+                // Leave enabled=false until ownership and fresh processing are proven.
+                adopting = true;
+                verify(true, routedStereo);
+                if (this.channels != expectedPorts) throw new IllegalStateException("Insert layout changed");
+            } else {
+                verify(false, routedStereo);
+            }
             boolean txSupported = channels == 2 && (this.channels == 2 || routedStereo)
                     && TX.equals(effect.getDescriptor().implementor);
             adjustable = txSupported && supportsAdjustments();
@@ -92,8 +113,10 @@ final class DedicatedEffect implements AutoCloseable {
     }
 
     private int verify(boolean active, boolean routedStereo) throws Exception {
-        if (effect == null || !effect.hasControl() || effect.getEnabled() != active)
-            throw new IllegalStateException("Unexpected control state");
+        if (effect == null || !effect.hasControl())
+            throw new IllegalStateException("Studio insert control unavailable");
+        if (effect.getEnabled() != active)
+            throw new IllegalStateException(active ? "Studio insert disabled" : "Studio insert already enabled");
         // AudioFlinger can acknowledge enable before the next mixer cycle starts the HAL.
         byte[] info = new byte[16];
         for (int i = 0; ; i++) {
@@ -106,7 +129,7 @@ final class DedicatedEffect implements AutoCloseable {
                 throw new IllegalStateException("Unexpected stream configuration");
             int state = b.getInt();
             if (state == (active ? 1 : 0)) return b.getInt();
-            if (!active || levels != null || state != 0)
+            if (!active || adopting || levels != null || state != 0)
                 throw new IllegalStateException("Unexpected HAL state");
             if (i >= 20) throw new StartTimeout();
             Thread.sleep(10);
@@ -133,6 +156,33 @@ final class DedicatedEffect implements AutoCloseable {
     boolean txActive() { return txAdjustable() && (txWidth > 0 || txBass > 0); }
 
     private int baseline;
+    private boolean adopting;
+
+    boolean needsAdoption() { return adopting; }
+
+    void adopt(boolean policyEnabled) throws Exception {
+        if (!adopting) throw new IllegalStateException("No insert to reclaim");
+        baseline = verify(true);
+        for (int i = 0; i < 6; i++) {
+            Thread.sleep(10);
+            int current = verify(true);
+            if (current - baseline > 0) {
+                // A new handle can inherit a running engine with no enable request
+                // of its own. Clear the client cache before requesting enable again.
+                if (!policyEnabled) {
+                    if (!effect.hasControl() || effect.setEnabled(false) != AudioEffect.SUCCESS
+                            || effect.setEnabled(true) != AudioEffect.SUCCESS)
+                        throw new IllegalStateException("Could not restore insert policy");
+                }
+                enabled = true;
+                adopting = false;
+                // Once owned, allow the usual bounded HAL start wait after policy repair.
+                baseline = policyEnabled ? current : verify(true);
+                return;
+            }
+        }
+        throw new IllegalStateException("Reclaimed insert not processing");
+    }
 
     void pause() {
         if (!enabled || !effect.hasControl() || effect.setEnabled(false) != AudioEffect.SUCCESS)

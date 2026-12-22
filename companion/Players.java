@@ -13,7 +13,7 @@ final class Players {
             "type:android\\.media\\.AudioTrack +u/pid:(\\d+)/(\\d+) +state:(started|paused) +"
             + "attr:AudioAttributes: +usage=USAGE_MEDIA +.* +sessionId:(\\d+)\\b");
     private static final Pattern TRACK_KEY = Pattern.compile(
-            "AudioPlaybackConfiguration piid:[0-9]+ deviceIds:\\[[0-9]+\\] .*FormatInfo\\{.*\\}");
+            "AudioPlaybackConfiguration piid:[0-9]+ deviceIds:\\[[0-9]*\\] .*FormatInfo\\{.*\\}");
     private static final Pattern ACTIVE_ROW = Pattern.compile(
             "(?:[A-Z]+\\s+)?[0-9]+\\s+yes\\s+[0-9]+/\\s*(-?[0-9]+)\\s+(-?[0-9]+)\\s+.*");
     private static final Pattern HEADPHONE_OUTPUT = Pattern.compile(
@@ -22,7 +22,7 @@ final class Players {
 
     static final class Result {
         // Only an unambiguous live or paused AudioTrack can supply a reuse key.
-        final String track;
+        final String track, reclaimTrack;
         final int session, pid;
         final boolean stereo, atmos, routedStereo, unspatializedAtmos;
         int nativeChannels() {
@@ -37,7 +37,10 @@ final class Players {
         }
         Result(int id, boolean stereo, boolean atmos, int pid, boolean routedStereo, String track,
                 boolean unspatializedAtmos) {
-            this.track = track;
+            // Reclaim additionally verifies the selected output port and live mixer.
+            // Pause/resume still requires a device ID directly from the player.
+            this.reclaimTrack = track;
+            this.track = track != null && track.contains("deviceIds:[]") ? null : track;
             this.pid = id > 0 ? pid : 0;
             this.session = id;
             this.atmos = id > 0 && atmos && !stereo;
@@ -101,6 +104,11 @@ final class Players {
 
     static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session,
                              StereoBypass.Probe probe) throws IOException {
+        return bluetooth(lines, effectId, spatial, uid, session, probe, null);
+    }
+
+    static boolean bluetooth(BufferedReader lines, int effectId, boolean spatial, int uid, int session,
+                             StereoBypass.Probe probe, Reclaim reclaim) throws IOException {
         Matcher row = ACTIVE_ROW.matcher("");
         Matcher devices = HEADPHONE_OUTPUT.matcher("");
         String uidText = Integer.toString(uid), sessionText = Integer.toString(session);
@@ -118,16 +126,51 @@ final class Players {
                 continue;
             }
             line = line.trim();
-            if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ");
+            if (line.startsWith("activeTracks:")) single = line.startsWith("activeTracks:1 ")
+                    && (reclaim == null || line.endsWith("standby:no"));
             else if (line.startsWith("Output devices:"))
                 a2dp = devices.reset(line).matches();
             else if (line.equals(effect)) {
+                if (reclaim != null && !reclaim.check(lines, session)) return false;
                 while (probe != null && probe.result < 0 && (line = lines.readLine()) != null) {
                     if (line.startsWith("Output thread ") || endsOutput(line)) break;
                     probe.accept(line);
                 }
                 return single && a2dp && owner;
             } else if (!owner && line.contains("yes") && activeRow(row, line, uidText, sessionText)) owner = true;
+        }
+        return false;
+    }
+
+    static final class Reclaim {
+        private final int pid;
+        boolean policyEnabled;
+
+        Reclaim(int pid) { this.pid = pid; }
+
+        boolean check(BufferedReader lines, int session) throws IOException {
+            String header = lines.readLine(), state = lines.readLine();
+            if (header == null || state == null || !header.trim().replaceAll("\\s+", " ")
+                    .equals("Session State Registered Internal Enabled Suspended:")) return false;
+            String row = state.trim().replaceAll("\\s+", " ");
+            // AudioFlinger pads short session numbers to five decimal places.
+            row = row.replaceFirst("^0+(?=[1-9])", "");
+            policyEnabled = row.equals(session + " 003 y n y n");
+            return (policyEnabled || row.equals(session + " 003 y n n n")) && soleClient(lines, pid);
+        }
+    }
+
+    // Only the client table belonging to the matched insert can authorize reuse.
+    static boolean soleClient(BufferedReader lines, int pid) throws IOException {
+        for (String line; (line = lines.readLine()) != null;) {
+            line = line.trim();
+            if (line.startsWith("Effect ID ") || line.startsWith("Output thread ")
+                    || line.startsWith("Status Engine:") || endsOutput(line)) return false;
+            if (!line.endsWith(" Clients:")) continue;
+            if (!line.equals("1 Clients:")) return false;
+            String header = lines.readLine(), client = lines.readLine();
+            return header != null && header.trim().matches("Pid\\s+Priority\\s+Ctrl\\s+Locked\\s+client\\s+server")
+                    && client != null && client.trim().matches(pid + "\\s+0\\s+yes\\s+.*");
         }
         return false;
     }
