@@ -17,6 +17,8 @@ public:
     static constexpr uint32_t kGainsOnly = 0x53544c47; // STLG
     static constexpr size_t kBytes = ChannelMeter::kPayloadBytes + 4 + 20 * 2;
     using Getter = void (*)(void*, unsigned*, unsigned*, int*, int*);
+    using OutputMode = void (*)(void*, int, int, void*);
+    using SurroundDecoder = void (*)(void*, int);
 
     struct Scope {
         LiveEq* previous = owner;
@@ -45,6 +47,20 @@ public:
         instances.erase(this);
     }
     ~LiveEq() { clear(); }
+
+    // Called once after START, before publishing the private stereo queues.
+    // Both controls must belong to the renderer initialized in this scope.
+    bool mobileIeq(OutputMode mode, SurroundDecoder decoder) {
+        if (!mode || !decoder || owner != this) return false;
+        std::lock_guard guard(mutex);
+        auto it = instances.find(this);
+        if (it == instances.end()) return false;
+        for (const auto& [other, state] : instances)
+            if (other != this && state == it->second) return false;
+        mode(it->second, 1, 0, nullptr); // plain stereo, no headphone virtualizer
+        decoder(it->second, 0);
+        return true;
+    }
 
     static uint32_t request(const void* data, size_t size) {
         int32_t h[4];

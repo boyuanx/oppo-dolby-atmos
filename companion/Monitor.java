@@ -72,58 +72,105 @@ public final class Monitor extends Service {
         return prefs;
     }
 
-    static boolean surroundBoost(Context context) {
-        return migrateToggles(global(context)).getBoolean("spatialSurround", false);
+    static final int OFF = 0, MOBILE = 1, UPMIX = 2;
+
+    static int stereoEngine(Context context) {
+        if (!OutputSettings.bluetooth()) return MOBILE;
+        int mode = global(context).getInt("stereoEngine", MOBILE);
+        return mode == OFF || mode == UPMIX ? mode : MOBILE;
     }
 
-    static void setSurroundBoost(Context context, boolean enabled) {
-        SharedPreferences prefs = migrateToggles(global(context));
-        if (prefs.getBoolean("spatialSurround", false) == enabled) return;
-        prefs.edit().putBoolean("spatialSurround", enabled).apply();
+    static void stereoEngine(Context context, int mode) {
+        if (!OutputSettings.bluetooth() || mode < OFF || mode > UPMIX || mode == stereoEngine(context)) return;
+        global(context).edit().putInt("stereoEngine", mode).apply();
         refreshProfile();
     }
 
-    static boolean volumeLeveler(Context context) {
-        return migrateToggles(global(context)).getBoolean("spatialLeveler", false);
+    static boolean upmixSelected(Context context) {
+        return !spatial(context) && stereoEngine(context) == UPMIX;
     }
 
-    static void setVolumeLeveler(Context context, boolean enabled) {
-        SharedPreferences prefs = migrateToggles(global(context));
-        if (prefs.getBoolean("spatialLeveler", false) == enabled) return;
-        prefs.edit().putBoolean("spatialLeveler", enabled).apply();
-        refreshProfile();
+    static boolean mobileSelected(Context context) {
+        return OutputSettings.bluetooth() && !spatial(context) && stereoEngine(context) == MOBILE;
     }
 
-    static boolean intelligentEq(Context context) {
-        return migrateToggles(global(context)).getBoolean("spatialIeq", false);
+    static boolean mobileIeqActive() {
+        Monitor m = running;
+        return m != null && m.status > 0 && m.channels == 2 && m.bluetooth && m.direct == 0
+                && mobileSelected(m) && intelligentEq(m) && m.sentProfile == SpatialProfile.IEQ;
     }
 
-    static void setIntelligentEq(Context context, boolean enabled) {
-        SharedPreferences prefs = migrateToggles(global(context));
-        if (prefs.getBoolean("spatialIeq", false) == enabled) return;
-        prefs.edit().putBoolean("spatialIeq", enabled).apply();
-        refreshProfile();
+    static boolean upmixActive() {
+        Monitor m = running;
+        return m != null && m.status > 0 && m.channels == 2 && m.bluetooth && m.direct == 0
+                && upmixSelected(m) && m.sentProfile == profile(m);
     }
 
-    static void applyDolbyToggles(Context context, boolean surround, boolean leveler, boolean ieq) {
-        SharedPreferences prefs = migrateToggles(global(context));
-        if (prefs.getBoolean("spatialSurround", false) == surround
-                && prefs.getBoolean("spatialLeveler", false) == leveler
-                && prefs.getBoolean("spatialIeq", false) == ieq) return;
-        prefs.edit()
-                .putBoolean("spatialSurround", surround)
-                .putBoolean("spatialLeveler", leveler)
-                .putBoolean("spatialIeq", ieq)
-                .apply();
-        refreshProfile();
-    }
-
-    static int profile(Context context) {
-        SharedPreferences prefs = migrateToggles(global(context));
+    static int profile(SharedPreferences prefs, boolean upmix) {
+        if (upmix) {
+            int value = prefs.getInt("upmixProfile", 0);
+            return SpatialProfile.valid(value) ? value : 0;
+        }
+        migrateToggles(prefs);
         return SpatialProfile.encode(
                 prefs.getBoolean("spatialSurround", false),
                 prefs.getBoolean("spatialLeveler", false),
                 prefs.getBoolean("spatialIeq", false));
+    }
+
+    static int stereoRequest(SharedPreferences prefs, int engine) {
+        int stereo = profile(prefs, true);
+        if (engine == UPMIX) return stereo;
+        if (engine == MOBILE && SpatialProfile.hasIeq(stereo)) return SpatialProfile.MOBILE_IEQ;
+        return SpatialProfile.UNSET;
+    }
+
+    static int profile(Context context) {
+        if (mobileSelected(context)) return profile(global(context), true) & SpatialProfile.IEQ;
+        return profile(global(context), upmixSelected(context));
+    }
+
+    static boolean surroundBoost(Context context) {
+        return SpatialProfile.hasSurround(profile(context));
+    }
+
+    static void setSurroundBoost(Context context, boolean enabled) {
+        applyDolbyToggles(context, enabled, volumeLeveler(context), intelligentEq(context));
+    }
+
+    static boolean volumeLeveler(Context context) {
+        return SpatialProfile.hasLeveler(profile(context));
+    }
+
+    static void setVolumeLeveler(Context context, boolean enabled) {
+        applyDolbyToggles(context, surroundBoost(context), enabled, intelligentEq(context));
+    }
+
+    static boolean intelligentEq(Context context) {
+        return SpatialProfile.hasIeq(profile(context));
+    }
+
+    static void setIntelligentEq(Context context, boolean enabled) {
+        applyDolbyToggles(context, surroundBoost(context), volumeLeveler(context), enabled);
+    }
+
+    static void applyDolbyToggles(Context context, boolean surround, boolean leveler, boolean ieq) {
+        SharedPreferences prefs = global(context);
+        int value = SpatialProfile.encode(surround, leveler, ieq);
+        if (profile(context) == value) return;
+        if (upmixSelected(context) || mobileSelected(context)) {
+            // Mobile shares the stereo IEQ bit, leaving the two upmix-only switches intact.
+            if (mobileSelected(context))
+                value = (profile(prefs, true) & ~SpatialProfile.IEQ) | (value & SpatialProfile.IEQ);
+            prefs.edit().putInt("upmixProfile", value).apply();
+        } else {
+            prefs.edit()
+                    .putBoolean("spatialSurround", surround)
+                    .putBoolean("spatialLeveler", leveler)
+                    .putBoolean("spatialIeq", ieq)
+                    .apply();
+        }
+        refreshProfile();
     }
 
     static boolean includeLfe(Context context) {
@@ -243,14 +290,7 @@ public final class Monitor extends Service {
                     }
                 });
             } catch (IOException e) {
-                // Let the exit watcher trigger the normal scan and preserve the insert.
-                if (m.bridge != null && m.bridge.exited()) return;
-                m.disconnect();
-                m.handler.post(() -> {
-                    if (running != m || m.status == DENIED) return;
-                    m.report(CHECKING, 0);
-                    m.schedule(200);
-                });
+                m.pipeFailed("Meter", e);
             } catch (RuntimeException ignored) { } finally {
                 meterPending.set(false);
             }
@@ -266,7 +306,9 @@ public final class Monitor extends Service {
             if (m != null && m.bridge != null) {
                 try {
                     ok = m.bridge.openSoundEffects();
-                } catch (IOException | RuntimeException e) {
+                } catch (IOException e) {
+                    m.pipeFailed("Sound settings", e);
+                } catch (RuntimeException e) {
                     if (!m.bridge.exited()) m.disconnect();
                 }
             } else {
@@ -424,7 +466,8 @@ public final class Monitor extends Service {
         boolean spatial = status > 0 ? channels == ChannelMix.CHANNELS : spatial(this);
         return StatusNotification.format(status, enabled(this), manageSystemAudio(this),
                 channels, activeTx, surroundBoost(this), volumeLeveler(this),
-                intelligentEq(this), OutputSettings.label(), activePresetName(this, spatial));
+                spatial ? intelligentEq(this) : upmixActive() && intelligentEq(this) || mobileIeqActive(),
+                OutputSettings.label(), activePresetName(this, spatial), upmixActive());
     }
 
     private void updateNotification() {
@@ -460,14 +503,23 @@ public final class Monitor extends Service {
 
     private void watchHelper() {
         bridge.watchExit(handler::post, () -> {
-            if (running != this || status == DENIED) return;
             android.util.Log.i("AtmosMonitor", "Helper exit detected");
-            // Coalesce with a pending or in-flight scan. Only scanFailed owns
-            // reconnect and the saved effect identity. An exit must still be
-            // handled if an in-flight scan reports a missing player.
-            pendingExit = true;
-            schedule(0);
+            requestRecoveryScan();
         });
+    }
+
+    private void pipeFailed(String operation, IOException failure) {
+        android.util.Log.w("AtmosMonitor", operation + " pipe failed (" + failure.getClass().getSimpleName()
+                + "), exited=" + bridge.exited());
+        handler.post(this::requestRecoveryScan);
+    }
+
+    // A scan may already be queued behind the failed read. Only scanFailed
+    // may disconnect the established bridge and arm recovery for that scan.
+    private void requestRecoveryScan() {
+        if (running != this || status == DENIED) return;
+        pendingExit = true;
+        schedule(0);
     }
 
     private void disconnect() {
@@ -616,16 +668,20 @@ public final class Monitor extends Service {
         boolean outputBluetooth = OutputSettings.bluetooth();
         String target = player;
         CurveSettings stereo = new CurveSettings(bank(this, false));
-        boolean ieq = requested == 0 && intelligentEq(this);
+        // Send both settings on every scan. The helper can see a new track before the editor does.
+        int profile = requested == 0 ? profile(global(this), false) : SpatialProfile.UNSET;
+        int engine = requested == 0 ? stereoEngine(this) : MOBILE;
+        int stereoProfile = requested == 0 && outputBluetooth
+                ? stereoRequest(global(this), engine) : SpatialProfile.UNSET;
+        boolean ieq = SpatialProfile.hasIeq(profile);
         CurveSettings atmos = ieq
                 ? new CurveSettings(new int[10], 0, new ChannelMix(10).encode())
                 : new CurveSettings(bank(this, true));
         // A failed single-track probe must not reintroduce speaker widening.
-        int wirelessWidth = outputBluetooth ? bluetoothWidth(global(this)) : 0;
+        int wirelessWidth = engine == MOBILE && outputBluetooth ? bluetoothWidth(global(this)) : 0;
         int width = outputBluetooth ? wirelessWidth : txValue(this, "txWidth");
-        int bass = txValue(this, "txBass");
+        int bass = engine == MOBILE ? txValue(this, "txBass") : 0;
         boolean lfe = !outputBluetooth && includeLfe(this);
-        int profile = requested == 0 ? profile(this) : SpatialProfile.UNSET;
         worker.execute(() -> {
             if (running != this) return;
             int next, count = 0, sent = SpatialProfile.UNSET;
@@ -644,7 +700,7 @@ public final class Monitor extends Service {
                     }
                 }
                 RootBridge.Reply response = uid >= 10000
-                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manage, previous)
+                        ? bridge.sync(uid, requested, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manage, stereoProfile, previous)
                         : bridge.profileOnly(profile, lfe, manage);
                 lastManaged = manage;
                 if (!established) watchHelper();

@@ -1,4 +1,5 @@
 #pragma once
+#include "speaker_lfe.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -32,9 +33,12 @@ class BluetoothRoute {
     }
 
 public:
-    enum class Path { Direct, FadeToDirect, Dolby, BlendToDolby };
+    enum class Path { Direct, FadeToDirect, Dolby, BlendToDolby, StereoEffect };
 
-    unsigned directBlocks = 0, dolbyBlocks = 0;
+    unsigned directBlocks = 0, dolbyBlocks = 0, upmixBlocks = 0, mobileIeqBlocks = 0;
+
+    // Only the control thread changes the lease deadline.
+    bool fresh(Clock::time_point now = Clock::now()) const { return now < hintExpires; }
 
     void renew(int channels, Clock::time_point now = Clock::now()) {
         if (!channels) {
@@ -49,9 +53,9 @@ public:
             stereoEnteredDirect = false;
             return;
         }
-        if (channels == 2) {
+        if (channels == 2 || SpeakerMix::stereoEffect(channels)) {
             bool wasDolby = dolbyLatched;
-            hint = 2;
+            hint = channels;
             hintExpires = now + std::chrono::seconds(8);
             if (wasDolby) {
                 stereoGraceUntil = now + std::chrono::milliseconds(200);
@@ -63,19 +67,20 @@ public:
     }
 
     Path prepare(const float* src, int frames, Clock::time_point now = Clock::now()) {
-        if (hint != 0 && now >= hintExpires) hint = 0;
+        if (hint != 0 && !fresh(now)) hint = 0;
+        const bool stereoEffect = SpeakerMix::stereoEffect(hint);
         if (hint == 12 || hasNonFront(src, frames)) {
             dolbyLatched = true;
-            if (hint == 2 && (stereoEnteredDirect || now >= stereoGraceUntil)) hint = 0;
+            if ((hint == 2 || stereoEffect) && (stereoEnteredDirect || now >= stereoGraceUntil)) hint = 0;
             drainFrames = kDrainFrames;
             ++dolbyBlocks;
             return directWeight > 0.f ? Path::BlendToDolby : Path::Dolby;
         }
-        if (hint == 2) {
+        if (hint == 2 || stereoEffect) {
             dolbyLatched = false;
             stereoEnteredDirect = true;
-            ++directBlocks;
-            return (directWeight < 1.f || drainFrames > 0) ? Path::FadeToDirect : Path::Direct;
+            // Complete the 7.1.4 zero drain before the stereo queues see any PCM.
+            if (stereoEffect && directWeight == 1.f && !drainFrames) return Path::StereoEffect;
         }
         if (dolbyLatched) {
             drainFrames = kDrainFrames;
@@ -94,7 +99,7 @@ public:
             }
             return;
         }
-        if (path == Path::Dolby) return;
+        if (path == Path::Dolby || path == Path::StereoEffect) return;
         if (path == Path::BlendToDolby) {
             for (int i = 0; i < frames; ++i) {
                 directWeight = step(directWeight, false);

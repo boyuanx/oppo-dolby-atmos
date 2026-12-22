@@ -12,6 +12,10 @@ struct SpeakerMix {
 
     bool includeLfe = false;
 
+    static constexpr int kUpmix = 0x100, kMobileIeq = 0x108;
+    static bool stereoEffect(int hint) { return hint >= kUpmix && hint <= kMobileIeq; }
+    static int stereoProfile(int hint) { return hint == kMobileIeq ? 4 : hint - kUpmix; }
+
     static constexpr int kOutDevice = 133, kOutHeadphone = 136, kOutHeadset = 137, kOutSpeaker = 140;
 
     static const char* connectionLabel(std::string_view conn) {
@@ -40,7 +44,8 @@ struct SpeakerMix {
         std::memcpy(p, data, std::min(size, sizeof(p)));
         const bool scalar = size == sizeof(p) && p[1] == 4 && p[2] == 4;
         if (p[3] == 0x53544254) {
-            if (!scalar || (p[4] != 0 && p[4] != 2 && p[4] != 12)) return Action::Invalid;
+            if (!scalar || (p[4] != 0 && p[4] != 2 && p[4] != 12 && !stereoEffect(p[4])))
+                return Action::Invalid;
             bluetooth = a2dp ? p[4] : 0;
             return Action::Bluetooth;
         }

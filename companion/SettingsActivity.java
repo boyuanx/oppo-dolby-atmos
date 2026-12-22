@@ -201,12 +201,20 @@ public final class SettingsActivity extends Activity {
         body.addView(systemLinks, -1, -2);
 
         LinearLayout learn = section(body, "LEARN MORE");
+        topic(learn, "Stereo processing", "Choose how stereo sounds on headphones",
+                "With headphones connected, tap the mode beside STEREO."
+                + "\n\nOff keeps your manual EQ active and remembers your IEQ choice for later."
+                + "\n\nDolby Mobile gives you two sliders. Use Surround to widen the sound and Bass to add low end."
+                + "\n\nDolby Atmos creates a virtual surround mix from stereo. The room shows five speakers around you and two overhead. Look for “Upmixed to 5.1.2” during playback to confirm it’s active."
+                + "\n\nWhen a native 7.1.4 track plays, Studio switches to its separate Atmos settings automatically.");
         topic(learn, "Dolby Intelligent EQ", "How the EQ follows your music",
                 "Tap IEQ to let Dolby adjust the bass, mids and treble as the song plays. Tap it again to go back to your manual EQ."
+                + "\n\nDolby Mobile and Dolby Atmos share one IEQ setting for stereo. Choosing a manual stereo preset turns IEQ off for both. Native 7.1.4 remembers its own setting."
                 + "\n\nRead the graph from left to right, from bass to treble. Above 0 dB, Dolby boosts those frequencies. Below it, Dolby turns them down."
                 + "\n\nThe line shows the combined effect of your Dolby settings. The scale zooms in so you can see small changes.");
         topic(learn, "Dolby processing", "Surround boost, Volume leveler and LFE",
-                "Surround boost makes sounds around you and overhead stand out more."
+                "For stereo on headphones, choose Dolby Atmos in the STEREO menu to see these controls. For native 7.1.4, tap Dolby. Studio remembers the two sets of controls separately."
+                + "\n\nSurround boost makes sounds around you and overhead stand out more."
                 + "\n\nVolume leveler narrows the gap between quiet verses and loud choruses. Try it if you often reach for the volume buttons."
                 + "\n\nOn your phone’s speakers, turn on Include LFE to hear the low-frequency effects channel when Surround boost is off. This option is hidden on Bluetooth.");
         topic(learn, "7.1.4 visualization", "How to read the speaker map",
@@ -425,7 +433,9 @@ public final class SettingsActivity extends Activity {
                 String codec = Monitor.codec();
                 stream = "7.1.4" + (codec.isEmpty() ? "" : "  ·  " + codec);
             } else {
-                stream = "Stereo" + (Monitor.txActive() ? "  ·  Dolby Mobile" : "");
+                stream = Monitor.upmixActive() ? "Stereo  ·  Upmixed to 5.1.2"
+                        : "Stereo" + (Monitor.txActive() ? "  ·  Dolby Mobile" : "")
+                        + (Monitor.mobileIeqActive() ? "  ·  IEQ" : "");
             }
         } else {
             stream = "Idle";

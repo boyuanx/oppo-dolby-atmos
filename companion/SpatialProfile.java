@@ -18,6 +18,10 @@ final class SpatialProfile {
     private static final UUID DOLBY = UUID.fromString("ccd4cf09-a79d-46c2-9aae-06a1698d6c8f");
     private static final int INCLUDE_LFE = 0x53544c46;
     private static final int BLUETOOTH = 0x53544254;
+    private static final int UPMIX_STATUS = 0x53545550;
+    private static final int STEREO_BASE = 0x100;
+    // Private routing code only. The vendor accepts only the eight profile IDs.
+    static final int MOBILE_IEQ = 8;
     static final int METER = 0x53544d54;
     static final int METER_BYTES = 28;
     private static final int LIVE_EQ_METER = 0x53544c51;
@@ -25,6 +29,8 @@ final class SpatialProfile {
     private static final int LIVE_EQ_BANDS = 20;
     static final int LIVE_EQ_METER_BYTES = METER_BYTES + Integer.BYTES + LIVE_EQ_BANDS * Short.BYTES;
     static final String NATIVE_ROUTE_HASH =
+            "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7";
+    static final String NATIVE_ROUTE_HASH_V10 =
             "fbb7fd6ff725c2cc2aafba3dc6e9ce8ebd946eec181eca89355ca4450cd23863";
     static final String NATIVE_ROUTE_HASH_V9 =
             "2cf7bc8615d4536b6c0b4047b7aa41bf7b5787866db9a249c101d838ad3a6516";
@@ -112,7 +118,7 @@ final class SpatialProfile {
     }
 
     static boolean hasLiveEq(String hash) {
-        return NATIVE_ROUTE_HASH.equals(hash);
+        return NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V10.equals(hash);
     }
 
     private IBinder serviceBinder(String name) throws ReflectiveOperationException {
@@ -210,7 +216,7 @@ final class SpatialProfile {
     }
 
     private static boolean hasNativeRoute(String hash) {
-        return NATIVE_ROUTE_HASH.equals(hash)
+        return hasLiveEq(hash)
                 || NATIVE_ROUTE_HASH_V9.equals(hash)
                 || NATIVE_ROUTE_HASH_V8.equals(hash)
                 || NATIVE_ROUTE_HASH_V7.equals(hash)
@@ -238,10 +244,35 @@ final class SpatialProfile {
         return bluetoothHint(channels, adapterHash());
     }
 
+    static boolean validStereo(int value) {
+        return valid(value) || value == MOBILE_IEQ;
+    }
+
+    static boolean stereoIeq(int value) {
+        return value == MOBILE_IEQ || hasIeq(value);
+    }
+
+    // The upper flag separates confirmed stereo from a plain 2 / 12 channel hint.
+    static int bluetoothHint(int channels, String hash, int stereoProfile) {
+        if (channels == 2 && validStereo(stereoProfile) && NATIVE_ROUTE_HASH.equals(hash))
+            return STEREO_BASE | stereoProfile;
+        return bluetoothHint(channels, hash);
+    }
+
+    static boolean isStereoRenderer(int hint) {
+        return hint >= STEREO_BASE && hint <= STEREO_BASE + MOBILE_IEQ;
+    }
+
     static int bluetoothHint(int channels, String hash) {
         if (hasNativeRoute(hash)) return rendererLayout(channels, true);
         if (LEGACY_HASH_1.equals(hash) || LEGACY_HASH_2.equals(hash)) return rendererLayout(channels, false);
         return 0;
+    }
+
+    boolean prepareMobile(int nextLayout) {
+        // The output lease can outlive the old session and its insert.
+        if (isStereoRenderer(layout) && layout != nextLayout) releaseRenderer();
+        return !isStereoRenderer(layout) || layout == nextLayout;
     }
 
     void releaseRenderer() {
@@ -316,6 +347,7 @@ final class SpatialProfile {
                     .getMethod("asInterface", IBinder.class).invoke(null, binder);
             int port = (int) service.getMethod("getSpatializerOutput").invoke(proxy);
             if (port <= 0) return sent = UNAVAILABLE;
+            boolean repeated = layout == channels && sent >= UNSET;
             boolean changed = output != port || audio != binder || flinger != mixer || sent < UNSET;
             if (changed || included != lfe || sent != value || layout != 0 || channels != 0) {
                 java.lang.reflect.Method set = service.getMethod("setSpatializerParameter", int.class, byte[].class);
@@ -333,6 +365,15 @@ final class SpatialProfile {
                 flinger = mixer;
                 output = port;
                 sent = value;
+            }
+            if (isStereoRenderer(channels)) {
+                // A successful setter does not prove that stereo reached the second renderer.
+                byte[] reply = new byte[Integer.BYTES];
+                service.getMethod("getSpatializerParameter", int.class, byte[].class)
+                        .invoke(proxy, UPMIX_STATUS, reply);
+                int active = ByteBuffer.wrap(reply).order(ByteOrder.nativeOrder()).getInt();
+                if (active != channels) return repeated && !changed ? UNAVAILABLE : UNSET;
+                return active == STEREO_BASE + MOBILE_IEQ ? IEQ : active - STEREO_BASE;
             }
             return sent;
         } catch (ReflectiveOperationException | RuntimeException failure) {

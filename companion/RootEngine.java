@@ -6,7 +6,7 @@ import java.util.Arrays;
 
 /** app_process entry point. Owns exactly one active effect and only reads its private pipe. */
 public final class RootEngine implements AutoCloseable {
-    static final int VERSION = 0x45510013;
+    static final int VERSION = 0x45510014;
     static final int PROFILE_ONLY = 1;
     static final int OPEN_SOUND_EFFECTS = 2;
     static final int READ_METERS = 3;
@@ -26,10 +26,13 @@ public final class RootEngine implements AutoCloseable {
     private InsertIdentity activeInsert;
     private String activeTrack;
     private final PausedInsert paused = new PausedInsert();
-    private boolean confirmed, routedStereo;
+    private int confirmedBands;
+    private boolean routedStereo;
     private int bluetoothLayout;
+    private int failedIeqLayout, appliedWidth, appliedBass;
     private boolean bluetooth;
     private RootCurve stereo, atmos;
+    private final RootCurve flat = new RootCurve(new int[10], 0, new ChannelMix(10).encode());
 
     public static void main(String[] args) {
         if (android.os.Process.myUid() != 0 || args.length != 0) System.exit(1);
@@ -103,6 +106,8 @@ public final class RootEngine implements AutoCloseable {
             if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
             boolean lfe = in.readBoolean();
             boolean manageSystem = in.readBoolean();
+            int stereoProfile = in.readByte();
+            if (stereoProfile != SpatialProfile.UNSET && !SpatialProfile.validStereo(stereoProfile)) throw new IOException();
             if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)
                     || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
             stereo = readCurve(in, mode, stereo);
@@ -112,14 +117,8 @@ public final class RootEngine implements AutoCloseable {
             systemAudio.sync(direct == 0 && manageSystem);
             int result, blocks = 0;
             try {
-                result = sync(uid, direct, width, wirelessWidth, bass, previous);
-                if (result > 0 && dedicated != null) {
-                    blocks = dedicated.blocks();
-                    if (!confirmed && blocks > 0) {
-                        android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
-                        confirmed = true;
-                    }
-                }
+                result = sync(uid, direct, width, wirelessWidth, bass, stereoProfile, previous);
+                if (result > 0 && dedicated != null) blocks = dedicated.blocks();
             } catch (DedicatedEffect.StartTimeout e) {
                 waitingUid = owner;
                 waitingSession = session;
@@ -133,6 +132,25 @@ public final class RootEngine implements AutoCloseable {
             }
             if (result < 0) closeEffect();
             int sent = direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET;
+            if (result > 0 && count == 2 && stereoProfile != SpatialProfile.UNSET && !SpatialProfile.isStereoRenderer(bluetoothLayout))
+                sent = SpatialProfile.UNAVAILABLE;
+            // Keep the manual curve on a failed renderer. Continue probing without
+            // toggling the insert flat on every retry. Restore flat on confirmed recovery.
+            if (result > 0 && SpatialProfile.isStereoRenderer(bluetoothLayout)
+                    && SpatialProfile.stereoIeq(stereoProfile) && sent != SpatialProfile.UNSET) {
+                boolean failed = sent < SpatialProfile.UNSET;
+                if (failed != (failedIeqLayout != 0)) {
+                    failedIeqLayout = failed ? bluetoothLayout : 0;
+                    try {
+                        applyCurve(failed ? stereo : flat);
+                        blocks = dedicated.blocks();
+                    } catch (Exception failure) {
+                        closeEffect();
+                        result = Monitor.FAILED;
+                        sent = SpatialProfile.FAILED;
+                    }
+                }
+            }
             // Codec discovery is informational and can block on a service dump.
             if (result > 0 && count == ChannelMix.CHANNELS &&
                     codec.due(pendingPid, activeTrack, android.os.SystemClock.elapsedRealtime())) {
@@ -142,7 +160,12 @@ public final class RootEngine implements AutoCloseable {
             out.writeInt(result);
             out.writeInt(count);
             out.writeInt(blocks);
-            InsertIdentity.write(out, result > 0 && confirmed ? activeInsert : null);
+            // IEQ fallback or restoration may have replaced the curve during this scan.
+            boolean wasConfirmed = confirmedBands == bands;
+            InsertIdentity recovery = confirmInsert(result, bands, blocks, activeInsert);
+            if (!wasConfirmed && confirmedBands != 0)
+                android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
+            InsertIdentity.write(out, recovery);
             out.writeBoolean(dedicated != null && dedicated.txActive());
             out.writeBoolean(dedicated != null && dedicated.txAdjustable());
             out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
@@ -188,7 +211,7 @@ public final class RootEngine implements AutoCloseable {
         }
     }
 
-    private int sync(int uid, int direct, int width, int wirelessWidth, int bass, InsertIdentity previous) throws Exception {
+    private int sync(int uid, int direct, int width, int wirelessWidth, int bass, int stereoProfile, InsertIdentity previous) throws Exception {
         Players.Result player = Playback.find(uid);
         // A2DP may still be draining the old session when the player reports
         // pause. Keep its insert through the tail, then recheck for a quick skip.
@@ -246,23 +269,6 @@ public final class RootEngine implements AutoCloseable {
             count = n;
         }
         activeTrack = track;
-        // Select on the detected session, before applying even the first block of settings.
-        RootCurve curve = n == ChannelMix.CHANNELS ? atmos : stereo;
-        if (bands != curve.settings.hz.length) {
-            bands = curve.settings.hz.length;
-            confirmed = false;
-        }
-        int ports = dedicated.effectChannels();
-        int[][] levels = new int[ports][];
-        int[] trims = new int[ports];
-        boolean[] mute = new boolean[ports];
-        ChannelMix.Effective mix = n == ChannelMix.CHANNELS ? curve.effective() : null;
-        int stereoTrim = mix == null ? curve.trim() : 0;
-        for (int ch = 0; ch < ports; ch++) {
-            levels[ch] = mix == null ? curve.settings.levels : mix.levels(ch);
-            trims[ch] = mix == null ? stereoTrim : mix.trim(ch);
-            mute[ch] = mix != null && mix.muted(ch);
-        }
         // Identify the mixer before applying settings, including on a reclaimed insert.
         boolean spatialized = routedStereo || n == 12;
         StereoBypass.Probe probe = !spatialized && !systemAudio.isManaging()
@@ -274,16 +280,23 @@ public final class RootEngine implements AutoCloseable {
             dedicated.adopt(reclaim.policyEnabled);
         }
         if (direct != 0 && probe != null) probe.result = Playback.oppoOnMixer(dedicated.id(), -1);
-        int layout = bluetooth && spatialized ? spatial.bluetoothHint(n) : 0;
+        int layout = bluetooth && spatialized ? SpatialProfile.bluetoothHint(n, spatial.adapterHash(), stereoProfile) : 0;
+        // Select on the detected session, before applying even the first block of settings.
+        RootCurve curve = n == ChannelMix.CHANNELS ? atmos
+                : SpatialProfile.isStereoRenderer(layout) && SpatialProfile.stereoIeq(stereoProfile) ? flat : stereo;
         if (n == 2 && !routedStereo) {
             if (systemAudio.isManaging()) bypass.close();
             else if (probe != null) bypass.update(dedicated.id(), probe.result);
         }
-        int appliedWidth = n == 2 ? (bluetooth ? wirelessWidth : width) : 0;
-        int appliedBass = n == 2 ? bass : 0;
-        dedicated.apply(levels, trims, mute, appliedWidth, appliedBass);
+        // Drop the old renderer request before enabling the upstream Mobile insert.
+        boolean mobile = n == 2 && (stereoProfile == SpatialProfile.UNSET || stereoProfile == SpatialProfile.MOBILE_IEQ)
+                && spatial.prepareMobile(layout);
+        appliedWidth = mobile ? (bluetooth ? wirelessWidth : width) : 0;
+        appliedBass = mobile ? bass : 0;
+        if (layout != failedIeqLayout) failedIeqLayout = 0;
+        applyCurve(failedIeqLayout == 0 ? curve : stereo);
         if (reclaim != null) android.util.Log.i("AtmosRoot", "Reclaimed active insert id=" + dedicated.id());
-        if (bluetoothLayout != layout || (!confirmed && bluetooth))
+        if (bluetoothLayout != layout || (confirmedBands != bands && bluetooth))
             android.util.Log.i("AtmosRoot", "A2DP=" + bluetooth + " source channels=" + layout
                     + " surround=" + appliedWidth + " bass=" + appliedBass
                     + " adjustable=" + dedicated.txAdjustable());
@@ -292,6 +305,28 @@ public final class RootEngine implements AutoCloseable {
                 ? new InsertIdentity(dedicated.id(), dedicated.effectChannels(), player.reclaimTrack) : null;
         pendingPid = player.pid;
         return session;
+    }
+
+    InsertIdentity confirmInsert(int result, int finalBands, int blocks, InsertIdentity insert) {
+        if (result <= 0 || confirmedBands != finalBands) confirmedBands = 0;
+        if (result > 0 && blocks > 0) confirmedBands = finalBands;
+        return confirmedBands != 0 ? insert : null;
+    }
+
+    private void applyCurve(RootCurve curve) throws Exception {
+        bands = curve.settings.hz.length;
+        int ports = dedicated.effectChannels();
+        int[][] levels = new int[ports][];
+        int[] trims = new int[ports];
+        boolean[] mute = new boolean[ports];
+        ChannelMix.Effective mix = count == ChannelMix.CHANNELS ? curve.effective() : null;
+        int stereoTrim = mix == null ? curve.trim() : 0;
+        for (int ch = 0; ch < ports; ch++) {
+            levels[ch] = mix == null ? curve.settings.levels : mix.levels(ch);
+            trims[ch] = mix == null ? stereoTrim : mix.trim(ch);
+            mute[ch] = mix != null && mix.muted(ch);
+        }
+        dedicated.apply(levels, trims, mute, appliedWidth, appliedBass);
     }
 
     private void closeEffect() {
@@ -307,12 +342,12 @@ public final class RootEngine implements AutoCloseable {
 
     private void clearActive() {
         bluetooth = false;
-        bluetoothLayout = 0;
+        bluetoothLayout = failedIeqLayout = 0;
         activeTrack = null;
         if (dedicated != null) dedicated.close();
         bypass.close();
         dedicated = null;
-        confirmed = false;
+        confirmedBands = 0;
         session = owner = bands = count = 0;
         codec.clear();
     }

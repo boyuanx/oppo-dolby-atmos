@@ -3,6 +3,7 @@ package local.audio.atmos;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.animation.PathInterpolator;
 
@@ -10,6 +11,8 @@ import android.view.animation.PathInterpolator;
 final class StereoRoom extends View {
     private final Paint pen = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Bitmap speaker;
+    private final Drawable upmixRoom;
+    private boolean upmix;
     private final Rect source = new Rect();
     private final RectF bounds = new RectF(-60, -80, 60, 100);
     private final ValueAnimator movement = ValueAnimator.ofFloat(0, 1);
@@ -22,6 +25,8 @@ final class StereoRoom extends View {
         super(context);
         String pkg = context.getPackageName();
         setBackgroundResource(getResources().getIdentifier("stereo_room", "drawable", pkg));
+        upmixRoom = context.getDrawable(getResources().getIdentifier("monitor_room", "drawable", pkg));
+        upmixRoom.setBounds(0, 0, 420, 360);
         speaker = BitmapFactory.decodeResource(getResources(),
                 getResources().getIdentifier("stereo_speaker", "drawable", pkg));
         setContentDescription("Stereo listening room");
@@ -39,8 +44,13 @@ final class StereoRoom extends View {
         });
     }
 
-    void setControls(int width, int level) {
-        boolean animate = isLaidOut() && isShown() && Studio.motionEnabled(getContext());
+    void setControls(boolean previewUpmix, int width, int level) {
+        boolean animate = !upmix && !previewUpmix && isLaidOut() && isShown() && Studio.motionEnabled(getContext());
+        if (upmix != previewUpmix) {
+            upmix = previewUpmix;
+            setContentDescription(upmix ? "Stereo listening room, upmixed to 5.1.2" : "Stereo listening room");
+            invalidate();
+        }
         if (width != surround) {
             movement.cancel();
             surround = width;
@@ -78,9 +88,18 @@ final class StereoRoom extends View {
         super.onDraw(canvas);
         canvas.save();
         canvas.scale(getWidth()/420f, getHeight()/360f);
-        float distance = 55 + position * 26;
-        drawSpeaker(canvas, 210 - distance, .47f);
-        drawSpeaker(canvas, 210 + distance, -.47f);
+        if (upmix) {
+            // The two rooms share a 420 × 360 perspective. Leave the stereo backdrop
+            // exposed behind the rear height pair and back pair for a 5.1.2 layout.
+            canvas.clipOutRect(0, 0, 100, 60);
+            canvas.clipOutRect(320, 0, 420, 60);
+            canvas.clipOutRect(55, 239, 365, 360);
+            upmixRoom.draw(canvas);
+        } else {
+            float distance = 55 + position * 26;
+            drawSpeaker(canvas, 210 - distance, .47f);
+            drawSpeaker(canvas, 210 + distance, -.47f);
+        }
         canvas.restore();
     }
 

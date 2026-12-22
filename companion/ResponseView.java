@@ -14,7 +14,7 @@ import static local.audio.atmos.Studio.*;
 final class ResponseView extends View {
     interface Edit { void change(int band, int mb, boolean animate); }
     private static final String LIVE_TITLE = "Dolby Live EQ";
-    static final String LIVE_WAITING = "Waiting for live data";
+    static final String LIVE_WAITING = "No live readings yet";
     static final String LIVE_IDLE = "No active playback";
     private static final int[] LIVE_HZ = {
         47, 141, 234, 328, 469, 656, 844, 1031, 1313, 1688,
@@ -174,14 +174,14 @@ final class ResponseView extends View {
             dragging = false;
         }
         boolean pause = live && LIVE_IDLE.equals(empty);
-        boolean resume = live && LIVE_WAITING.equals(empty) && resting();
+        boolean resume = live && LIVE_WAITING.equals(empty) && (resting() || !liveTrace.available);
         boolean animate = pause && liveTrace.available && canAnimatePlayback();
         if (animate) capturePlayback();
         else if (!resume && !(pause && awaitingResume)) {
             playbackMotion.cancel();
             playbackProgress = 1f;
         }
-        if (pause && !awaitingResume) pausedRange = shownRange;
+        if ((pause || resume) && !resting()) pausedRange = shownRange;
         awaitingResume = resume;
         liveMode = live;
         liveEmpty = empty;
@@ -194,6 +194,19 @@ final class ResponseView extends View {
     void setLiveGains(short[] gains) {
         short[] next = liveMode && !LIVE_IDLE.equals(liveEmpty)
                 && gains != null && gains.length == LIVE_HZ.length ? gains : null;
+        // A stale reading follows the same fade as pause. Keep accepting new gains.
+        boolean waiting = next == null && liveMode && LIVE_WAITING.equals(liveEmpty);
+        boolean fade = waiting && liveTrace.available && canAnimatePlayback();
+        if (waiting && liveTrace.available) {
+            if (fade) capturePlayback();
+            else {
+                playbackMotion.cancel();
+                playbackProgress = 1f;
+            }
+            pausedRange = shownRange;
+            awaitingResume = true;
+            setAlpha(liveAlpha());
+        }
         if (next == null) {
             zoom.cancel();
             shownRange = 3;
@@ -206,19 +219,20 @@ final class ResponseView extends View {
         }
         // Session changes clear the meter buffer before the first live reading.
         // Keep the faded graph visible until there is a real curve to rise to.
-        boolean rise = awaitingResume && canAnimatePlayback();
+        boolean rise = next != null && awaitingResume && canAnimatePlayback();
         if (rise) capturePlayback();
-        else if (awaitingResume) {
+        else if (next != null && awaitingResume) {
             playbackMotion.cancel();
             playbackProgress = 1f;
             setAlpha(1f);
         }
-        awaitingResume = false;
+        if (next != null) awaitingResume = false;
         long now = android.os.SystemClock.uptimeMillis();
         int range = liveScale.update(next, now);
         boolean availabilityChanged = liveTrace.available != (next != null);
         boolean changed = liveTrace.update(next, now);
         if (range == liveRange && !changed) return;
+        if (fade) animatePlayback(420);
         if (rise) {
             shownRange = pausedRange;
             animatePlayback(320);

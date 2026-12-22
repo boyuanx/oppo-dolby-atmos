@@ -10,6 +10,9 @@ final class RootBridge implements AutoCloseable {
     private final DataOutputStream out;
     private final DataInputStream in;
     private boolean liveEqSupported;
+    // Worker only. EOF can precede process exit. Never reuse a partial reply,
+    // and let the next monitor scan own disconnect and insert recovery.
+    private IOException pipeFailure;
 
     static RootBridge launch(String apk) throws IOException {
         return new RootBridge(new ProcessBuilder("su", "-c", command(apk)).start());
@@ -91,6 +94,7 @@ final class RootBridge implements AutoCloseable {
     // Returns -1 if unavailable, 0 for hardware/absolute volume, 1 for software volume.
     int readMeters(int deviceType, String address, boolean meters, boolean liveEq, byte[] outBytes)
             throws IOException {
+        if (pipeFailure != null) return -1;
         int expected = liveEq ? SpatialProfile.LIVE_EQ_METER_BYTES : SpatialProfile.METER_BYTES;
         if (outBytes == null || outBytes.length != expected)
             throw new IOException("Invalid meter buffer");
@@ -108,6 +112,9 @@ final class RootBridge implements AutoCloseable {
             boolean sw = in.readBoolean();
             in.readFully(outBytes, 0, liveEqSupported ? expected : SpatialProfile.METER_BYTES);
             return sw ? 1 : 0;
+        } catch (IOException failure) {
+            pipeFailure = failure;
+            throw failure;
         } finally { timeout.cancel(false); }
     }
 
@@ -116,11 +123,15 @@ final class RootBridge implements AutoCloseable {
     }
 
     boolean openSoundEffects() throws IOException {
+        if (pipeFailure != null) return false;
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
             out.writeByte(RootEngine.OPEN_SOUND_EFFECTS);
             out.flush();
             return in.readBoolean();
+        } catch (IOException failure) {
+            pipeFailure = failure;
+            throw failure;
         } finally { timeout.cancel(false); }
     }
 
@@ -129,6 +140,7 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply profileOnly(int profile, boolean lfe, boolean manageSystem) throws IOException {
+        if (pipeFailure != null) throw pipeFailure;
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
@@ -150,11 +162,18 @@ final class RootBridge implements AutoCloseable {
     }
 
     Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth, int bass, int profile, boolean lfe, boolean manageSystem) throws IOException {
-        return sync(uid, session, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manageSystem, null);
+        return sync(uid, session, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manageSystem, SpatialProfile.UNSET);
     }
 
     Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth,
-               int bass, int profile, boolean lfe, boolean manageSystem, InsertIdentity previous) throws IOException {
+               int bass, int profile, boolean lfe, boolean manageSystem, int stereoProfile) throws IOException {
+        return sync(uid, session, stereo, atmos, width, wirelessWidth, bass, profile, lfe, manageSystem, stereoProfile, null);
+    }
+
+    Reply sync(int uid, int session, CurveSettings stereo, CurveSettings atmos, int width, int wirelessWidth,
+               int bass, int profile, boolean lfe, boolean manageSystem, int stereoProfile, InsertIdentity previous) throws IOException {
+        if (pipeFailure != null) throw pipeFailure;
+        if (stereoProfile != SpatialProfile.UNSET && !SpatialProfile.validStereo(stereoProfile)) throw new IOException("Invalid stereo profile");
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         if (!DedicatedEffect.validTx(width, bass) || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException("Invalid Dolby Mobile settings");
         ScheduledFuture<?> timeout = timer.schedule(() -> {
@@ -172,6 +191,7 @@ final class RootBridge implements AutoCloseable {
             out.writeByte(profile);
             out.writeBoolean(lfe);
             out.writeBoolean(manageSystem);
+            out.writeByte(stereoProfile);
             writeCurve(stereo);
             out.writeByte(atmos.hz.length);
             writeCurve(atmos);

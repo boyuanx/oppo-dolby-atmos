@@ -36,7 +36,7 @@ public final class Panel extends Activity {
     private int viewportHeight;
     private LinearLayout presets;
     private LinearLayout presetBar, inlineBar;
-    private boolean presetsSpatial;
+    private boolean presetsIncludeIeq;
     private PresetLibrary savedPresets;
     private Button mode, library;
     private Button updatePreset, revertPreset, saveNewPreset;
@@ -73,7 +73,11 @@ public final class Panel extends Activity {
     private long lastMeterChangeMs;
     private static final int METER_IDLE_MS = 500;
     private Button all, fold;
-    private LinearLayout txControls;
+    private LinearLayout txControls, channel, stereoModes;
+    private TextView profileTitle;
+    private View stereoDivider;
+    private static final String[] ENGINES = {"Off", "Dolby Mobile", "Dolby Atmos"};
+    private boolean mobile = true;
     private SeekBar mobileSurround, naturalBass;
     private ImageButton mute, reset;
     private LinearLayout editor;
@@ -296,12 +300,14 @@ public final class Panel extends Activity {
         });
     }
 
-    private void buildSpatialProfile(LinearLayout bar) {
+    private void buildSpatialProfile() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setMotionEventSplittingEnabled(false);
         card.setPadding(dp(14), dp(12), dp(14), dp(8));
-        profilePopup = new PopupWindow(card, -2, -2, true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(card);
+        profilePopup = new PopupWindow(scroll, -2, -2, true);
         profilePopup.setBackgroundDrawable(menuSurface());
         profilePopup.setElevation(dp(12));
         profilePopup.setOutsideTouchable(true);
@@ -309,6 +315,8 @@ public final class Panel extends Activity {
             if (resumed) showStatus();
         });
         profileToggle.setOnClickListener(v -> {
+            scroll.scrollTo(0, 0);
+            LinearLayout bar = (LinearLayout) v.getParent();
             int width = Math.min(dp(360), bar.getWidth() - dp(24));
             profilePopup.setWidth(width);
             profilePopup.showAsDropDown(bar, (bar.getWidth() - width) / 2, dp(2));
@@ -319,10 +327,10 @@ public final class Panel extends Activity {
         heading.setPadding(dp(6), dp(2), dp(6), dp(8));
         LinearLayout summary = column(heading);
         weight(summary);
-        TextView title = label(summary, "Dolby processing", TYPE_POPUP_TITLE, WHITE);
-        title.setTypeface(medium());
-        title.setLetterSpacing(-.01f);
-        title.setAccessibilityHeading(true);
+        profileTitle = label(summary, "Dolby processing", TYPE_POPUP_TITLE, WHITE);
+        profileTitle.setTypeface(medium());
+        profileTitle.setLetterSpacing(-.01f);
+        profileTitle.setAccessibilityHeading(true);
         profileStatus = label(summary, "", TYPE_CAPTION, MUTED);
         profileStatus.setPadding(0, dp(2), 0, 0);
         profileStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -334,6 +342,31 @@ public final class Panel extends Activity {
         rlp.rightMargin = dp(6);
         rlp.bottomMargin = dp(4);
         card.addView(rule, rlp);
+
+        stereoModes = column(card);
+        stereoModes.setVisibility(View.GONE);
+        for (int engine = 0; engine < ENGINES.length; engine++) {
+            int choice = engine;
+            LinearLayout item = row(stereoModes);
+            item.setMinimumHeight(dp(50));
+            item.setPadding(dp(6), dp(6), dp(6), dp(6));
+            item.setFocusable(true);
+            item.setBackgroundResource(drawable("mode_item"));
+            String name = ENGINES[choice];
+            weight(label(item, name, TYPE_ITEM, WHITE));
+            item.setContentDescription(choice == Monitor.UPMIX ? name + ", upmix stereo to 5.1.2" : name);
+            item.setOnClickListener(v -> {
+                if (manual || direct != 0 || Monitor.spatial(this) || !OutputSettings.bluetooth()) return;
+                Monitor.stereoEngine(this, choice);
+                refresh();
+                if (choice != Monitor.UPMIX) profilePopup.dismiss();
+            });
+        }
+        stereoDivider = new View(this);
+        stereoDivider.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(rlp);
+        dividerParams.topMargin = dp(4);
+        card.addView(stereoDivider, dividerParams);
 
         surroundBoost = dolbySwitch("Surround boost", "Wider surround and height cues");
         surroundBoost.setOnCheckedChangeListener((button, checked) -> {
@@ -367,22 +400,42 @@ public final class Panel extends Activity {
         return toggle;
     }
 
+    private boolean hasIeqControl() {
+        return surround || (!manual && direct == 0
+                && (Monitor.mobileSelected(this) || Monitor.upmixSelected(this)));
+    }
+
     private boolean isIntelligentActive() {
-        return surround && !manual && direct == 0 && Monitor.intelligentEq(this);
+        return hasIeqControl() && !manual && direct == 0 && Monitor.intelligentEq(this);
     }
 
     private boolean eqLocked() {
         return manual || isIntelligentActive();
     }
 
-    private void showSpatialProfile(boolean on, int monitorState) {
+    private void showSpatialProfile(boolean on, int monitorState, int engine) {
+        boolean upmix = !surround && engine == Monitor.UPMIX;
+        boolean processing = surround || upmix;
+        if ((stereoModes.getVisibility() == View.GONE) != surround) {
+            profilePopup.dismiss();
+            stereoModes.setVisibility(surround ? View.GONE : View.VISIBLE);
+            profileTitle.setText(surround ? "Dolby processing" : "Stereo processing");
+        }
+        if (!surround) {
+            for (int i = 0; i < stereoModes.getChildCount(); i++) {
+                stereoModes.getChildAt(i).setSelected(i == engine);
+            }
+        }
+        stereoDivider.setVisibility(upmix ? View.VISIBLE : View.GONE);
+        surroundBoost.setVisibility(processing ? View.VISIBLE : View.GONE);
+        volumeLeveler.setVisibility(processing ? View.VISIBLE : View.GONE);
         boolean editable = !manual && direct == 0;
         boolean sb = Monitor.surroundBoost(this);
         boolean lv = Monitor.volumeLeveler(this);
         boolean ieq = Monitor.intelligentEq(this);
         int choice = SpatialProfile.encode(sb, lv, ieq);
         int result = Monitor.sentProfile();
-        boolean sent = editable && on && result == choice;
+        boolean sent = editable && on && result == choice && (surround || Monitor.upmixActive());
         boolean wireless = OutputSettings.bluetooth();
         updatingSwitches = true;
         try {
@@ -398,7 +451,9 @@ public final class Panel extends Activity {
         }
 
         String text = "";
-        if (editable) {
+        // Stereo reports availability in the main subtitle. Keep the engine rows
+        // fixed while their options expand below the selected mode.
+        if (editable && surround) {
             if (result == SpatialProfile.UNAVAILABLE) text = "Dolby audio is unavailable";
             else if (result == SpatialProfile.FAILED) text = "Couldn’t apply the setting";
             else if (choice != 0 || includeLfe.isChecked()) {
@@ -410,12 +465,14 @@ public final class Panel extends Activity {
         profileStatus.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         if (!editable) profilePopup.dismiss();
         boolean expanded = profilePopup.isShowing();
-        String title = "Dolby · " + SpatialProfile.summary(sb, lv);
+        String title = surround ? "Dolby · " + SpatialProfile.summary(sb, lv)
+                : engine == Monitor.OFF ? "Processing off" : ENGINES[engine];
         String caption = title + (expanded ? "  ▴" : "  ▾");
         if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
         profileToggle.setEnabled(editable);
         profileToggle.setSelected(expanded);
-        profileToggle.setTextColor(sent || expanded ? COPPER : MUTED);
+        int restingColor = surround ? MUTED : SECONDARY;
+        profileToggle.setTextColor(expanded || (surround && sent) ? COPPER : restingColor);
         profileToggle.setContentDescription(title + (text.isEmpty() ? "" : ", " + text)
                 + (expanded ? ", collapse" : ", expand"));
     }
@@ -697,12 +754,12 @@ public final class Panel extends Activity {
 
     private void rebuildPresets() {
         if (selected >= 0 || presets == null) return;
-        presetsSpatial = surround;
+        presetsIncludeIeq = hasIeqControl();
         presets.removeAllViews();
         Button flatChip = presetChip("Flat");
         flatChip.setTag(PRESET_FLAT);
         flatChip.setOnClickListener(v -> choosePreset(0));
-        if (surround) {
+        if (presetsIncludeIeq) {
             Button ieqChip = presetChip("IEQ");
             ieqChip.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("studio_dolby"), 0, 0, 0);
             ieqChip.setCompoundDrawablePadding(dp(6));
@@ -821,20 +878,22 @@ public final class Panel extends Activity {
             presetControls();
             return;
         }
-        if (surround && direct == 0) {
-            CurveSettings curve = latest.entries.get(target);
-            if (curve.dolbySurround >= 0)
-                Monitor.applyDolbyToggles(this, curve.dolbySurround == 1, curve.dolbyLeveler == 1, false);
-            else Monitor.setIntelligentEq(this, false);
-        }
+        applyPresetProfile(latest.entries.get(target));
         notice("Reverted to " + target);
         Monitor.update();
         bindCurve(true);
         refresh();
     }
 
+    private void applyPresetProfile(CurveSettings curve) {
+        if (direct != 0 || !hasIeqControl()) return;
+        if (surround && curve != null && curve.dolbySurround >= 0)
+            Monitor.applyDolbyToggles(this, curve.dolbySurround == 1, curve.dolbyLeveler == 1, false);
+        else Monitor.setIntelligentEq(this, false);
+    }
+
     private void choosePreset(int index) {
-        if (surround && direct == 0) Monitor.setIntelligentEq(this, false);
+        applyPresetProfile(null);
         PresetLibrary.clearSelection(Monitor.prefs(this), model.hz.length);
         model.choose(index);
         Monitor.update();
@@ -849,11 +908,7 @@ public final class Panel extends Activity {
             return;
         }
         CurveSettings curve = saved.entries.get(name);
-        if (surround && direct == 0) {
-            if (curve.dolbySurround >= 0)
-                Monitor.applyDolbyToggles(this, curve.dolbySurround == 1, curve.dolbyLeveler == 1, false);
-            else Monitor.setIntelligentEq(this, false);
-        }
+        applyPresetProfile(curve);
         boolean sameMode = model != null && model.advanced == curve.advanced && model.pro == curve.pro;
         Monitor.changeMode(this, curve.advanced, curve.pro);
         if (!sameMode) {
@@ -962,7 +1017,9 @@ public final class Panel extends Activity {
         boolean intelligent = graph != null && isIntelligentActive();
         boolean meters = resumed && surround && !collapsed && !manual && session != Monitor.DENIED;
         boolean enabled = intelligent && Monitor.enabled(this);
-        boolean playback = enabled && session > 0 && Monitor.channels() == ChannelMix.CHANNELS;
+        boolean playback = enabled && session > 0 && (surround
+                ? Monitor.channels() == ChannelMix.CHANNELS
+                : Monitor.upmixActive() || Monitor.mobileIeqActive());
         boolean possible = Monitor.liveEqPossible();
         int profile = Monitor.sentProfile();
         boolean live = resumed && playback && possible && SpatialProfile.hasIeq(profile)
@@ -971,7 +1028,7 @@ public final class Panel extends Activity {
         String empty = ResponseView.LIVE_WAITING;
         if (!enabled) empty = "Turn on the equalizer to see live EQ";
         else if (session == 0) empty = ResponseView.LIVE_IDLE;
-        else if (!playback) empty = "Play Atmos to see live EQ";
+        else if (!playback && surround) empty = "Play Atmos to see live EQ";
         else if (!possible || profile < SpatialProfile.UNSET) empty = "Live data unavailable";
         showGraphMode(intelligent, empty);
 
@@ -1271,23 +1328,23 @@ public final class Panel extends Activity {
     }
 
     private void channelSelector() {
-        LinearLayout bar = row(body);
-        bar.setPadding(dp(18), 0, dp(18), 0);
-        bar.setBackgroundColor(PANE);
-        fold = chip(bar, "", 44);
+        LinearLayout channelBar = row(body);
+        channelBar.setPadding(dp(18), 0, dp(18), 0);
+        channelBar.setBackgroundColor(PANE);
+        fold = chip(channelBar, "", 44);
         style(fold, false);
         fold.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         fold.setTextSize(TYPE_OVERLINE);
         fold.setLetterSpacing(.14f);
-        profileToggle = chip(bar, "", 44);
+        profileToggle = chip(channelBar, "", 44);
         profileToggle.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
         profileToggle.setPadding(dp(10), 0, dp(10), 0);
         profileToggle.setTextSize(TYPE_CAPTION);
         profileToggle.setSingleLine(true);
         profileToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         profileToggle.setBackgroundResource(drawable("mode_item"));
-        buildSpatialProfile(bar);
-        LinearLayout channel = row(bar);
+        buildSpatialProfile();
+        channel = row(channelBar);
         weight(channel);
         channel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         all = chip(channel, "All channels", 44);
@@ -1364,19 +1421,22 @@ public final class Panel extends Activity {
     // Both illustrations share the same perspective. Pan them together while
     // fading the stereo layer over the channel map so the listener stays aligned.
     private void alignRooms() {
-        float crop = Math.min(0, roomClip.getWidth() * 45f / 420 - dp(66));
+        float crop = mobile ? Math.min(0, roomClip.getWidth() * 45f / 420 - dp(66)) : 0;
         float offset = crop * stereoRoom.getAlpha();
         room.setTranslationY(offset);
         stereoRoom.setTranslationY(offset);
     }
 
-    private void switchRoom(boolean spatial) {
+    private void switchRoom(boolean spatial, boolean useMobile) {
         stopRoomMotion();
         surround = spatial;
+        if (!spatial) mobile = useMobile;
         all.setVisibility(spatial ? View.VISIBLE : View.GONE);
         showMap(false);
-        if (roomInitialized) updateRoomBlend();
-        else {
+        if (roomInitialized) {
+            setRoomBlend(stereoRoom.getAlpha());
+            updateRoomBlend();
+        } else {
             setRoomBlend(spatial ? 0f : 1f);
             roomInitialized = true;
         }
@@ -1411,7 +1471,7 @@ public final class Panel extends Activity {
     private void setRoomBlend(float stereo) {
         room.setVisibility(stereo == 1f ? View.GONE : View.VISIBLE);
         stereoRoom.setVisibility(stereo == 0f ? View.GONE : View.VISIBLE);
-        txControls.setVisibility(stereoRoom.getVisibility());
+        txControls.setVisibility(mobile ? stereoRoom.getVisibility() : View.GONE);
         stereoRoom.setAlpha(stereo);
         txControls.setAlpha(stereo);
         txControls.setTranslationY(dp(66) * (1 - stereo));
@@ -1421,7 +1481,7 @@ public final class Panel extends Activity {
     private void showMap(boolean animate) {
         if (foldMotion != null) foldMotion.cancel();
         int height = Math.round(body.getWidth() * 360f / 420);
-        int collapsedHeight = surround ? 0 : dp(66);
+        int collapsedHeight = !surround && mobile ? dp(66) : 0;
         if (animate && height > collapsedHeight && Studio.motionEnabled(this)) {
             room.getLayoutParams().height = stereoRoom.getLayoutParams().height = visualClip.getLayoutParams().height = height;
             int start = roomClip.getVisibility() == View.GONE ? 0 : roomClip.getHeight();
@@ -1450,7 +1510,7 @@ public final class Panel extends Activity {
     private void finishFold() {
         visualClip.setVisibility(collapsed ? View.GONE : View.VISIBLE);
         visualClip.setAlpha(1f);
-        roomClip.setVisibility(collapsed && surround ? View.GONE : View.VISIBLE);
+        roomClip.setVisibility(collapsed && (surround || !mobile) ? View.GONE : View.VISIBLE);
         roomClip.setAlpha(1f);
         roomClip.getLayoutParams().height = visualClip.getLayoutParams().height =
                 room.getLayoutParams().height = stereoRoom.getLayoutParams().height = -2;
@@ -1561,7 +1621,13 @@ public final class Panel extends Activity {
             outputIcon.setTooltipText(name);
         }
         boolean spatial = !manual && Monitor.spatial(this);
-        if (!roomInitialized || surround != spatial) switchRoom(spatial);
+        boolean headphones = !spatial && !manual && direct == 0 && OutputSettings.bluetooth();
+        int engine = headphones ? Monitor.stereoEngine(this) : Monitor.MOBILE;
+        boolean upmix = engine == Monitor.UPMIX;
+        boolean useMobile = engine == Monitor.MOBILE;
+        if (!roomInitialized || surround != spatial || (!spatial && mobile != useMobile))
+            switchRoom(spatial, useMobile);
+        channel.setVisibility(spatial ? View.VISIBLE : View.GONE);
         SharedPreferences prefs = Monitor.prefs(this);
         boolean changed = boundBank != prefs;
         if (changed) {
@@ -1571,7 +1637,7 @@ public final class Panel extends Activity {
             lastBand = 0;
         }
         // Replacing the old controls cancels in-flight drags before changing banks.
-        boolean intelligent = spatial && !manual && direct == 0 && Monitor.intelligentEq(this);
+        boolean intelligent = isIntelligentActive();
         if (intelligent && picker != null) picker.dismiss();
         if (changed || (!spatial && selected >= 0) || (intelligent && selected >= 0)) {
             selected = activeBand = -1;
@@ -1629,7 +1695,7 @@ public final class Panel extends Activity {
         }
         lockedVisual = locked;
         lockedVisualInitialized = true;
-        if (presets != null && selected < 0 && presetsSpatial != spatial) rebuildPresets();
+        if (presets != null && selected < 0 && presetsIncludeIeq != hasIeqControl()) rebuildPresets();
         if (presets != null) for (int i = 0; i < presets.getChildCount(); i++) {
             View child = presets.getChildAt(i);
             Object tag = child.getTag();
@@ -1645,8 +1711,8 @@ public final class Panel extends Activity {
         else updatePresetActions();
         int id = Monitor.state();
         boolean bluetooth = OutputSettings.bluetooth();
-        profileToggle.setVisibility(spatial ? View.VISIBLE : View.GONE);
-        if (spatial) showSpatialProfile(on, id);
+        profileToggle.setVisibility(spatial || headphones ? View.VISIBLE : View.GONE);
+        if (spatial || headphones) showSpatialProfile(on, id, engine);
         else profilePopup.dismiss();
         String text;
         if (manual) text = "Turn on the equalizer for this player";
@@ -1664,18 +1730,28 @@ public final class Panel extends Activity {
             default: text = "Checking Apple Music…";
         }
         boolean stereo = on && id > 0 && Monitor.channels() == 2;
-        boolean adjustable = !manual && !spatial && (!stereo || Monitor.txAdjustable());
+        boolean adjustable = !manual && !spatial && useMobile && (!stereo || Monitor.txAdjustable());
         mobileSurround.setEnabled(adjustable);
         naturalBass.setEnabled(adjustable);
         mobileSurround.setProgress(surroundValue());
         naturalBass.setProgress(Monitor.txValue(this, "txBass"));
-        stereoRoom.setControls(stereo && !adjustable ? 0 : mobileSurround.getProgress(),
-                stereo && !adjustable ? 0 : naturalBass.getProgress());
+        boolean upmixActive = upmix && stereo && Monitor.upmixActive();
+        boolean unavailable = upmix && stereo && Monitor.sentProfile() < SpatialProfile.UNSET;
+        if (!spatial) stereoRoom.setControls(upmix && !unavailable,
+                adjustable ? mobileSurround.getProgress() : 0, adjustable ? naturalBass.getProgress() : 0);
         if (on && id > 0) {
             if (spatial) {
                 if ("E-AC-3 JOC".equals(Monitor.codec())) text += "  ·  Dolby Atmos";
             } else if (stereo) {
-                if (!adjustable) text += "  ·  EQ only";
+                if (upmixActive) text += "  ·  Upmixed to 5.1.2";
+                else if (unavailable) text += "  ·  Upmix unavailable";
+                else if (upmix && !unavailable) text += "  ·  Applying upmix…";
+                else if (useMobile && intelligent) {
+                    if (Monitor.mobileIeqActive())
+                        text += Monitor.txActive() ? "  ·  Dolby Mobile  ·  IEQ" : "  ·  Intelligent EQ";
+                    else if (Monitor.sentProfile() < SpatialProfile.UNSET) text += "  ·  IEQ unavailable";
+                    else text += "  ·  Applying IEQ…";
+                } else if (!adjustable) text += "  ·  EQ only";
                 else if (Monitor.txActive()) text += "  ·  Dolby Mobile";
                 else if (bluetooth && mobileSurround.getProgress() == 0) text += "  ·  Surround off";
             }
