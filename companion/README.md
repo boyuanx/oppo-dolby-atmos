@@ -1,4 +1,4 @@
-# Studio 1.1.0
+# Studio 1.2.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -15,7 +15,14 @@ output has processing enabled. Turning both outputs off stops automatic
 startup. With one output off, the monitor stays available to detect a route
 change. Boot behavior with separate settings has not been tested.
 
-If effects only recover when you open Studio on ColorOS, enable **Allow background activity** in Studio’s battery usage settings. On the test phone, exempting Studio from Android battery optimization alone was insufficient.
+## Battery settings
+
+Open **Studio → Settings → Battery optimization** for shortcuts to both settings. If your build lacks this row, use the phone’s Settings app directly.
+
+1. Open **Battery optimization** or **App battery usage**. Find **Studio** under **All apps**. Choose **Don’t optimize**. If you see **Allow background usage**, tap the label and select **Unrestricted**.
+2. On ColorOS, long press Studio’s icon and open **App info → Battery usage**. Enable **Allow background activity**. On the test phone, the Android exemption alone was insufficient for effects to recover while Studio was closed.
+
+Return to Studio Settings to refresh the status. **Off** confirms the Android exemption. Studio also warns if Android reports a background restriction, but it can’t verify the separate ColorOS switch. These changes apply only to Studio and may increase battery use.
 
 ## Release build
 
@@ -29,7 +36,7 @@ The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS
 
 ## Dolby Live EQ
 
-With Studio 1.1.0 and the [bt11 adapter](../product/effect/studio_module/README.md),
+With Studio 1.2.0 and the [bt12 adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
@@ -58,7 +65,7 @@ when the document picker opened.
 
 Leave Spatial enabled on the headphone device so Android can offer Apple Music
 the multichannel path. The matching [combined module](../product/effect/studio_module/README.md)
-(`Studio-bt11-CPH2841.zip`) supports
+(`Studio-bt12-CPH2841.zip`) supports
 these modes during single-track Apple Music playback across Bluetooth A2DP,
 BLE headsets/speakers, USB headsets/DAC devices and wired headphones/headsets.
 On the native adapter, direct stereo routing matches explicit AIDL
@@ -70,12 +77,12 @@ folding requires `OUT_SPEAKER` with an empty connection string.
 Tap the current mode beside **STEREO** to choose headphone processing. Selecting **Dolby Atmos** reveals Surround boost and Volume leveler in the same menu. The choice applies to automatic playback and leaves the built-in speaker settings alone.
 
 - **Off** passes the front pair through the manual EQ. It preserves the saved IEQ choice.
-- **Dolby Mobile** is the default. Adjust Surround and Bass with the two sliders. With IEQ on, a separate stereo instance applies Xiaomi Intelligent EQ after TxDolby with surround decoding and headphone virtualization disabled.
+- **Dolby Mobile** is the default. Adjust Surround and Bass with the two sliders. With IEQ on, bt12 applies Xiaomi Intelligent EQ first, then Dolby Mobile Surround and Bass. The IEQ stage disables surround decoding and headphone virtualization. The older bt11 adapter applies IEQ last. With IEQ off, Mobile stays in the playback session.
 - **Dolby Atmos** sends the front pair as two-channel PCM to the Xiaomi headphone renderer. The 5.1.2 illustration previews its upmix. Studio reports an active upmix only after the adapter confirms processing. The diagram does not measure individual channel levels.
 
 Mobile and upmix share one **IEQ** choice. Selecting a manual stereo preset turns it off for both. Switching engines keeps the stereo curve, the Mobile slider positions and the upmix switches. Native 7.1.4 always uses its own Dolby settings and EQ bank with Mobile disabled.
 
-Stereo IEQ and upmix require bt11 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
+Stereo IEQ and upmix require bt11 or bt12 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
 
 ## Settings menu
 
@@ -171,7 +178,7 @@ an effect it disabled on pause, stop, session change or normal shutdown
 while it still owns control. A forced helper termination can interrupt
 cleanup. See the [speaker tests](../evidence/oppo-live/speaker/README.md).
 
-The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Studio 0.21 and 0.22 also support Dolby Mobile on the front pair of that insert. Activity on any other channel disables Dolby Mobile until the stream resets. Earlier effects provide EQ only on this route. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
+The room crossfades when playback switches between stereo and 7.1.4. A two-channel Apple Music track selects stereo even when ColorOS routes it through the spatializer. When ColorOS supplies a 12-channel insert for stereo, Studio applies the shared stereo EQ across that insert without Atmos channel edits. Studio 0.21 and later also support Dolby Mobile on the front pair of that insert. Activity on any other channel disables Dolby Mobile until the stream resets. Earlier effects provide EQ only on this route. The subtitle adds Dolby Atmos when the 7.1.4 session has a confirmed E-AC-3 JOC decoder. Stereo shows Dolby Mobile only while surround or bass processing is active.
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
 

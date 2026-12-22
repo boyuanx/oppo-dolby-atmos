@@ -1,21 +1,21 @@
 # Studio boot installation
 
 This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
-The base package installs the Studio 0.22 EQ effect. The combined package
+The base package installs the Studio 0.25 EQ effect. The combined package
 adds the tested system spatializer and its recovery monitor. Both use the
 same module ID and work alongside the separate Atmos decoder module. Use
 the [matching Studio companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
-For the released bt11 package, use the [one-command builder](../../../module/README.md). The steps below are for developers building a separate package from local artifacts.
+For the released bt12 package, use the [one-command builder](../../../module/README.md). The steps below are for developers building a separate package from local artifacts.
 
 Run the following command from the repository root with the verified local
 Studio kit. The builder refuses to overwrite an existing ZIP.
 
 ```sh
 python3 -B product/effect/studio_module/build_zip.py \
-  build/AtmosEQ-0.22-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
+  build/AtmosEQ-0.25-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
 ```
 
 For the combined lab package append `--spatial "$SRC"` and choose a fresh
@@ -38,7 +38,7 @@ The generator combines Surround boost, Volume leveler and Intelligent EQ.
 Headphone profiles start from the Music endpoint with the fixed optimizer
 curve disabled. Speaker profiles use the Movie endpoint with Surround boost
 and Music otherwise. Use `--lfe /path/to/libstudiolfe.so` to support
-**Include LFE** and the headphone stereo selector. Build this optional AIDL adapter with
+**Include LFE** and the headphone stereo selector. Build the tx target first to supply `$EQ/libtdas.a`. Build this optional AIDL adapter with
 the same effect headers, FMQ dependencies and cross lab as the Studio kit.
 
 ```sh
@@ -51,7 +51,7 @@ The adapter links to it so that initialization and shutdown associate each
 renderer with its own visualization state. The adapter reads gains on demand
 from the control thread. It does not replace the renderer's processing function.
 
-The adapter and companion share a SHA-256 allowlist. For bt11 the
+The adapter and companion share a SHA-256 allowlist. For bt11 and bt12 the
 [headphone selector](../../../companion/README.md#headphones-bluetooth-usb-c-and-wired)
 uses a separate two-channel effect. The playback helper sends a short-lived
 layout hint of `0x100..0x107` for stereo upmix or `0x108` for Mobile IEQ.
@@ -60,6 +60,15 @@ START. These are adapter hints. Xiaomi accepts only profile IDs 0 through 7.
 The control thread checks the active hint via `0x53545550` before reporting
 an active stereo effect. A plain stereo hint of 2 or a native Atmos hint
 of 12 releases the second instance.
+
+On bt12, the helper disables the session Mobile processor and sends
+`0x110 | (surround << 2) | bass` for Mobile with IEQ. The adapter runs
+profile 4 with decoding and virtualization off, then applies TxDolby to
+the stereo result. Slider changes reuse the same IEQ instance. If that
+instance fails, the adapter still runs Mobile on the direct front pair.
+The adapter sees the shared stereo output, so concurrent sounds may also
+receive Mobile while this route is active. Upmix and native Atmos never
+select the downstream Mobile processor.
 
 For the offline test, compile [upmix_probe.cpp](../spatial/upmix_probe.cpp)
 with the compiler and link arguments for the [DAP probe](../dap/run.sh).
@@ -74,8 +83,8 @@ without the upstream TxDolby insert or a physical output.
 
 ## Installation and status
 
-**Update Studio before activating a new adapter.** Pair the bt11 build of
-the APK with the bt11 ZIP. The new app also recognizes bt10 for native
+**Update Studio before activating a new adapter.** Pair the bt12 build of
+the APK with the bt12 ZIP. The 1.1.0 release uses bt11 for both. The new app also recognizes bt10 for native
 Atmos Live EQ and bt7 through bt9 for channel meters. Older apps that do
 not recognize the new digest disable explicit headphone routing hints.
 

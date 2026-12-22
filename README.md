@@ -20,14 +20,14 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Stereo &amp; Dolby Mobile</strong> &nbsp;·&nbsp; <strong>7.1.4 &amp; Dolby Atmos</strong> &nbsp;·&nbsp; <strong>Settings &amp; Diagnostics</strong></sub>
 </p>
 
-[Studio 1.1.0 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
+[Studio 1.2.0 changelog](CHANGELOG.md) · Emulator previews use sample meter levels and replayed Dolby EQ readings.
 
 ## Tune your music with Studio
 
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
 - **Stereo** — Choose Off, Dolby Mobile or Dolby Atmos on headphones. Dolby Mobile and the 5.1.2 upmixer share your Intelligent EQ setting.
-- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt11 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
+- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt12 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
 - **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
 
 The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
@@ -50,14 +50,14 @@ The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on th
 
 ## Get started
 
-1. Download the [signed Studio APK and offline builder](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.1.0). Install the APK and grant Studio KernelSU access.
+1. Download the [signed Studio APK and offline builder](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
 2. [Follow the installation guide](module/README.md) to save your stock codec XML. Extract the builder on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
 
 ```sh
 python3 build_modules.py /path/to/rom.zip stock.xml modules
 ```
 
-3. Install the two generated ZIPs in KernelSU. Keep them private because they contain donor files. If your 1.0.x decoder already works, keep it and update just the app and Studio module.
+3. Install the two generated ZIPs in KernelSU. Keep them private because they contain donor files. If your current decoder already works, keep it and update just the app and Studio module.
 4. Check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. The app labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
 
 <details>
