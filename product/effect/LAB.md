@@ -2,6 +2,25 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Combined module 0.30
+
+On 2026-12-23, after the update from `CPH2841_17.0.1.200(EX01)` to `CPH2841_17.0.2.300(EX01)`, the active software codec APEX was still `372042380`. Module 0.29 reported `spatial-active` for Studio and `incompatible` for the decoder. Android ran the stock codec and returned no decoder for AC-3, E-AC-3 or E-AC-3 JOC.
+
+KernelSU’s BusyBox awk rejected `!length` in the Magic Mount RS configuration check. Android’s awk accepted it. The [startup hook](../../module/hooks/platform.sh) now uses `!length($0)` to skip blank lines. The same configuration passed in both shells after the change.
+
+### Live recovery on CPH2841
+
+The first temporary mount used `nosuid` on the service executable. SELinux denied the service transition. Restoring the stock mounts brought the service back. The retry used the stock executable mount flags and retained the read-only library mounts. The decoder and media services restarted while audio was idle. SELinux stayed enforcing throughout.
+
+| Check | Result |
+| --- | --- |
+| Android codec discovery | AAC, AC-3, E-AC-3 and E-AC-3 JOC decoders available. Direct encoded playback was unavailable on this route. |
+| Silent decode to memory | AAC-LC produced 385,024 PCM bytes and 100 JOC access units produced 600,572 bytes. Both reached end of stream and matched the [reference hashes](../../evidence/oppo-live/short-clear/public.jsonl). |
+| Module state | Decoder `ready`, Studio `spatial-active`, spatializer verified. All 105 temporary codec mounts were read-only. |
+| Apple Music 7.1.0 | Spatial Audio was available. The switch was toggled during inspection and restored to its original enabled state. Media volume stayed at 20/160. |
+
+The phone ran module 0.29 with the startup script patched in place. The 1.5.2 builder reproduced that exact script in module 0.30. Only `platform.sh` and `module.prop` changed in the generated ZIP. The recovery used temporary mounts without rebooting. These checks covered the script and decoder directly. Boot activation of the packaged 0.30 module and playback of an Apple Music Atmos track on this firmware were not exercised.
+
 ## Combined module 0.29
 
 On 2026-12-23, the Find X9 Ultra running `CPH2841_17.0.1.200(EX01)` received the updated module under temporary KernelSU root. The boot ID stayed the same and SELinux remained enforcing. The module combines decoder 1.4, Studio EQ 0.26 and bt14.

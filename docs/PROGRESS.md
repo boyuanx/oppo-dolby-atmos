@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-23 · Combined module 0.30
+
+[Live recovery on ColorOS 17.0.2.300](../product/effect/LAB.md#combined-module-030) isolated a BusyBox awk failure in the Magic Mount RS check. The 1.5.2 kit includes the corrected startup hook and retains the existing decoder and Studio binaries.
+
 ## 2026-12-23 · Combined module 0.29
 
 The [1.5.1 builder](../module/README.md#build-the-module-zip) takes only the donor ROM. The phone generates its codec XML during installation. [CPH2841 tests](../product/effect/LAB.md#combined-module-029) covered a live update, decoding, EQ and repeat activation. Simulated tests covered the PMA110 model check.
