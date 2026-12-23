@@ -30,11 +30,11 @@ Defined as constants in `Studio.java`.
 | Token | Hex | Usage |
 | --- | --- | --- |
 | `WHITE` | `#F4F2EE` | Primary text, headings, selected chip text, switch labels |
-| `SECONDARY` | `#D6D2CD` | Unselected list titles and secondary toolbar labels (`All channels`) |
+| `SECONDARY` | `#D6D2CD` | Unselected list titles and secondary toolbar labels |
 | `MUTED` | `#B9B5B0` | Subtitles, captions, helper copy, inactive controls, unchecked switch thumb |
-| `COPPER` | `#D39960` | Interactive accents, active toggles, checked switch thumb, key actions |
+| `COPPER` | `#D39960` | Interactive accents, active Dolby labels, active toggles, checked switch thumb, key actions |
 | `GAIN` | `#EFBD8B` | Primary numeric dB readout beside the EQ slider |
-| `RED` | `#D0142B` | Active EQ selection underline, channel dot, primary slider marker |
+| `RED` | `#D0142B` | Active EQ selection underline, selected speaker label, primary slider marker |
 
 ### Disabled State
 
@@ -52,7 +52,7 @@ Defined as `sp` integer constants in `Studio.java`.
 | `TYPE_POPUP_TITLE` | `17 sp` | `sans-serif-medium`, `-0.01` | Anchored popup headers (`Dolby processing`); also `17 sp` regular in `GAIN` for primary dB readout (`+3.5 dB`) |
 | `TYPE_ITEM` | `15 sp` | regular | List rows, switch labels, mode picker rows, preset rows, delete confirmation subjects, full-width Settings action rows |
 | `TYPE_CONTROL` | `13 sp` | regular | Horizontal bar chips (presets, `Channel level`, `31 Hz gain`), dialog actions (`Import`, `Export all`, `Cancel`, `Save`, `Delete`), empty-state guidance |
-| `TYPE_CAPTION` | `12 sp` | regular | Subtitles, status/helper copy, inline headroom readout, compact toolbar triggers (`Dolby · Off ▾`, `10 bands ▾`, `All channels`), inline preset actions (`Update`, `Revert`, `Save`), fader labels (`Surround`, `Bass`) |
+| `TYPE_CAPTION` | `12 sp` | regular | Subtitles, status/helper copy, inline headroom readout, compact toolbar triggers (`Dolby · Off ▾`, `10 bands ▾`), inline preset actions (`Update`, `Revert`, `Save`), fader labels (`Surround`, `Bass`) |
 | `TYPE_OVERLINE` | `11 sp` | regular, `+0.14` | Compact uppercase/numeric layout badges (`7.1.4`, `STEREO`) |
 
 Icon glyphs (`⋮`, `←`, `×`, `✓`) use `16–23 sp` inside `36–44 dp` square touch targets.

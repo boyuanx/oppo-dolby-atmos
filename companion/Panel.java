@@ -71,8 +71,8 @@ public final class Panel extends Activity {
     private int lastMeterBlocks = -1;
     private long lastMeterChangeMs;
     private static final int METER_IDLE_MS = 500;
-    private Button all, fold;
-    private LinearLayout txControls, channel, stereoModes;
+    private Button fold;
+    private LinearLayout txControls, stereoModes;
     private TextView profileTitle;
     private View stereoDivider;
     private static final String[] ENGINES = {"Off", "Dolby Mobile", "Dolby Atmos"};
@@ -99,7 +99,6 @@ public final class Panel extends Activity {
     private void applyLockBlend(float blend) {
         float dim = 1f - 0.62f * blend;
         if (graph != null) graph.setAlpha(graph.isLiveMode() ? graph.liveAlpha() : 1f - 0.68f * blend);
-        if (all != null) all.setAlpha(dim);
         if (room != null) room.setAlpha(manual ? dim : 1f);
         if (mute != null) mute.setAlpha(dim);
         if (reset != null) reset.setAlpha(dim);
@@ -207,7 +206,6 @@ public final class Panel extends Activity {
             setRoomBlend(state.getFloat("roomBlend"));
             roomInitialized = true;
             surround = state.getBoolean("surround");
-            all.setVisibility(surround ? View.VISIBLE : View.GONE);
             showMap(false);
         }
         editor = column(body);
@@ -434,7 +432,7 @@ public final class Panel extends Activity {
         boolean ieq = Monitor.intelligentEq(this);
         int choice = SpatialProfile.encode(sb, lv, ieq);
         int result = Monitor.sentProfile();
-        boolean sent = editable && on && result == choice && (surround || Monitor.upmixActive());
+        boolean active = editable && on && (surround ? result == choice : engine != Monitor.OFF);
         boolean wireless = OutputSettings.bluetooth();
         updatingSwitches = true;
         try {
@@ -470,8 +468,7 @@ public final class Panel extends Activity {
         if (!caption.contentEquals(profileToggle.getText())) profileToggle.setText(caption);
         profileToggle.setEnabled(editable);
         profileToggle.setSelected(expanded);
-        int restingColor = surround ? MUTED : SECONDARY;
-        profileToggle.setTextColor(expanded || (surround && sent) ? COPPER : restingColor);
+        profileToggle.setTextColor(expanded || active ? COPPER : MUTED);
         profileToggle.setContentDescription(title + (text.isEmpty() ? "" : ", " + text)
                 + (expanded ? ", collapse" : ", expand"));
     }
@@ -495,12 +492,6 @@ public final class Panel extends Activity {
         savedPresets = null;
         updatePreset = revertPreset = saveNewPreset = null;
         mute = reset = null;
-        all.setSelected(selected < 0);
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setSize(dp(7), dp(7));
-        dot.setColor(selected < 0 ? RED : 0xff62605c);
-        all.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
         if (selected >= 0) channelControls();
         mode = new Button(this);
         mode.setAllCaps(false);
@@ -1313,16 +1304,6 @@ public final class Panel extends Activity {
         profileToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         profileToggle.setBackgroundResource(drawable("mode_item"));
         buildSpatialProfile();
-        channel = row(channelBar);
-        weight(channel);
-        channel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        all = chip(channel, "All channels", 44);
-        all.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
-        all.setTextSize(TYPE_CAPTION);
-        all.setTextColor(SECONDARY);
-        all.setBackground(null);
-        all.setCompoundDrawablePadding(dp(7));
-        all.setOnClickListener(v -> chooseChannel(-1));
         room = new SpeakerMap(this, this::chooseChannel);
         // Clip at the original aspect ratio instead of stretching the room during the fold.
         roomClip = new FrameLayout(this);
@@ -1341,7 +1322,6 @@ public final class Panel extends Activity {
         mobileSurround = txFader("Surround");
         naturalBass = txFader("Bass");
         room.setVisibility(View.GONE);
-        all.setVisibility(View.GONE);
         body.addView(roomClip, -1, -2);
         roomClip.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> updateRoomBlend());
         fold.setOnClickListener(v -> {
@@ -1399,7 +1379,6 @@ public final class Panel extends Activity {
         stopRoomMotion();
         surround = spatial;
         if (!spatial) mobile = useMobile;
-        all.setVisibility(spatial ? View.VISIBLE : View.GONE);
         showMap(false);
         if (roomInitialized) {
             setRoomBlend(stereoRoom.getAlpha());
@@ -1491,10 +1470,7 @@ public final class Panel extends Activity {
 
     private void chooseChannel(int channel) {
         if (eqLocked() || !surround) return;
-        if (channel == selected) {
-            selectBand(-1);
-            return;
-        }
+        if (channel == selected) channel = -1;
         boolean changeScope = (selected < 0) != (channel < 0);
         activeBand = -1;
         selected = channel;
@@ -1598,7 +1574,6 @@ public final class Panel extends Activity {
         boolean useMobile = engine == Monitor.MOBILE;
         if (!roomInitialized || surround != spatial || (!spatial && mobile != useMobile))
             switchRoom(spatial, useMobile);
-        channel.setVisibility(spatial ? View.VISIBLE : View.GONE);
         SharedPreferences prefs = Monitor.prefs(this);
         boolean changed = boundBank != prefs;
         if (changed) {
@@ -1622,7 +1597,6 @@ public final class Panel extends Activity {
         }
         boolean locked = manual || intelligent;
         graph.setEnabled(!locked);
-        all.setEnabled(!locked);
         room.setEnabled(!locked && spatial);
         if (mute != null) {
             mute.setEnabled(!locked);
