@@ -18,7 +18,7 @@ compatible || { status incompatible; exit 1; }
 for entry in /data/adb/modules/*/system/apex; do
     [ ! -e "$entry" ] || [ "$entry" = "$MOD/system/apex" ] || { status conflict; exit 1; }
 done
-[ ! -e disable ] && [ ! -e remove ] && [ ! -e /data/adb/modules_update/atmos_swcodec_trial ] &&
+[ ! -e disable ] && [ ! -e remove ] && [ ! -e update ] && [ ! -e "/data/adb/modules_update/${MOD##*/}" ] &&
     [ "$(tree "$VIEW")" = 6ff2c7ae69c227a6b225ce43ddb5f9955cb9338495dfce3ac3e1a47cada1a1d1 ] &&
     payload "$MOD/system$APEX" || { status unexpected-files; exit 1; }
 now=$(uptime_seconds) || exit 1

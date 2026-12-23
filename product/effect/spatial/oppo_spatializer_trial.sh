@@ -39,7 +39,7 @@ refuse() {
     exit 1
 }
 platform() {
-    [ "$(getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)' ] &&
+    case "$(getprop ro.build.display.id)" in CPH2841_17.*) ;; *) return 1 ;; esac
     namespace=$(readlink /proc/self/ns/mnt) && [ -n "$namespace" ] &&
     [ "$namespace" = "$(readlink /proc/1/ns/mnt)" ] &&
     [ "$(getenforce)" = Enforcing ]

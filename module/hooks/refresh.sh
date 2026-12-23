@@ -6,7 +6,7 @@ snapshot() {
     [ "$(getprop init.svc.media)" = running ] &&
     [ ! -e "$MOD/disable" ] && [ ! -e "$MOD/remove" ] && [ ! -e "$MOD/update" ] &&
     compatible && metadata "$VIEW" &&
-    [ "$(tree "$VIEW")" = b8b0ea410d3d9befc8adcd7bc79883caaa1c890e5287cd15df09b766ce26f497 ] &&
+    [ "$(tree "$VIEW")" = fa2180b7ea194e1b757bbd137b988c438e307d79e263e2877a35b672ceb00bfd ] &&
     [ "$(digest "$MOD/probe.jar")" = '@PROBE@' ] || return 1
     codec=$(getprop init.svc_debug_pid.media.swcodec)
     media=$(getprop init.svc_debug_pid.media)

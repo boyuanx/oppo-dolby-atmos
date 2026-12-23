@@ -1,33 +1,33 @@
-"""Check the installed CPH2841 trial after a KernelSU soft reboot. Read-only by default."""
+"""Check the combined CPH2841 module after a KernelSU soft reboot. Read-only by default."""
 import argparse
 import subprocess
 import time
 
 from discovery import collect
 
-BUILD = "CPH2841_17.0.1.200(EX01)"
+BUILD_PREFIX = "CPH2841_17."
 STOCK = "6e9077604ec9a09b333b937f27ef68ec9aa1408bae176eaa28dcc01286e600f6"
-TRIAL = "84a87dc1be56fb10815cb6e4d35e672a21a00a4c71e69fd82195f855291fad5d"
-TREE = "b8b0ea410d3d9befc8adcd7bc79883caaa1c890e5287cd15df09b766ce26f497"
+TRIAL = "71c363133646469677bd21dd97ef7cb05e209b06470d672b98561fe4543c8bbd"
+TREE = "fa2180b7ea194e1b757bbd137b988c438e307d79e263e2877a35b672ceb00bfd"
 JOC = "c2.dolby.eac3.decoder.eac3-joc"
 
 # Revalidate in init's mount view immediately before any requested restart.
 CHECK = r"""
 set -e
-test "$(getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)'
+case "$(getprop ro.build.display.id)" in CPH2841_17.*) ;; *) exit 1 ;; esac
 test "$(getprop sys.boot_completed)" = 1
 test "$(getenforce)" = Enforcing
 test "$(getprop init.svc.media.swcodec)" = running
 test "$(getprop init.svc.media)" = running
-mod=/data/adb/modules/atmos_swcodec_trial
+mod=/data/adb/modules/atmos_studio_eq
 test -f "$mod/module.prop"
 for flag in disable remove update; do test ! -e "$mod/$flag"; done
-# Version 2 closes the mount window after MMRS has projected the verified files.
+# The decoder closes the mount window after MMRS has projected the verified files.
 if test -e "$mod/skip_mount"; then
-    grep -qx 'versionCode=2' "$mod/module.prop"
+    grep -qx 'versionCode=27' "$mod/module.prop"
     test -f "$mod/post-mount.sh"
 fi
-test ! -e /data/adb/modules_update/atmos_swcodec_trial
+test ! -e /data/adb/modules_update/atmos_studio_eq
 cd /proc/1/root/apex/com.android.media.swcodec
 test "$(stat -c '%u %g %a %C' bin/mediaswcodec)" = '0 2000 755 u:object_r:mediaswcodec_exec:s0'
 tree=$(sha256sum bin/mediaswcodec etc/media_codecs.xml lib64/*.so | LC_ALL=C sort | sha256sum)
@@ -43,7 +43,7 @@ echo "$codec $media ${exe%% *}"
 
 def decide(state, report):
     codec, media, exe = state
-    if report["build"] != BUILD or exe not in (STOCK, TRIAL):
+    if not report["build"].startswith(BUILD_PREFIX) or exe not in (STOCK, TRIAL):
         raise ValueError("Unexpected firmware or running service")
     for name, pid in (("media.swcodec", codec), ("mediaserver", media)):
         if report["processes"][name]["pid"] != pid:
@@ -87,7 +87,7 @@ def main():
     args = parser.parse_args()
     adb = ["adb", "-s", args.serial, "shell"]
     build = subprocess.check_output(adb + ["getprop", "ro.build.display.id"], text=True, timeout=5)
-    if build.strip() != BUILD:
+    if not build.strip().startswith(BUILD_PREFIX):
         raise SystemExit("Unexpected device")
 
     def root(script):

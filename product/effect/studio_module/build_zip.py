@@ -35,6 +35,10 @@ def repin(script, old, new):
 
 
 def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=False, lfe=None):
+    archive(studio_entries(library, spatial, speaker_dap, keep_virtualizer, lfe), output)
+
+
+def studio_entries(library, spatial=None, speaker_dap=None, keep_virtualizer=False, lfe=None):
     if lfe is not None and (speaker_dap is None or keep_virtualizer):
         raise ValueError("--lfe requires --speaker-dap without --keep-virtualizer")
     if speaker_dap is not None and spatial is None:
@@ -75,7 +79,7 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
             entries[hook] = (HERE / hook).read_bytes()
         entries["module.prop"] = entries["module.prop"].replace(
             b"Studio session effect", b"Studio + system spatializer (lab)")
-    archive(entries, output)
+    return entries
 
 
 if __name__ == "__main__":

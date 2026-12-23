@@ -15,10 +15,10 @@ HOOKS = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh",
          "post-fs-data.sh", "post-mount.sh", "refresh.sh")
 PROPS = b"""id=atmos_swcodec_trial
 name=OPPO Find X9 Ultra audio decoder
-version=1.1
-versionCode=2
+version=1.2
+versionCode=3
 author=boyuanx
-description=CPH2841 17.0.1.200 only. Checks audio at boot. Use Action to retry when idle.
+description=CPH2841 ColorOS 17 only. Checks audio at boot. Use Action to retry when idle.
 """
 
 
@@ -71,6 +71,10 @@ def build(source, xml, output, root=HERE):
 
 
 def build_decoder(dest, xml, output, root=HERE):
+    archive(decoder_entries(dest, xml, root), output)
+
+
+def decoder_entries(dest, xml, root):
     pins = {path: digest for digest, path in
             (line.split() for line in (root / "files.sha256").read_text().splitlines())}
     files = {"lib64/" + name: (dest / name).read_bytes() for name in rom.LIBRARY_PINS}
@@ -86,7 +90,7 @@ def build_decoder(dest, xml, output, root=HERE):
     entries.update({"module.prop": PROPS, "skip_mount": b"", "probe.jar": probe})
     for name in HOOKS:
         entries[name] = (root / "hooks" / name).read_bytes().replace(b"@PROBE@", sha(probe).encode())
-    archive(entries, output)
+    return entries
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-// Android 17 ARM64. SDK lab by default, explicit firmware pin for CPH2841.
+// Android 17 ARM64. SDK lab by default, ColorOS 17 target for CPH2841.
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <android/log.h>
@@ -74,10 +74,12 @@ static std::shared_ptr<C2ComponentStore> expanded() {
 
 int main(int, char **argv) {
     char build[PROP_VALUE_MAX] = {};
-    __system_property_get("ro.build.fingerprint", build);
-#ifdef ATMOS_CPH2841_1701200
-    if (strcmp(build, "OPPO/CPH2841/OP627CL1:17/CP2A.260605.016/B.R4T2.3ef3072-18259f0-1826745:user/release-keys")) return 1;
+#ifdef ATMOS_CPH2841_17
+    constexpr char prefix[] = "CPH2841_17.";
+    __system_property_get("ro.build.display.id", build);
+    if (strncmp(build, prefix, sizeof(prefix) - 1)) return 1;
 #else
+    __system_property_get("ro.build.fingerprint", build);
     if (!strstr(build, "sdk_phone64_arm64/emu64a:17/") ||
         !strstr(build, "/16571990:userdebug/test-keys")) return 1;
 #endif

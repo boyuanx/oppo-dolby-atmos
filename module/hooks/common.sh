@@ -6,7 +6,7 @@ VIEW=/proc/1/root$APEX
 # shellcheck disable=SC2034
 STOCK=6e9077604ec9a09b333b937f27ef68ec9aa1408bae176eaa28dcc01286e600f6
 # shellcheck disable=SC2034
-TRIAL=84a87dc1be56fb10815cb6e4d35e672a21a00a4c71e69fd82195f855291fad5d
+TRIAL=71c363133646469677bd21dd97ef7cb05e209b06470d672b98561fe4543c8bbd
 digest() {
     value=$(/system/bin/sha256sum "$1") || return 1
     echo "${value%% *}"
@@ -18,8 +18,7 @@ tree() (
     echo "${value%% *}"
 )
 compatible() {
-    [ "$(getprop ro.build.fingerprint)" = 'OPPO/CPH2841/OP627CL1:17/CP2A.260605.016/B.R4T2.3ef3072-18259f0-1826745:user/release-keys' ] &&
-    [ "$(getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)' ] &&
+    case "$(getprop ro.build.display.id)" in CPH2841_17.*) ;; *) return 1 ;; esac
     [ "$(getenforce)" = Enforcing ] &&
     grep -F 'moduleName="com.android.media.swcodec"' /apex/apex-info-list.xml |
         grep -F 'versionCode="372042380"' | grep -qF 'isActive="true"' &&
@@ -35,11 +34,12 @@ metadata() {
     done
 }
 payload() {
-    [ "$(tree "$1")" = cefcfd14bddd16da2d8c52616f09eaab4f1e9844a29af8f33240d89558ce2869 ] &&
+    [ "$(tree "$1")" = 4efe485f7c8416e36cb353364436dbd670424105d03745c93b436edd74dc5d19 ] &&
     metadata "$1" && [ "$(digest "$MOD/probe.jar")" = '@PROBE@' ]
 }
+DECODER_STATUS=$MOD/status
 status() {
-    printf '%s\n' "$1" > "$MOD/status.tmp" && mv -f "$MOD/status.tmp" "$MOD/status"
+    printf '%s\n' "$1" > "$DECODER_STATUS.tmp" && mv -f "$DECODER_STATUS.tmp" "$DECODER_STATUS" || return 1
     echo "$1"
 }
 

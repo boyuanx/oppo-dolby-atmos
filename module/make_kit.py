@@ -6,14 +6,15 @@ from pathlib import Path
 from package import HERE, HOOKS, PROBE, archive, sha
 
 sys.path.insert(0, str(HERE.parent))
-from product.effect.studio_module import build_zip
+from build_modules import COMBINED, build_zip
 
 
 def make(project, output):
-    pins = (HERE.parent / "evidence/oppo-live/files.sha256").read_bytes()
+    pins = (HERE / "files.sha256").read_bytes()
     entries = {name: (HERE / name).read_bytes() for name in
                ["build_modules.py", "package.py", "rom.py", "README.md", "THIRD_PARTY.md",
-                "Apache-2.0.txt", "LLVM-exceptions.txt", *("hooks/" + s for s in HOOKS)]}
+                "Apache-2.0.txt", "LLVM-exceptions.txt", *("hooks/" + s for s in HOOKS),
+                *("combined/" + s for s in COMBINED)]}
     for name in ("LICENSE", "NOTICE.md"):
         entries[name] = (HERE.parent / name).read_bytes()
     entries["files.sha256"] = pins

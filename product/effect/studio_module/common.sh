@@ -1,8 +1,7 @@
 # shellcheck shell=ksh
 # Use Android's tools even inside the KernelSU installer shell.
 compatible() {
-    [ "$(/system/bin/getprop ro.build.fingerprint)" = 'OPPO/CPH2841/OP627CL1:17/CP2A.260605.016/B.R4T2.3ef3072-18259f0-1826745:user/release-keys' ] &&
-    [ "$(/system/bin/getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)' ] &&
+    case "$(/system/bin/getprop ro.build.display.id)" in CPH2841_17.*) ;; *) return 1 ;; esac
     [ "$(/system/bin/getenforce)" = Enforcing ]
 }
 payload() {
