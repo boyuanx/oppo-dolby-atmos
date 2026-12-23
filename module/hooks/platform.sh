@@ -23,7 +23,7 @@ mount_config() {
     [ ! -e "$mm/update" ] &&
     awk '
         { sub(/#.*/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
-        !length { next }
+        !length($0) { next }
         /^mountsource[[:space:]]*=[[:space:]]*"KSU"$/ { source++; next }
         /^umount[[:space:]]*=[[:space:]]*false$/ { umount++; next }
         /^partitions[[:space:]]*=[[:space:]]*\[[[:space:]]*"apex"[[:space:]]*\]$/ { apex++; next }

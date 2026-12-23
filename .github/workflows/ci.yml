@@ -38,10 +38,10 @@ jobs:
           python-version: ${{ matrix.python }}
 
       # Android's /system/bin/sh is mksh.
-      - name: Install mksh
+      - name: Install mksh and BusyBox
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mksh
+          sudo apt-get install -y --no-install-recommends mksh busybox
 
       - name: Run Python unit tests
         run: |

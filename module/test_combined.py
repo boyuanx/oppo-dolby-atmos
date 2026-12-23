@@ -1,4 +1,5 @@
 """Exercise the packaged KernelSU entry points against an isolated fake phone."""
+import shutil
 import unittest
 
 import build_modules
@@ -143,6 +144,22 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         self.phone.view.unlink()
         self.phone.view.mkdir()
         self.assert_refusal()
+
+    @unittest.skipUnless(shutil.which("busybox"), "BusyBox awk required")
+    def test_busybox_mount_config(self):
+        # KernelSU can use BusyBox awk even when Android's awk is on PATH.
+        check = self.phone.root / "check-config"
+        self.phone.write(check, f"""
+awk() {{ "{shutil.which('busybox')}" awk "$@"; }}
+. "{self.mod}/platform.sh"
+mount_config
+""")
+        config = self.phone.config.read_text()
+        self.phone.config.write_text("# Magic Mount RS\n   \n" + config)
+        result = self.phone.run(check)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.phone.config.write_text(config.replace('["apex"]', '[]'))
+        self.assertNotEqual(self.phone.run(check).returncode, 0)
 
     def test_mount_config_and_flags(self):
         config = self.phone.config.read_text()

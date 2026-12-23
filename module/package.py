@@ -15,8 +15,8 @@ HOOKS = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh",
          "post-fs-data.sh", "post-mount.sh", "refresh.sh", "platform.sh", "codec.awk")
 PROPS = b"""id=atmos_swcodec_trial
 name=OPPO Find X9 Ultra audio decoder
-version=1.4
-versionCode=5
+version=1.5
+versionCode=6
 author=boyuanx
 description=CPH2841 and PMA110 on ColorOS 17. Checks audio at boot. Use Action to retry when idle.
 """
