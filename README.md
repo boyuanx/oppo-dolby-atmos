@@ -27,14 +27,12 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
 - **Stereo** — Choose Off, Dolby Mobile or Dolby Atmos on headphones. Dolby Mobile and the 5.1.2 upmixer share your Intelligent EQ setting.
-- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With an adapter that supports live EQ, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
+- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ to see Dolby’s adjustments on the live graph. The 12 meters show the 7.1.4 mix entering Android’s spatializer.
 - **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
-
-The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
 
 ## Before you install
 
-This port targets the **OPPO Find X9 Ultra (CPH2841)** on ColorOS 17.x. The module [checks the codec and audio interfaces](module/README.md#check-compatibility) provided by the phone. The APEX version below records what we tested. Other ColorOS 17.x firmware builds are untested.
+Use the module on an **OPPO Find X9 Ultra (CPH2841)** running **ColorOS 17.x**. It [checks the phone’s codec and audio interfaces](module/README.md#check-compatibility), so the software codec APEX version can differ from the one below.
 
 | Component | Tested version |
 | --- | --- |
@@ -43,7 +41,7 @@ This port targets the **OPPO Find X9 Ultra (CPH2841)** on ColorOS 17.x. The modu
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 | Apple Music | 7.0.3 |
 
-The [combined module passed decoding, EQ and live Apple Music tests](product/effect/LAB.md#combined-module-028) after a live update without rebooting. Boot activation remains untested. [Earlier builds](PROGRESS.md) were tested with the speaker, Bluetooth A2DP and a USB-C headset. Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto are still unverified.
+The combined module passed [decoding, EQ and Apple Music tests](product/effect/LAB.md#combined-module-028) after an in-place update without rebooting. Activation at boot remains untested.
 
 > [!WARNING]
 > **Disable the module before updating your firmware or software codec APEX.** See the [recovery guide](module/README.md#recovery).
@@ -63,7 +61,7 @@ python3 build_modules.py /path/to/rom.zip stock.xml modules
 <details>
 <summary>Developer guides and offline tests</summary>
 
-Run these checks from the repository root with Python 3.9 or later. No phone is required.
+Run these offline checks from the repository root with Python 3.9 or later.
 
 ```sh
 python3 -B -m unittest discover -s public_probe
@@ -77,4 +75,4 @@ python3 -B -m unittest discover -s module
 
 ## License
 
-Copyright © 2026 boyuanx. The original source code is licensed under the [Mozilla Public License 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for third-party components and trademarks. The license does not grant permission to redistribute vendor libraries or firmware.
+Copyright © 2026 boyuanx. The original source code is licensed under the [Mozilla Public License 2.0](LICENSE). Vendor libraries and firmware require separate permission to redistribute. See [NOTICE.md](NOTICE.md) for third-party components and trademarks.
