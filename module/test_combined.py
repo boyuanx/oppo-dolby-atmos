@@ -38,7 +38,7 @@ activate_route() { echo "studio $1" >> /data/calls; status spatial-active; }
     def statuses(self):
         return tuple((self.mod / name).read_text().strip() for name in ("decoder.status", "status"))
 
-    def test_install(self):
+    def install(self):
         installer = self.phone.root / "install"
         self.phone.write(installer, f"""
 MODPATH={self.mod}
@@ -50,6 +50,10 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         result = self.phone.run(installer)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.statuses(), ("staged", "staged"))
+        return installer
+
+    def test_install(self):
+        installer = self.install()
         perms = (self.data / "perms").read_text()
         for name in ("mediaswcodec", "compat", "probe.jar", "libatmoseqlab.so", "post-fs-data.sh", "post-mount.sh"):
             self.assertIn("/" + name + "\n", perms)
@@ -110,6 +114,7 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         self.assertEqual((self.mod / "decoder.status").read_text().strip(), expected)
 
     def test_changed_apex_keeps_its_own_stock_definitions(self):
+        self.install()
         info = self.phone.info
         updated = self.phone.stock.with_name("com.android.media.swcodec@372042381")
         self.phone.stock.rename(updated)
@@ -123,7 +128,8 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         result = self.run_hook("post-fs-data")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertFalse((self.mod / "skip_mount").exists())
-        self.assertEqual((self.mod / package.PREFIX / "etc/media_codecs.xml").read_bytes(), package.codec_xml(new))
+        generated = (self.mod / package.PREFIX / "etc/media_codecs.xml").read_bytes()
+        self.assertEqual(generated, new.replace(b"</Decoders>", package.decoder_fragment() + b"    </Decoders>"))
         self.assertEqual(stock.read_bytes(), new)
 
     def test_missing_ambiguous_or_mismatched_active_mount(self):
@@ -167,6 +173,7 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         collision.touch()
         self.assert_refusal("unexpected-files")
         collision.unlink()
+        self.install()
         xml = self.mod / package.PREFIX / "etc/media_codecs.xml"
         original = xml.read_bytes()
         (self.phone.stock / "etc/media_codecs.xml").write_bytes(original)
@@ -176,11 +183,22 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         (self.mod / "compat").write_text("#!/bin/sh\nexit 0\n")
         self.assert_refusal()
 
+    def test_pma110_coloros_17(self):
+        self.phone.prop("ro.build.display.id", "PMA110_17.1.0.100(CN01)")
+        result = self.run_hook("post-fs-data")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.mod / "skip_mount").exists())
+        self.assertEqual(self.run_hook("post-mount").returncode, 0)
+        result = self.run_hook("action")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.statuses(), ("ready", "spatial-active"))
+
     def test_major_release(self):
-        for build in ("CPH2841_16.0", "CPH2841_18.0", "CPH2841_170.0", "CPH9999_17.1", ""):
-            self.phone.prop("ro.build.display.id", build)
-            self.assertNotEqual(self.run_hook("post-fs-data").returncode, 0, build)
-            self.assertEqual((self.mod / "decoder.status").read_text().strip(), "incompatible")
-            self.assertTrue((self.mod / "skip_mount").exists())
-            self.assertNotEqual(self.run_hook("action").returncode, 0, build)
-            self.assertEqual(self.statuses()[1], "check-failed")
+        for build in ("CPH2841_16.0", "CPH2841_18.0", "CPH2841_170.0",
+                      "PMA110_16.0", "PMA110_18.0", "PMA110_170.0",
+                      "CPH9999_17.1", "PMA111_17.1", ""):
+            with self.subTest(build=build):
+                self.phone.prop("ro.build.display.id", build)
+                self.assert_refusal()
+                self.assertNotEqual(self.run_hook("action").returncode, 0)
+                self.assertEqual(self.statuses()[1], "check-failed")

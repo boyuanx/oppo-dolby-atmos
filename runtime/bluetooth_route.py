@@ -4,6 +4,8 @@ import re
 import subprocess
 import sys
 
+from discovery import FIND_X9_ULTRA_MODELS
+
 
 BLUETOOTH = {"BLUETOOTH_A2DP", "BLUETOOTH_A2DP_HEADPHONES", "BLE_HEADSET"}
 HEADPHONES = BLUETOOTH | {"WIRED_HEADPHONE", "WIRED_HEADSET", "USB_HEADSET"}
@@ -100,7 +102,7 @@ def main(serial, timing=False):
     def shell(*args):
         return subprocess.check_output(["adb", "-s", serial, "shell", *args], text=True, timeout=8)
 
-    if shell("getprop", "ro.product.model").strip() != "CPH2841":
+    if shell("getprop", "ro.product.model").strip() not in FIND_X9_ULTRA_MODELS:
         return 2
     package = shell("cmd", "package", "list", "packages", "-U", "com.apple.android.music")
     uid = re.search(r"(?m)^package:com\.apple\.android\.music uid:(\d+)$", package)

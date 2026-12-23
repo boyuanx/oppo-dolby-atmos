@@ -1,11 +1,8 @@
-"""Build a local CPH2841 KernelSU ZIP from separately supplied firmware."""
+"""Build a local Find X9 Ultra KernelSU ZIP from separately supplied firmware."""
 import argparse
 import hashlib
-import re
-import subprocess
 from pathlib import Path
 import tempfile
-from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import rom
@@ -18,10 +15,10 @@ HOOKS = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh",
          "post-fs-data.sh", "post-mount.sh", "refresh.sh", "platform.sh", "codec.awk")
 PROPS = b"""id=atmos_swcodec_trial
 name=OPPO Find X9 Ultra audio decoder
-version=1.3
-versionCode=4
+version=1.4
+versionCode=5
 author=boyuanx
-description=CPH2841 ColorOS 17 only. Checks audio at boot. Use Action to retry when idle.
+description=CPH2841 and PMA110 on ColorOS 17. Checks audio at boot. Use Action to retry when idle.
 """
 
 
@@ -52,33 +49,6 @@ def decoder_fragment():
     return ("\n".join(lines) + "\n").encode()
 
 
-def codec_xml(stock):
-    error = "Supply original codec XML with one Decoders section, stock AAC and no Dolby conflict"
-    if b"<!" in re.sub(rb"<!--.*?-->", b"", stock, flags=re.S):
-        raise ValueError(error)
-    try:
-        doc = ET.fromstring(stock)
-    except (ET.ParseError, LookupError, ValueError) as exc:
-        raise ValueError(error) from exc
-    if doc.tag != "MediaCodecs" or len(doc.findall("Decoders")) != 1:
-        raise ValueError(error)
-    decoders = doc.find("Decoders")
-    if len(decoders.findall("MediaCodec[@name='c2.android.aac.decoder'][@type='audio/mp4a-latm']")) != 1:
-        raise ValueError(error)
-    # Run the same insertion and conflict checks as the boot hook.
-    with tempfile.TemporaryDirectory() as tmp:
-        fragment = Path(tmp) / "decoder.fragment"
-        fragment.write_bytes(decoder_fragment())
-        process = subprocess.run(["awk", "-v", f"fragment={fragment}", "-f", HERE / "hooks/codec.awk"],
-                                 input=stock, stdout=subprocess.PIPE)
-    if process.returncode:
-        raise ValueError(error)
-    result = process.stdout
-    if len(ET.fromstring(result).findall("Decoders/MediaCodec")) != len(decoders.findall("MediaCodec")) + 1:
-        raise ValueError(error)
-    return result
-
-
 def archive(entries, output):
     with tempfile.TemporaryFile() as buf:
         with ZipFile(buf, "w") as z:
@@ -96,26 +66,21 @@ def archive(entries, output):
         print(sha(data), output.name)
 
 
-def build(source, xml, output, root=HERE):
+def build(source, output, root=HERE):
     with tempfile.TemporaryDirectory() as work:
         dest = Path(work) / "vendor"
         rom.extract(source, dest)
-        build_decoder(dest, xml, output, root)
+        archive(decoder_entries(dest, root), output)
 
 
-def build_decoder(dest, xml, output, root=HERE):
-    archive(decoder_entries(dest, xml, root), output)
-
-
-def decoder_entries(dest, xml, root):
+def decoder_entries(dest, root):
     pins = {path: digest for digest, path in
             (line.split() for line in (root / "files.sha256").read_text().splitlines())}
     files = {"lib64/" + name: (dest / name).read_bytes() for name in rom.LIBRARY_PINS}
     files["bin/mediaswcodec"] = (root / "mediaswcodec").read_bytes()
     files["lib64/libdmshal.so"] = (root / "libdmshal.so").read_bytes()
     if len(files) != 6 or {k: sha(v) for k, v in files.items()} != pins:
-        raise ValueError("Payload does not match the tested CPH2841 release")
-    files["etc/media_codecs.xml"] = codec_xml(xml.read_bytes())
+        raise ValueError("Payload does not match the decoder manifest")
     probe = (root / "probe.jar").read_bytes()
     if sha(probe) != PROBE:
         raise ValueError("Unexpected discovery probe")
@@ -134,7 +99,9 @@ def decoder_entries(dest, xml, root):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("rom", type=Path)
-    cli.add_argument("stock_xml", type=Path)
-    cli.add_argument("output", type=Path)
+    cli.add_argument("--output", type=Path, default=Path("decoder.zip"), help="New ZIP file (default: decoder.zip)")
     args = cli.parse_args()
-    build(args.rom, args.stock_xml, args.output)
+    try:
+        build(args.rom, args.output)
+    except (OSError, ValueError) as error:
+        cli.error(str(error))

@@ -291,10 +291,21 @@ class Trial(unittest.TestCase):
         self.assertFalse((self.root / "data/local").exists())
 
     def test_coloros_major(self):
-        self.phone.prop("ro.build.display.id", "CPH2841_16.1.0.100(EX01)")
-        self.assertNotEqual(self.run_script("module-activate")[0], 0)
-        self.assertFalse(self.overlay.exists())
+        for build in ("CPH2841_16.1.0.100(EX01)", "PMA110_16.1.0.100(CN01)",
+                      "PMA110_18.1.0.100(CN01)", "PMA110_170.1.0.100(CN01)",
+                      "PMA111_17.1.0.100(CN01)"):
+            with self.subTest(build=build):
+                self.phone.prop("ro.build.display.id", build)
+                self.assertNotEqual(self.eq()[0], 0)
+                self.assertNotEqual(self.run_script("module-activate")[0], 0)
+                self.assertFalse(self.overlay.exists())
+                self.assertFalse(any(line.startswith("mount") for line in self.log()))
         self.phone.prop("ro.build.display.id", "CPH2841_17.1.0.100(EX01)")
+        self.assertEqual(self.run_script("module-activate"), (0, ["running"]))
+
+    def test_pma110_coloros_17(self):
+        self.phone.prop("ro.build.display.id", "PMA110_17.1.0.100(CN01)")
+        self.assertEqual(self.eq(), (0, ["checks-passed", "running"]))
         self.assertEqual(self.run_script("module-activate"), (0, ["running"]))
 
     def test_updated_module_reports_the_old_overlay(self):

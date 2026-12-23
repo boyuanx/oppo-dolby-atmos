@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+FIND_X9_ULTRA_MODELS = ("CPH2841", "PMA110")
 PROCESSES = {"servicemanager", "vndservicemanager", "media.hwcodec", "media.swcodec",
              "mediaserver", "media.extractor", "audioserver", "system_server", "zygote64"}
 
@@ -58,8 +59,8 @@ def collect(serial):
     def shell(cmd):
         return adb("shell", cmd)
 
-    if shell("getprop ro.product.model") != "CPH2841" or shell("id -u") != "2000":
-        raise RuntimeError("Expected a CPH2841 with an ordinary ADB shell")
+    if shell("getprop ro.product.model") not in FIND_X9_ULTRA_MODELS or shell("id -u") != "2000":
+        raise RuntimeError("Expected a Find X9 Ultra with an ordinary ADB shell")
     with tempfile.TemporaryDirectory() as build:
         subprocess.run(["bash", str(HERE / "build-discovery.sh"), build], check=True)
         before = process_state(shell)

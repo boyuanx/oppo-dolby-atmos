@@ -1,7 +1,7 @@
 # shellcheck shell=ksh
 # Use Android's tools even inside the KernelSU installer shell.
 compatible() {
-    case "$(/system/bin/getprop ro.build.display.id)" in CPH2841_17.*) ;; *) return 1 ;; esac
+    case "$(/system/bin/getprop ro.build.display.id)" in CPH2841_17.*|PMA110_17.*) ;; *) return 1 ;; esac
     [ "$(/system/bin/getenforce)" = Enforcing ]
 }
 payload() {

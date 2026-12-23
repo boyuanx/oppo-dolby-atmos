@@ -65,7 +65,7 @@ restart() {
     done
     return 1
 }
-case "$(getprop ro.build.display.id)" in CPH2841_17.*) ;; *) exit 1 ;; esac
+case "$(getprop ro.build.display.id)" in CPH2841_17.*|PMA110_17.*) ;; *) exit 1 ;; esac
 namespace=$(readlink /proc/self/ns/mnt)
 [ -n "$namespace" ] && [ "$namespace" = "$(readlink /proc/1/ns/mnt)" ] || exit 1
 [ "$(getenforce)" = Enforcing ]

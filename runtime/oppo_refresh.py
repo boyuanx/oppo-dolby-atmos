@@ -1,9 +1,9 @@
-"""Check the combined CPH2841 module after a KernelSU soft reboot. Read-only by default."""
+"""Check the combined Find X9 Ultra module after a KernelSU soft reboot. Read-only by default."""
 import argparse
 import subprocess
 import time
 
-from discovery import collect
+from discovery import FIND_X9_ULTRA_MODELS, collect
 
 JOC = "c2.dolby.eac3.decoder.eac3-joc"
 SERVICES = ("media.swcodec", "media")
@@ -98,7 +98,7 @@ def refresh(snapshot, discover, restart, apply=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("serial", help="ADB serial of the CPH2841")
+    parser.add_argument("serial", help="ADB serial of the Find X9 Ultra")
     parser.add_argument("--apply", action="store_true", help="Allow a conditional media refresh")
     args = parser.parse_args()
     adb = ["adb", "-s", args.serial, "shell"]
@@ -116,7 +116,7 @@ def main():
 
     try:
         model = subprocess.check_output(adb + ["getprop", "ro.product.model"], text=True, timeout=5)
-        if model.strip() != "CPH2841":
+        if model.strip() not in FIND_X9_ULTRA_MODELS:
             raise SystemExit("Unexpected device")
         result = refresh(snapshot, lambda: collect(args.serial), restart, args.apply)
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:

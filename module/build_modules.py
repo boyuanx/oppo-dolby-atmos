@@ -1,4 +1,4 @@
-"""Build one private CPH2841 module from one verified donor ROM."""
+"""Build one private Find X9 Ultra module from one verified donor ROM."""
 import argparse
 from pathlib import Path
 import shutil
@@ -10,7 +10,7 @@ import rom
 from product.effect.spatial import patch_vendor
 from product.effect.studio_module import build_zip
 
-MODULE = "Dolby-Atmos-CPH2841.zip"
+MODULE = "Dolby-Atmos-Find-X9-Ultra.zip"
 COMBINED = ("module.prop", "customize.sh", "action.sh")
 
 
@@ -36,10 +36,9 @@ def combine(decoder, studio, root):
     return entries
 
 
-def build(source, xml, output, root=package.HERE):
+def build(source, output, root=package.HERE):
     if output.exists() or output.is_symlink():
-        raise FileExistsError(f"Choose a new output directory: {output}")
-    package.codec_xml(xml.read_bytes())
+        raise FileExistsError(f"{output} already exists. Use --output to choose a new directory.")
     if not shutil.which("patchelf"):
         raise ValueError("Install patchelf 0.19.3 to prepare the spatializer")
     eq, adapter = root / build_zip.LIB, root / build_zip.LFE_LIB
@@ -54,7 +53,7 @@ def build(source, xml, output, root=package.HERE):
         print("Verifying donor partitions and audio files…", flush=True)
         rom.extract_studio(source, stage, include_decoder=True)
         patch_vendor.prepare(stage, prepared)
-        decoder = package.decoder_entries(stage, xml, root)
+        decoder = package.decoder_entries(stage, root)
         studio = build_zip.studio_entries(eq, prepared, stage / "dax-default.xml", lfe=adapter)
         package.archive(combine(decoder, studio, root), modules / MODULE)
         modules.rename(output)
@@ -64,10 +63,10 @@ def build(source, xml, output, root=package.HERE):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("rom", type=Path, help="Xiaomi.eu NEZHA OS3.0.312.0 ZIP or extracted tree")
-    cli.add_argument("stock_xml", type=Path, help="Original OPPO software codec XML")
-    cli.add_argument("output", type=Path, help="New directory for the KernelSU ZIP")
+    cli.add_argument("--output", type=Path, default=Path("modules"),
+                     help="New directory for the KernelSU ZIP (default: modules)")
     args = cli.parse_args()
     try:
-        build(args.rom, args.stock_xml, args.output)
+        build(args.rom, args.output)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         cli.error(str(error))

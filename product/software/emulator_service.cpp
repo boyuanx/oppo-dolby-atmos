@@ -1,4 +1,4 @@
-// Android 17 ARM64. SDK lab by default, ColorOS 17 target for CPH2841.
+// Android 17 ARM64. SDK lab by default, ColorOS 17 target for Find X9 Ultra.
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <android/log.h>
@@ -8,6 +8,7 @@
 #include <minijail.h>
 #include <csignal>
 #include <cstring>
+#include <string_view>
 #include <dlfcn.h>
 #include <sys/system_properties.h>
 #include <unistd.h>
@@ -74,10 +75,10 @@ static std::shared_ptr<C2ComponentStore> expanded() {
 
 int main(int, char **argv) {
     char build[PROP_VALUE_MAX] = {};
-#ifdef ATMOS_CPH2841_17
-    constexpr char prefix[] = "CPH2841_17.";
+#ifdef ATMOS_FIND_X9_ULTRA_17
     __system_property_get("ro.build.display.id", build);
-    if (strncmp(build, prefix, sizeof(prefix) - 1)) return 1;
+    const std::string_view display(build);
+    if (!display.starts_with("CPH2841_17.") && !display.starts_with("PMA110_17.")) return 1;
 #else
     __system_property_get("ro.build.fingerprint", build);
     if (!strstr(build, "sdk_phone64_arm64/emu64a:17/") ||

@@ -12,10 +12,6 @@ import rom
 from product.effect.studio_module import build_zip
 
 
-STOCK = (b'<MediaCodecs><Decoders><MediaCodec name="c2.android.aac.decoder" '
-         b'type="audio/mp4a-latm"/></Decoders></MediaCodecs>\n')
-
-
 def decoder_files():
     files = {name: (package.HERE / "hooks" / name).read_bytes() for name in package.HOOKS}
     return {**files, "compat": b"compat", "module.prop": package.PROPS, "skip_mount": b"", "probe.jar": b"probe",
@@ -32,8 +28,6 @@ class CombinedBuilder(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.xml = self.root / "stock.xml"
-        self.xml.write_bytes(STOCK)
         self.output = self.root / "out"
         for name in (build_zip.LIB, build_zip.LFE_LIB):
             (self.root / name).write_bytes(name.encode())
@@ -47,14 +41,10 @@ class CombinedBuilder(unittest.TestCase):
             self.addCleanup(override.stop)
 
     def build(self):
-        builder.build(self.root / "rom.zip", self.xml, self.output, self.root)
+        builder.build(self.root / "rom.zip", self.output, self.root)
 
     def test_fail_before_extraction(self):
         with patch.object(rom, "extract_studio") as extract:
-            self.xml.write_bytes(b"overlaid")
-            with self.assertRaisesRegex(ValueError, "original"):
-                self.build()
-            self.xml.write_bytes(STOCK)
             (self.root / build_zip.LFE_LIB).write_bytes(b"older adapter")
             with self.assertRaisesRegex(ValueError, "bt14"):
                 self.build()
@@ -70,9 +60,20 @@ class CombinedBuilder(unittest.TestCase):
             self.assertEqual(dap.name, "dax-default.xml")
             return studio_files()
 
-        with patch.object(rom, "extract_studio") as extract, \
+        def donor(source, stage, include_decoder):
+            stage.mkdir()
+            for name in rom.LIBRARY_PINS:
+                (stage / name).write_bytes(name.encode())
+
+        (self.root / "hooks").symlink_to(package.HERE / "hooks")
+        for name in ("mediaswcodec", "libdmshal.so", "compat", "probe.jar"):
+            (self.root / name).write_bytes(name.encode())
+        names = ["bin/mediaswcodec", "lib64/libdmshal.so", *("lib64/" + name for name in rom.LIBRARY_PINS)]
+        (self.root / "files.sha256").write_text("".join(
+            f"{package.sha(Path(name).name.encode())}  {name}\n" for name in names))
+        with patch.object(rom, "extract_studio", side_effect=donor) as extract, \
                 patch.object(builder.patch_vendor, "prepare"), \
-                patch.object(package, "decoder_entries", side_effect=lambda *args: decoder_files()), \
+                patch.object(package, "PROBE", package.sha(b"probe.jar")), \
                 patch.object(build_zip, "studio_entries", side_effect=ValueError("bad spatializer")) as build:
             with self.assertRaisesRegex(ValueError, "bad spatializer"):
                 self.build()
@@ -87,7 +88,9 @@ class CombinedBuilder(unittest.TestCase):
             with ZipFile(self.output / builder.MODULE) as module:
                 self.assertIn(b"id=atmos_studio_eq\n", module.read("module.prop"))
                 self.assertEqual(module.read("skip_mount"), b"")
-                self.assertEqual(module.read(package.PREFIX + "bin/mediaswcodec"), b"service")
+                self.assertEqual(module.read(package.PREFIX + "bin/mediaswcodec"), b"mediaswcodec")
+                self.assertFalse(any(n.startswith(package.PREFIX + "etc/") for n in module.namelist()))
+                self.assertEqual(module.read("decoder.fragment"), package.decoder_fragment())
                 self.assertEqual(module.read(build_zip.LIB), b"effect")
                 self.assertFalse(any(name.endswith(".zip") for name in module.namelist()))
                 for hook in ("compat", "action.sh", "boot-completed.sh", "post-fs-data.sh", "post-mount.sh"):

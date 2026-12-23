@@ -1,10 +1,10 @@
 # shellcheck shell=ksh
-# Shared checks for the CPH2841 trial. Use Android's tools even under BusyBox ash.
+# Shared checks for the Find X9 Ultra decoder. Use Android's tools even under BusyBox ash.
 APEX=/apex/com.android.media.swcodec
 VIEW=/proc/1/root$APEX
 # Only module-provided executables and data have fixed release identities.
 # shellcheck disable=SC2034
-TRIAL=71c363133646469677bd21dd97ef7cb05e209b06470d672b98561fe4543c8bbd
+TRIAL=81d471bb5c96fa983e471d7f2f4123ee34b1b14e8fb675cb215001f520cd99d6
 digest() {
     value=$(/system/bin/sha256sum "$1") || return 1
     echo "${value%% *}"
@@ -16,7 +16,7 @@ tree() (
     echo "${value%% *}"
 )
 compatible() {
-    case "$(getprop ro.build.display.id)" in CPH2841_17.*) ;; *) return 1 ;; esac
+    case "$(getprop ro.build.display.id)" in CPH2841_17.*|PMA110_17.*) ;; *) return 1 ;; esac
     . "$MOD/platform.sh" || return 1
     [ "$(getenforce)" = Enforcing ] && active_apex && mount_config && codec_policy &&
     [ "$(digest "$MOD/compat")" = '@COMPAT@' ] &&
@@ -41,7 +41,8 @@ prepare_xml() (
     tmp=$(mktemp "$MOD/.codec.XXXXXX") || exit 1
     trap 'rm -f "$tmp"' EXIT
     render_xml > "$tmp" || exit 1
-    if cmp -s "$tmp" "$xml"; then exit 0; fi
+    if [ -f "$xml" ] && cmp -s "$tmp" "$xml"; then exit 0; fi
+    [ -d "${xml%/*}" ] || mkdir -m 0755 "${xml%/*}" || exit 1
     chown 1000:1000 "$tmp" && chmod 0644 "$tmp" &&
     chcon u:object_r:system_file:s0 "$tmp" && mv -f "$tmp" "$xml"
 )
@@ -62,7 +63,7 @@ metadata() {
     done
 }
 payload() {
-    [ "$(tree "$1")" = bef0b71061f1c3adcb55ec95814ef1f46cdf01ce4dbf10b3a8517917326c1d68 ] &&
+    [ "$(tree "$1")" = 3ff4f381e6bba8866a17fc3ab1c50c33956b9dd249d4c5616f86914a0be778a1 ] &&
     expected=$(render_xml) && [ -n "$expected" ] &&
     printf '%s\n' "$expected" | cmp -s - "$1/etc/media_codecs.xml" &&
     metadata "$1" && [ "$(digest "$MOD/probe.jar")" = '@PROBE@' ]

@@ -1,10 +1,10 @@
 """Replay the live device transitions without issuing ADB commands."""
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from module.fake_phone import Phone, lock
-from oppo_refresh import CHECK, JOC, decide, parse_snapshot, refresh, restart_script
+from oppo_refresh import main, CHECK, JOC, decide, parse_snapshot, refresh, restart_script
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "evidence/oppo-live"
@@ -22,6 +22,19 @@ def report(snapshot, joc=None):
 
 
 class RefreshTests(unittest.TestCase):
+    def test_model_gate(self):
+        for model in ("CPH2841", "PMA110", "PMA1100", "CPH9999", ""):
+            with self.subTest(model=model), patch("sys.argv", ["oppo_refresh.py", "phone"]), \
+                    patch("oppo_refresh.subprocess.check_output", return_value=model + "\n"), \
+                    patch("oppo_refresh.refresh", return_value="ready") as run:
+                if model in ("CPH2841", "PMA110"):
+                    main()
+                    run.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(SystemExit, "Unexpected device"):
+                        main()
+                    run.assert_not_called()
+
     def test_replay(self):
         a, b, c = map(state, ("mounted", "live", "refreshed"))
         restart = Mock()

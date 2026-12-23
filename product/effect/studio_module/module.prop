@@ -3,4 +3,4 @@ name=Atmos EQ Studio session effect
 version=0.26
 versionCode=26
 author=boyuanx
-description=OPPO CPH2841 ColorOS 17 only. Registers Studio when audio is idle. Use Action to retry after boot.
+description=CPH2841 and PMA110 on ColorOS 17. Registers Studio when audio is idle. Use Action to retry after boot.

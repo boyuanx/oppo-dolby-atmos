@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile the SDK 16571990 experiment or the CPH2841 ColorOS 17 target. Does not deploy.
+# Compile the SDK 16571990 experiment or the Find X9 Ultra ColorOS 17 target. Does not deploy.
 set -euo pipefail
 cd "$(dirname "$0")"
 lab=${1:?Android 17 emulator lab}
@@ -7,8 +7,8 @@ common=${2:?base cross lab}
 inputs=${3:?private AOSP factory and SDK APEX inputs}
 out=${4:?output service path}
 case "${5:-sdk}" in
-    sdk) target=-UATMOS_CPH2841_17 ;;
-    CPH2841_17) target=-DATMOS_CPH2841_17 ;;
+    sdk) target=-UATMOS_FIND_X9_ULTRA_17 ;;
+    FIND_X9_ULTRA_17|CPH2841_17) target=-DATMOS_FIND_X9_ULTRA_17 ;;
     *) echo "Unknown software codec target" >&2; exit 2 ;;
 esac
 ndk=${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/30.0.14904198}

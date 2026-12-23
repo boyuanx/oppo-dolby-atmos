@@ -1,6 +1,6 @@
 id=atmos_studio_eq
 name=Dolby Atmos for OPPO Find X9 Ultra
-version=0.28
-versionCode=28
+version=0.29
+versionCode=29
 author=boyuanx
-description=CPH2841 ColorOS 17 only. Dolby decoder 1.3, Studio EQ 0.26 and bt14 spatializer. Use Action while audio is idle to check both.
+description=CPH2841 and PMA110 on ColorOS 17. Dolby decoder 1.4, Studio EQ 0.26 and bt14 spatializer. Use Action while audio is idle to check both.

@@ -4,7 +4,10 @@ import unittest
 
 import package
 from fake_phone import Phone, lock
-from test_builder import STOCK
+
+STOCK = (b'<MediaCodecs><!-- audio/ac3 --><Decoders>\n'
+         b'<MediaCodec type="audio/mp4a-latm"\n name="c2.android.aac.decoder" />\n'
+         b'</Decoders><Encoders/></MediaCodecs>\n')
 
 HOOKS = Path(__file__).parent / "hooks"
 ID = "atmos_swcodec_trial"
@@ -32,11 +35,10 @@ payload() { [ ! -e /data/bad-payload ] && [ -s "$1/etc/media_codecs.xml" ]; }
     module = phone.module(name, scripts)
     (module / "skip_mount").touch()
     base = module / package.PREFIX
-    for folder in ("bin", "lib64", "etc"):
+    for folder in ("bin", "lib64"):
         (base / folder).mkdir(parents=True)
     (base / "bin/mediaswcodec").write_bytes(b"trial")
     (base / "lib64/sample.so").touch()
-    (base / "etc/media_codecs.xml").write_bytes(package.codec_xml(STOCK))
     return module
 
 
@@ -148,9 +150,14 @@ class Lock(unittest.TestCase):
 
 
 class Installer(unittest.TestCase):
-    def install(self, *facts, failing="none"):
+    def install(self, *facts, failing="none", stock=STOCK):
         phone = Phone(self)
         module = decoder_module(phone, ID, {name: (HOOKS / name).read_text() for name in package.HOOKS})
+        (phone.stock / "etc/media_codecs.xml").write_bytes(stock)
+        self.xml = module / package.PREFIX / "etc/media_codecs.xml"
+        self.assertFalse(self.xml.parent.exists())
+        phone.stub("chown", 'echo "chown $1" >> "$ROOT/xml-perms"')
+        phone.stub("chcon", 'echo "chcon $1" >> "$ROOT/xml-perms"')
         for fact in facts:
             (module / fact if fact == "incompatible" else phone.root / "data" / fact).touch()
         phone.write(phone.root / "installer", f"""
@@ -160,6 +167,9 @@ class Installer(unittest.TestCase):
             . "$MODPATH/customize.sh"
         """)
         result = phone.run(phone.root / "installer")
+        self.assertEqual((phone.stock / "etc/media_codecs.xml").read_bytes(), stock)
+        self.assertFalse(list(module.glob(".codec.*")))
+        self.xml_perms = phone.root / "xml-perms"
         perms = phone.root / "perms"
         return result, (module / "status").exists(), perms.read_text().splitlines() if perms.exists() else []
 
@@ -170,8 +180,40 @@ class Installer(unittest.TestCase):
         self.assertEqual(modes, {
             "compat": "0 0 0755 ",
             "mediaswcodec": "0 2000 0755 u:object_r:mediaswcodec_exec:s0",
-            "media_codecs.xml": "1000 1000 0644 u:object_r:system_file:s0",
             "sample.so": "1000 1000 0644 u:object_r:system_lib_file:s0", "probe.jar": "0 0 0444 "})
+
+        self.assertEqual(self.xml.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.xml_perms.read_text().splitlines(),
+                         ["chown 1000:1000", "chcon u:object_r:system_file:s0"])
+
+    def test_codec_updates(self):
+        settings = b'<Settings><Setting name="future" value="true"/></Settings>'
+        for stock in (STOCK, b'<?xml version="1.0" encoding="UTF-8"?>\n' +
+                      STOCK.replace(b'<Decoders>', settings + b'<Decoders>')):
+            result, staged, _ = self.install(stock=stock)
+            self.assertTrue(staged, result.stdout)
+            patched = self.xml.read_bytes()
+            self.assertEqual(patched.count(package.decoder_fragment()), 1)
+            self.assertEqual(patched.replace(package.decoder_fragment() + b'    ', b''), stock)
+            self.assert_invalid_xml(patched)
+
+    def assert_invalid_xml(self, stock):
+        result, staged, _ = self.install(stock=stock)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("APEX XML", result.stdout)
+        self.assertFalse(staged)
+        self.assertFalse(self.xml.exists())
+
+    def test_wrong_xml(self):
+        for stock in (b"<MediaCodecs/>", STOCK[:-5], b"<Other>" + STOCK + b"</Other>",
+                      STOCK.replace(b"MediaCodecs", b"Other"),
+                      STOCK.replace(b'aac.decoder', b'other.decoder'),
+                      STOCK.replace(b'Encoders', b'Decoders'),
+                      STOCK.replace(b'Encoders', b'Decoders update="true"'),
+                      STOCK.replace(b'</Decoders>', b'<MediaCodec type="audio/eac3"/></Decoders>'),
+                      STOCK.replace(b'</Decoders>', b'<Alias name="OMX.dolby.ac3.decoder"/></Decoders>')):
+            with self.subTest(stock=stock):
+                self.assert_invalid_xml(stock)
 
     def test_refusals(self):
         for facts, failing, message in ((("incompatible",), "none", "Check firmware"),
