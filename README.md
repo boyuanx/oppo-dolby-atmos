@@ -22,8 +22,6 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
 
 [Studio 1.5.0 changelog](CHANGELOG.md)
 
-Studio 1.5.0 emulator previews use simulated playback, sample meter levels and replayed Dolby EQ readings.
-
 ## Tune your music with Studio
 
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
