@@ -1,6 +1,6 @@
 # Changelog
 
-[Earlier development and device tests](PROGRESS.md)
+[Earlier development and device tests](docs/PROGRESS.md)
 
 ## 1.5.0 (2026-12-23)
 

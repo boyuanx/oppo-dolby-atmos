@@ -2,7 +2,7 @@
 
 ## 2026-12-23 · Combined module 0.27
 
-The combined module replaced the two active modules without a reboot. [Phone results](product/effect/LAB.md#combined-module-027) cover decoding, silent EQ and repeat activation. A fresh boot remains untested. See the [current installation guide](module/README.md).
+The combined module replaced the two active modules without a reboot. [Phone results](../product/effect/LAB.md#combined-module-027) cover decoding, silent EQ and repeat activation. A fresh boot remains untested. See the [current installation guide](../module/README.md).
 
 ## 2026-12-18 · Studio 0.30.4 & Studio-bt4.zip USB-C support
 
@@ -157,7 +157,7 @@ deployed, and digitally verified on the OPPO.**
   `bluetooth_render_test`) passed with clang++ C++20 `-Wall -Wextra -Werror -fsanitize=address,undefined`;
   `companion/test/host.sh`, `build-root.sh`, `build-level.sh`, `build.sh`, and
   `product.effect.studio_module.test_studio` (14 tests) all passed.
-- See [the 0.29.0 digital measurements and Apple Music check](evidence/oppo-live/speaker/bluetooth.md#stereo-and-atmos-routing-separation--0290).
+- See [the 0.29.0 digital measurements and Apple Music check](../evidence/oppo-live/speaker/bluetooth.md#stereo-and-atmos-routing-separation--0290).
   `OutputLevelTest` passed all 5 modes (`default`, `stable`, `change`, `hold`,
   `atmos`) with `underruns=0`: stereo stayed at −39.4 dBFS with **zero**
   pause/resume (+13.9 dB) or session-change (+17.4 dB) spikes and zero Dolby
@@ -202,7 +202,7 @@ Music, A2DP, Spatial on, volume 40/160, 44.1 kHz spatialized stereo, flat
 Recheck before acting. Do not assume headphones are still off. Avoid
 interrupting active playback. Preserve queue, settings and volume.
 
-Read [the actual digital measurements](evidence/oppo-live/speaker/bluetooth.md#stereo-level-difference--0280).
+Read [the actual digital measurements](../evidence/oppo-live/speaker/bluetooth.md#stereo-level-difference--0280).
 A synthetic front-pair signal on the live 12-channel spatializer measured
 −39.4 dBFS direct and −22.1 dBFS through Xiaomi Music. Inserting or
 removing flat EQ made no difference on a fixed renderer. The 17.3 dB gap
@@ -260,7 +260,7 @@ The ignored local kit uses `build/studio021` (dependencies symlinked into
 temporary storage). The cross lab is the directory matching
 `/private/tmp/atmos-aidl-product.*/lab` with `include/android/binder_interface_utils.h`.
 Use `product/effect/spatial/build_lfe.sh` as documented in the
-[module guide](product/effect/studio_module/README.md). After validation,
+[module guide](../product/effect/studio_module/README.md). After validation,
 pin the new hash in both `build_zip.py` and `SpatialProfile.java` and
 rebuild the APK. Keep previous kit and rollback available. Example inputs:
 
@@ -296,18 +296,18 @@ and transitions. Muted block counters alone cannot prove level continuity.
 Studio 0.28.0 and the updated combined module are installed. The panel
 shows the selected output. Bluetooth and speakers now have independent
 settings. Bluetooth 7.1.4 defaults to Dolby Music with Studio binaural
-available from the profile popup. See the [muted playback checks](evidence/oppo-live/speaker/bluetooth.md#studio-0280-output-and-transition-checks).
+available from the profile popup. See the [muted playback checks](../evidence/oppo-live/speaker/bluetooth.md#studio-0280-output-and-transition-checks).
 Audible tone and transition levels, gapless song changes and startup
 after reboot remain unverified on this build.
 
 Studio 0.27.1 was tested with the previous Bluetooth module. The Surround slider
 now follows the selected Bluetooth media output during pauses. A muted
-[slider test](evidence/oppo-live/speaker/bluetooth.md#studio-0271-slider-check)
+[slider test](../evidence/oppo-live/speaker/bluetooth.md#studio-0271-slider-check)
 confirmed that the paused change took effect on resume without changing
 speaker Surround.
 
 Studio 0.27.0 and the combined module with Studio Bluetooth rendering are
-the baseline for the [muted A2DP check](evidence/oppo-live/speaker/bluetooth.md), which
+the baseline for the [muted A2DP check](../evidence/oppo-live/speaker/bluetooth.md), which
 confirmed two Apple Music 7.1.4 starts using the Studio binaural renderer
 and two 44.1 kHz stereo starts using direct stereo with Surround off.
 Keep Spatial enabled on the Bluetooth device for multichannel routing.
@@ -331,7 +331,7 @@ The 2L Atmos navigation track confirmed Apple Music delivers LFE to Studio.
 Studio 0.26.1 was tested with the existing module. On ten Apple Music
 stereo starts the median first OReality disabled reading was 62.5 ms.
 Studio waited for idle on the shared single-track mixer and OReality
-returned on all ten pauses. See the [speaker tests](evidence/oppo-live/speaker/README.md).
+returned on all ten pauses. See the [speaker tests](../evidence/oppo-live/speaker/README.md).
 A KernelSU soft reboot verified 0.26.1 automatic startup without a panel
 launch. The same helper followed 7.1.4 JOC and stereo. Ten more stereo
 cycles gave median bypass and restoration readings of 62 and 59.5 ms. **Include LFE** is
@@ -339,7 +339,7 @@ off by default and was left off after testing.
 
 ### Overnight verification and remaining work
 
-Studio 0.26.1 completed [eight hours of muted speaker testing](evidence/oppo-live/speaker/overnight.md).
+Studio 0.26.1 completed [eight hours of muted speaker testing](../evidence/oppo-live/speaker/overnight.md).
 All 536 segments passed, including 34 live Apple Music Atmos visits.
 The remaining segments used silent stereo and 7.1.4 PCM. No monitored
 process restarted and both mixer underrun counters stayed at zero.
@@ -350,14 +350,14 @@ session remains in mixer standby. Both stereo and 7.1.4 resumed on the
 same session in targeted tests. The overnight and soft reboot results
 precede this update.
 
-[Matched resource controls](evidence/oppo-live/speaker/resource-controls.md)
+[Matched resource controls](../evidence/oppo-live/speaker/resource-controls.md)
 on 0.26.2 reproduced socket growth with Studio stopped. Fresh 7.1.4
 session inserts increased audioserver memory with both Studio and stock
 EQ, even when disabled. The exact allocation site remains unresolved.
 Use `companion/test/resources.sh` to include swapped memory and separate
 socket counts from other descriptors.
 
-Studio 0.26.3 was tested. A [balanced replication and reuse test](evidence/oppo-live/speaker/reuse.md)
+Studio 0.26.3 was tested. A [balanced replication and reuse test](../evidence/oppo-live/speaker/reuse.md)
 did not reproduce the twofold memory gap. The companion now holds one
 disabled insert across short pauses of the same automatically followed
 track. Apple Music reused one insert across four starts. Fresh sessions
@@ -441,7 +441,7 @@ phone.
 ### 2026-12-16 · Studio 0.26.0 soft reboot
 
 After a KernelSU soft reboot, Android started the companion from its
-boot receiver. The same helper passed [live stereo and Atmos tests](evidence/oppo-live/speaker/README.md)
+boot receiver. The same helper passed [live stereo and Atmos tests](../evidence/oppo-live/speaker/README.md)
 without a Studio panel launch. Automatic OPPO bypass and restoration
 worked across pause, resume, stop and a direct stereo-to-Atmos switch.
 The existing recovery guard survived the reboot.
@@ -449,7 +449,7 @@ The existing recovery guard survived the reboot.
 ### 2026-12-16 · Automatic stereo bypass
 
 Studio 0.26.0 bypasses the shared OPPO effect for ordinary stereo on a
-confirmed single-track mixer. [Live Apple Music tests](evidence/oppo-live/speaker/README.md)
+confirmed single-track mixer. [Live Apple Music tests](../evidence/oppo-live/speaker/README.md)
 verified pause, resume, stop, preservation of an initially disabled effect,
 Atmos playback and a direct switch from stereo to Atmos.
 
@@ -458,7 +458,7 @@ Atmos playback and a direct switch from stereo to Atmos.
 The Dolby popup stays open across choices. The selected highlight slides
 without moving the controls. Verified the animation across four profiles
 on the phone and restored the original unset preference. During Apple Music
-Atmos playback the [OplusAudioX mixer](evidence/oppo-live/speaker/README.md)
+Atmos playback the [OplusAudioX mixer](../evidence/oppo-live/speaker/README.md)
 stayed idle. A temporary bypass left Dolby playback running. OPPO control
 was restored afterward.
 
@@ -466,7 +466,7 @@ was restored afterward.
 
 Updated the live module after idle checks and verified its recovery guard.
 The Studio picker now saves Include LFE separately from the Dolby profile.
-The [eight 2L passes](evidence/oppo-live/speaker/README.md) confirmed that
+The [eight 2L passes](../evidence/oppo-live/speaker/README.md) confirmed that
 Movie retains its native LFE with either setting. Dynamic, Music and Voice
 include the isolated tone only when enabled. The companion host tests,
 adapter tests, 14 module tests and installed profile pipe test passed.
@@ -488,7 +488,7 @@ near 1:03 and 1:41. The spatializer output meter showed no detectable
 signal during the LFE windows. At the second passage it registered the
 front-left solo and the restored mix in each profile. This does not
 locate the silence upstream or establish what is in the original master.
-See the [isolated speaker tests](evidence/oppo-live/speaker/README.md)
+See the [isolated speaker tests](../evidence/oppo-live/speaker/README.md)
 for a known nonzero LFE input. No microphone or stream recording was used.
 
 ### 2026-12-16 · Studio 0.24.0 and LFE soft reboot
@@ -523,7 +523,7 @@ The installed adapter folds the LFE channel into the fronts before the
 nonvirtualized 7.1.4 speaker downmix. The DAP XML is unchanged. Movie
 continues to use its own virtualizer. All 12 test inputs now reach stereo
 in all four profiles. The same 16-second Dolby clip completed four live
-passes with no underruns. See the [speaker checks](evidence/oppo-live/speaker/README.md).
+passes with no underruns. See the [speaker checks](../evidence/oppo-live/speaker/README.md).
 The active overlay and persistent module were updated and verified after
 an idle audio restart. The subsequent soft reboot is recorded above.
 
@@ -532,7 +532,7 @@ an idle audio restart. The subsequent soft reboot is recorded above.
 Transferred the four matched ODM speaker endpoints into the OPPO software
 spatializer and installed the selected build in the active overlay and
 persistent module. The original Xiaomi hardware DSP remains unmeasured.
-The [comparison](evidence/oppo-live/speaker/README.md) includes the exact
+The [comparison](../evidence/oppo-live/speaker/README.md) includes the exact
 speaker settings and a separate variant retaining virtualization. The
 initial transfer omitted isolated LFE in Dynamic, Music and Voice.
 
@@ -555,7 +555,7 @@ after the idle checks and verified Studio, the guard and the spatializer.
 Apple Music playback changed from processing mode 1 to 15 and all four
 commands reached the parameter cache. The separate phone renderer test
 used the same module library and the same 16 seconds of a Dolby Atmos
-reference clip for all four profiles. See the [measurements](evidence/oppo-live/speaker/README.md).
+reference clip for all four profiles. See the [measurements](../evidence/oppo-live/speaker/README.md).
 The updated installer has passed host checks. Boot activation with the
 new script still needs a separate test.
 
@@ -571,7 +571,7 @@ and Dolby processing with mask `0x2d63f` and mode 1.
 AudioFlinger reported signal power on the SPATIALIZER output thread every
 50 ms to 0.1 dB. To align each trace to a separate Dynamic pilot, maximize
 Pearson correlation over zero-based bins 8–33 within ±6 bins. Observed
-shifts were zero or one bin. The [level data](evidence/oppo-live/apple-music/profile-levels.csv)
+shifts were zero or one bin. The [level data](../evidence/oppo-live/apple-music/profile-levels.csv)
 start at aligned bin 35 and end at 164, excluding the alignment interval
 and profile switches. Offsets are relative to the first scored bin.
 
@@ -662,7 +662,7 @@ mapped the two libraries. No module Action or manual boot hook was used.
   and config hashes matched. Studio verification passed. The packaged
   monitors also recovered from tuning loss. The final monitor reported
   `stock-restored`, `spatial-inactive` and set the retry marker.
-- **[KernelSU installation](product/effect/studio_module/README.md).**
+- **[KernelSU installation](../product/effect/studio_module/README.md).**
   Verified that a blocked boot retains Studio and leaves Oplus selected.
   Explicit retry started one monitor. A repeat Action reused it. KernelSU
   installed the combined ZIP in its update directory. The scripts, Studio
@@ -670,14 +670,14 @@ mapped the two libraries. No module Action or manual boot hook was used.
   one-boot Studio overlay, running the staged boot hook loaded both layers
   from stock. The monitor reported `spatial-active`. The module update was pending
   at that point. The subsequent soft reboot results are recorded above.
-- **[Studio 0.22](companion/README.md#spatializer-profiles).** The installed
+- **[Studio 0.22](../companion/README.md#spatializer-profiles).** The installed
   helper returned unavailable for all four profiles on Oplus. With the
   Dolby system effect active, the phone logged `setProfile` for IDs 2, 1,
   3 and 0. Selecting Music in the UI also produced ID 2. Android's getter
   returned an invalid-parameter error, so Studio reports a sent command
   without claiming readback. The final build passed the session and
   profile-only pipe checks. No volume or route setting was changed.
-- **Scope.** The [guard](product/effect/spatial/README.md#recovery-and-reboot)
+- **Scope.** The [guard](../product/effect/spatial/README.md#recovery-and-reboot)
   waits for confirmed idle audio. A hung AudioFlinger, silent DSP output,
   a killed monitor or a mid-playback fault can still require manual
   recovery. Host fixtures cover calls, active tracks, recording, incomplete
@@ -685,8 +685,8 @@ mapped the two libraries. No module Action or manual boot hook was used.
 
 ### 2026-12-16 · Apple Music through the system spatializer on the Oppo
 
-- Added [patch_vendor.py](product/effect/spatial/patch_vendor.py) and
-  [oppo_spatializer_trial.sh](product/effect/spatial/oppo_spatializer_trial.sh).
+- Added [patch_vendor.py](../product/effect/spatial/patch_vendor.py) and
+  [oppo_spatializer_trial.sh](../product/effect/spatial/oppo_spatializer_trial.sh).
   The one-boot trial stages a locally patched Xiaomi spatializer and its six
   non-platform dependencies, the ODM tuning XML, and an edited
   `audio_effects_config.xml` in temporary overlays. It requires temporary
@@ -840,7 +840,7 @@ track lifetime. Apple Music's release timing remains unverified.
 ### 2026-12-16 · HyperOS 4 headphone route
 
 The OS4.0.6.0.XPAMIXM OTA payload and ODM partition matched the
-[recorded checksums](evidence/ota-verification.txt). The packaged AVD
+[recorded checksums](../evidence/ota-verification.txt). The packaged AVD
 image contained the matching software spatializer, DMS and ODM tuning.
 The two HyperOS versions have different service and renderer binaries
 but identical spatializer tuning. Both tests used the same verified
@@ -870,7 +870,7 @@ were met. These measurements exclude Bluetooth encoding and earbud latency.
 ### 2026-12-16 · Studio 0.21
 
 The Oppo verified the temporary Studio effect and launched companion
-0.21.0. The [silent tests](product/effect/LAB.md) cover Dolby Mobile on
+0.21.0. The [silent tests](../product/effect/LAB.md) cover Dolby Mobile on
 stereo carried in the front pair of a 12-channel insert. The phone was
 paused at verification. Live Beo Grace slider response remains unverified.
 This change leaves the Oplus spatializer in place.
@@ -938,7 +938,7 @@ headphones. No phone audio setting was changed by the diagnostic.
 
 ### 2026-12-15 · Beo Grace spatialization eligibility
 
-The [route probe](runtime/spatial_probe/) reported multichannel support,
+The [route probe](../runtime/spatial_probe/) reported multichannel support,
 availability true and enabled false before and after the Oppo check.
 At 48 kHz, Android accepted 5.1, 7.1 and 7.1.4 for both music and movie
 attributes in PCM16 and float. Stereo returned false. The head tracker
@@ -1096,7 +1096,7 @@ option. No matching physical headphone observation was available.
 
 ### 2026-12-15 · Session fallback at a 20 ms cadence
 
-The muted emulator's [paced session test](product/effect/spatial/README.md#paced-session-comparison)
+The muted emulator's [paced session test](../product/effect/spatial/README.md#paced-session-comparison)
 sent 960-frame blocks through Studio and the buffered native relay.
 All 3,004 spatializer replies met the 20 ms deadline across four trials.
 The slowest client completion was 8.665 ms from the scheduled start.
@@ -1119,7 +1119,7 @@ and Apple Music. It does not establish the Oppo's audio period.
 
 ### 2026-12-15 · Direct native session on the muted emulator
 
-The [direct trial](product/effect/spatial/README.md#session-latency-and-recovery)
+The [direct trial](../product/effect/spatial/README.md#session-latency-and-recovery)
 removed one 4,096-frame buffer while keeping session comparison and
 delayed stock fallback. At 48 kHz the synthetic marker peaked at frame
 1,696 (35.33 ms), against stock at 776 (16.17 ms). Added effect latency
@@ -1141,7 +1141,7 @@ physical headphone latency has been measured for this route.
 
 ### 2026-12-15 · Native session timing and recovery
 
-The [session trial](product/effect/spatial/README.md#session-latency-and-recovery)
+The [session trial](../product/effect/spatial/README.md#session-latency-and-recovery)
 used synthetic 48 kHz 7.1.4 AudioTracks and the existing Xiaomi lab worker.
 The muted emulator negotiated 4,096 frames. After attachment the stock
 peak was at frame 776 and the raw and limited worker peaks were at 1,696.
@@ -1188,7 +1188,7 @@ Apple Music have yet to run with this check.
 
 ### 2026-12-15 · Session admission on the muted emulator
 
-The [session test](product/effect/spatial/README.md#session-admission-test)
+The [session test](../product/effect/spatial/README.md#session-admission-test)
 used synthetic 48 kHz 7.1.4 tracks and the independent AIDL renderer.
 The insert and spatializer shared an output handle. Two consecutive
 insert blocks enabled processing. Losing the insert or receiving a route
@@ -1219,7 +1219,7 @@ without a new effect open. The effect saw session −1 and no source
 metadata despite requesting it. A repeated multichannel level command
 coincided with each change.
 
-The opt-in [shared output test](product/effect/spatial/README.md#shared-output-test)
+The opt-in [shared output test](../product/effect/spatial/README.md#shared-output-test)
 stopped worker submissions at 401 hops. After the 96-frame fade, all
 1,063,872 samples checked matched delayed stock. Both players reported
 zero underruns. A fresh single-track run completed 1,518 native hops.
@@ -1253,7 +1253,7 @@ levels and physical headphone behavior remain unverified.
 
 ### 2026-12-15 · Stock level and fallback
 
-The opt-in [stock level experiment](product/effect/spatial/README.md#stock-level-comparison)
+The opt-in [stock level experiment](../product/effect/spatial/README.md#stock-level-comparison)
 removes the lab trim from the stock reference and fallback. Three
 missing-worker trials matched the unattenuated stock fingerprint after
 staging compensation. The transition now limits the held sample against
@@ -1387,7 +1387,7 @@ Apple Music latency is measured here.
 
 ### 2026-12-15 · Paced headphone effect test
 
-The [RoomLab client](product/effect/spatial/framework/paced.cpp) opened
+The [RoomLab client](../product/effect/spatial/framework/paced.cpp) opened
 the effect directly at 48 kHz and delivered 960 frames every 20 ms.
 The first test thread overflowed its default stack during Oplus room
 model initialization. A fresh emulator using a 4 MiB client stack
@@ -1430,7 +1430,7 @@ before the pulse confirmed the probe rejected delayed stock despite
 its peak at 1,696. All 1,423,488 samples checked after the fade matched.
 The next play passed with 1,518 native hops and a valid pulse.
 
-The [960-frame benchmark](product/effect/spatial/README.md#measuring-the-relay)
+The [960-frame benchmark](../product/effect/spatial/README.md#measuring-the-relay)
 uses a 4,096-frame emulator sink. The table excludes 20 ms of test
 staging and downstream latency. The Oppo's idle speaker configuration
 showed 960 frames. Headphone configuration, sustained timing, playback
@@ -1438,15 +1438,15 @@ volume and Apple Music through the new worker remain unverified.
 
 ### 2026-12-14 · Decoder and activation
 
-- [A separate default9 service](product/isolated/DEFAULT9.md) worked in a
+- [A separate default9 service](../product/isolated/DEFAULT9.md) worked in a
   cold-boot emulator image. A late manifest mount and soft reboot did not
   establish the same registration on the Oppo. The working module adds the
   decoder to the existing software Codec2 store.
-- [Oppo playback](evidence/oppo-live/) confirmed the Apple Music Spatial
+- [Oppo playback](../evidence/oppo-live/) confirmed the Apple Music Spatial
   Audio switch, Atmos badge and multichannel decoder output.
-  [Activation checks](evidence/oppo-auto/) covered temporary KernelSU root,
+  [Activation checks](../evidence/oppo-auto/) covered temporary KernelSU root,
   Magic Mount RS and a soft reboot. Keep the firmware checks and
-  [recovery procedure](evidence/oppo-live/README.md#state-and-recovery).
+  [recovery procedure](../evidence/oppo-live/README.md#state-and-recovery).
 
 ### 2026-12-15 · Studio and playback
 
@@ -1458,24 +1458,24 @@ volume and Apple Music through the new worker remain unverified.
 
 ### 2026-12-15 · Xiaomi processing and independent rendering
 
-- [Native effect tests](product/effect/dap/README.md) found that the Xiaomi
+- [Native effect tests](../product/effect/dap/README.md) found that the Xiaomi
   17 Ultra passed the software check. All eight Oppo requests failed it and
   produced identical output across profiles within each layout. Connecting
   the native service on the emulator did not resolve the check. For hardware
   offload, none of the six Xiaomi DSP mappings resolved on the tested Oppo
   configurations.
-- [AIDL worker and audio bridge](product/effect/spatial/README.md) passed
+- [AIDL worker and audio bridge](../product/effect/spatial/README.md) passed
   silent tests on the Oppo with the original reference renderer. Each layout
   completed 300 remote blocks. Forced disconnect after 80 blocks verified
   203,328 fallback samples per layout. No physical output stream opened.
-- The [independent profile model](product/effect/spatial/profiles/README.md)
+- The [independent profile model](../product/effect/spatial/profiles/README.md)
   uses 24 synthetic Xiaomi captures. Dynamic (Auto) and Movie produced
   byte-identical results on these signals and share a model. Automatic
   content classification remains unverified.
 
 ### 2026-12-15 · Exact vendor reproduction
 
-- Reversing the [DAP profile experiment](product/effect/dap/README.md)
+- Reversing the [DAP profile experiment](../product/effect/dap/README.md)
   identified two blockers. `DlbGenClass2::check()` decrypts four property/value
   pairs and passes with one match; the result reaches `Dap2Process::init()`,
   which disables all profile processing when it fails. The software spatializer
@@ -1581,7 +1581,7 @@ The exact vendor path reproduces the captures without these errors.
 
 ### 2026-12-15 · Latency and parallel fallback
 
-The [timing lab](product/effect/spatial/README.md#parallel-return-and-timing-lab)
+The [timing lab](../product/effect/spatial/README.md#parallel-return-and-timing-lab)
 now compares synthetic 7.1.4 processing against an isolated Oplus headphone
 render. Apple Music still uses the original phone route.
 
@@ -1614,7 +1614,7 @@ output or system route change was performed on the Oppo.
 
 RoomLab boots a disposable copy of Android 17 with the 22 Oppo room files.
 The emulator and phone produced byte-identical stock responses. The
-[dual-renderer test](product/effect/spatial/README.md#concurrent-stock-and-vendor-rendering)
+[dual-renderer test](../product/effect/spatial/README.md#concurrent-stock-and-vendor-rendering)
 feeds both effects from the source callback and uses the saved return only
 to check results.
 
@@ -1639,7 +1639,7 @@ Phone system playback, DRM and volume remain unchanged.
 
 ### 2026-12-15 · Private Android effect endpoint
 
-The [V3 endpoint](product/effect/spatial/README.md#private-aidl-endpoint)
+The [V3 endpoint](../product/effect/spatial/README.md#private-aidl-endpoint)
 now accepts 48 kHz 7.1.4 float input through Android effect queues and
 returns stereo. The stock path uses a 16-slot ring. A six-minute host
 simulation covered 2,250 wraps and rejected a stalled worker's stale slot.
@@ -1669,7 +1669,7 @@ step is a disposable Android effect factory and a framework playback test.
 ### 2026-12-15 · Android framework headphone routing
 
 The disposable Android 17 RoomLab AVD now runs the
-[framework benchmark](product/effect/spatial/README.md#android-framework-benchmark).
+[framework benchmark](../product/effect/spatial/README.md#android-framework-benchmark).
 The public AudioTrack source supplies synthetic 48 kHz 7.1.4. Android selects
 the binaural spatializer on a simulated wired connection. The fixed-position
 adapter declines sensor updates after the unwrapped effect crashed on one.
