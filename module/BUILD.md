@@ -8,7 +8,7 @@ Prepare a private `INPUTS` directory with the Android 17 r1 files `media/codec2/
 
 ```sh
 OUT=$(mktemp -d)
-bash product/software/build_service.sh "$LAB" "$COMMON" "$INPUTS" "$OUT/mediaswcodec" CPH2841_17
+bash product/software/build_service.sh "$LAB" "$COMMON" "$INPUTS" "$OUT/mediaswcodec" FIND_X9_ULTRA_17
 bash product/software/build_dms_lab.sh "$OUT/adapter"
 cp "$OUT/adapter/quiet/libdmshal.so" "$OUT/"
 bash runtime/build-discovery.sh "$OUT"
@@ -18,7 +18,7 @@ cp build/compat/compat "$OUT/"
 bash product/effect/build.sh "$EQ" "$COMMON" "$EQ/sys" tx
 cp "$EQ/libatmoseqlab.so" "$OUT/"
 bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" "$OUT/libstudiolfe.so" "$SRC/libswspatializeraidl.so"
-python3 -B module/make_kit.py "$OUT" "$OUT/builder.zip"
+python3 -B module/make_kit.py "$OUT" "$OUT/AtmosBuilder-Find-X9-Ultra-1.5.1.zip"
 ```
 
-The kit builder checks all six generated artifacts against their pinned hashes. Follow the [kit guide](README.md) to supply firmware inputs and generate the private `Dolby-Atmos-CPH2841.zip`.
+The kit builder checks all six generated artifacts against their pinned hashes. Follow the [kit guide](README.md) to supply the donor ROM and generate the private `Dolby-Atmos-Find-X9-Ultra.zip`.

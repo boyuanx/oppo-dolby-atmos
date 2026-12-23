@@ -61,11 +61,11 @@ done
 
 5. Run `python3 runtime/check_pcm.py "$LAB"` on the collected output files. For discovery, [Probe.java](Probe.java) uses the same public MediaCodecList and AudioTrack checks as the phone test. The [factory-only C test](factory.c) can independently check loading without using any C++ interface.
 
-## CPH2841 post-reboot check
+## Find X9 Ultra post-reboot check
 
-The [host helper](oppo_refresh.py) is for the combined module on CPH2841 running ColorOS 17.x. After temporary root and the KernelSU soft reboot, wait for Android to finish startup. Use the [discovery build prerequisites](build-discovery.sh) and an authorized ADB connection. From the repository root run `python3 -B runtime/oppo_refresh.py SERIAL` with the Oppo's ADB serial.
+The [host helper](oppo_refresh.py) is for the combined module on CPH2841 or PMA110 running ColorOS 17.x. After temporary root and the KernelSU soft reboot, wait for Android to finish startup. Use the [discovery build prerequisites](build-discovery.sh) and an authorized ADB connection. From the repository root run `python3 -B runtime/oppo_refresh.py SERIAL` with the Oppo's ADB serial.
 
-The helper requires module 0.28’s `mounted_payload` hook. It uses the installed decoder checks to validate the active APEX, library interfaces, mounted files and running service. It uses the existing short-lived discovery probe and removes its temporary files. It reports public AAC and JOC readiness or the next stale service. It does not test Apple Music playback.
+The helper requires the combined module’s `mounted_payload` hook. It uses the installed decoder checks to validate the active APEX, library interfaces, mounted files and running service. It uses the existing short-lived discovery probe and removes its temporary files. It reports public AAC and JOC readiness or the next stale service. It does not test Apple Music playback.
 
 The optional `--apply` flag allows a single conditional recovery pass while idle. Save work and stop playback, recording and calls first. A restart can interrupt media clients. If the verified module is mounted but the original service remains loaded, the helper requests a codec restart, checks again, then requests a registry restart only if JOC is still missing. ColorOS may restart the codec again with the registry. The helper takes the decoder activation lock and repeats the service and compatibility checks. It uses the same idle check as Action, so active playback, recording threads or an ambiguous report stop the restart. The check cannot exclude audio starting between sampling and restart.
 

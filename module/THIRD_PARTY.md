@@ -1,6 +1,6 @@
 # Studio builder notices
 
-[Studio source and build instructions](https://github.com/boyuanx/oppo-dolby-atmos/tree/v1.5.0) are available under the terms in LICENSE and NOTICE.md.
+[Studio source and build instructions](https://github.com/boyuanx/oppo-dolby-atmos/tree/v1.5.1) are available under the terms in LICENSE and NOTICE.md.
 
 The compiled Studio EQ and bt14 adapter include the TxDolby stereo processor from revision `2d35615060f9986a2774dcaf17df19605c956d01`, with Studio's workspace and bass changes. The author has authorized inclusion of the compiled processor in this builder. The project's MPL grant applies to the original Studio code.
 

@@ -102,7 +102,7 @@ adb shell 'su -mm -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
 adb shell 'su -mm -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
 ```
 
-Install one Studio lab ZIP in KernelSU. The installer requires CPH2841 with
+Install one Studio lab ZIP in KernelSU. The installer requires CPH2841 or PMA110 with
 ColorOS 17 and enforcing SELinux. It verifies the checker and payload hashes
 and stages the module without restarting audio. On a temporary-root phone,
 wait until the old monitor exits, update the files in

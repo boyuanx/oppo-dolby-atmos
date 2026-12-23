@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4) with live IEQ</strong> &nbsp;·&nbsp; <strong>Settings</strong></sub>
 </p>
 
-[Studio 1.5.0 changelog](CHANGELOG.md)
+[Release 1.5.1 changelog](CHANGELOG.md)
 
 ## Tune your music with Studio
 
@@ -32,7 +32,7 @@ Studio switches presets as you listen. When an Atmos song ends and a stereo trac
 
 ## Before you install
 
-Use the module on an **OPPO Find X9 Ultra (CPH2841)** running **ColorOS 17.x**. It [checks the phone’s codec and audio interfaces](module/README.md#check-compatibility), so the software codec APEX version can differ from the one below.
+Use the same builder for the **OPPO Find X9 Ultra** global (**CPH2841**) and China (**PMA110**) models running **ColorOS 17.x**. The module [checks the phone’s codec and audio interfaces](module/README.md#check-compatibility), so the software codec APEX version can differ from the one below.
 
 | Component | Tested version |
 | --- | --- |
@@ -41,21 +41,21 @@ Use the module on an **OPPO Find X9 Ultra (CPH2841)** running **ColorOS 17.x**. 
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 | Apple Music | 7.0.3 |
 
-[See the decoding, EQ and Apple Music test results](product/effect/LAB.md#combined-module-028).
+[Module 0.29 phone tests](product/effect/LAB.md#combined-module-029) · [Apple Music tests with module 0.28](product/effect/LAB.md#combined-module-028)
 
 > [!WARNING]
 > **Disable the module before updating your firmware or software codec APEX.** See the [recovery guide](module/README.md#recovery).
 
 ## Get started
 
-1. If you want Studio controls, install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.0/Studio-1.5.0.apk), grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
-2. Download the [offline builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.0/AtmosBuilder-CPH2841-1.5.0.zip) and [save your stock codec XML](module/README.md#build-the-module-zip). Extract the kit on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
+1. If you want Studio controls, install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk), grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
+2. Extract the [1.5.1 builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/AtmosBuilder-Find-X9-Ultra-1.5.1.zip) on macOS or Linux. [Install the build tools](module/README.md#build-the-module-zip) and run the command below with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM. The module reads your phone’s codec XML during installation.
 
 ```sh
-python3 build_modules.py /path/to/rom.zip stock.xml modules
+python3 build_modules.py /path/to/rom.zip
 ```
 
-3. Install `modules/Dolby-Atmos-CPH2841.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra**. Keep the ZIP private because it contains donor files.
+3. Install the ZIP in `modules/` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra**. Keep the ZIP private because it contains donor files.
 4. [Activate the module](module/README.md#activate) and check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. Studio labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
 
 <details>

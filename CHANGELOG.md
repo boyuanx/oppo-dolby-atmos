@@ -2,6 +2,14 @@
 
 [Earlier development and device tests](docs/PROGRESS.md)
 
+## 1.5.1 (2026-12-23)
+
+- Build combined module 0.29 with `python3 build_modules.py /path/to/rom.zip`. The [offline builder](module/README.md#build-the-module-zip) needs only the donor ROM. The installer generates the codec XML from the phone’s active software codec APEX.
+- Decoder 1.4 and Studio now accept CPH2841 and PMA110 on ColorOS 17.x. Both models use the same interface and recovery checks.
+- The signed Studio 1.5.0 APK (version code 75), Studio EQ 0.26 and bt14 are unchanged. If you already have Studio 1.5.0, update only the module.
+
+[CPH2841 phone tests](product/effect/LAB.md#combined-module-029) confirmed AAC and Atmos decoding, stereo and 7.1.4 EQ, and repeat activation without a reboot.
+
 ## 1.5.0 (2026-12-23)
 
 - Install Studio 1.5.0 (version code 75) before activating combined module 0.28 with decoder 1.3, Studio EQ 0.26 and bt14.
