@@ -2,6 +2,24 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Combined module 0.28
+
+On 2026-12-23, the OPPO Find X9 Ultra on CPH2841_17.0.1.200(EX01) moved from module 0.27 to 0.28 with decoder 1.3, Studio EQ 0.26 and bt14. The boot ID stayed the same. The release-signed test APK still reported 1.4.0 (74). The 1.5.0 (75) APK has identical app code and resources. Only the manifest and signing metadata changed. The release builder reproduced the tested module ZIP byte for byte.
+
+The compatibility checker accepted the factory (371018040) and active (372042380) codec APEX snapshots. Playback used only the active package. The unchanged decoder binaries kept their mounts. The first read-only XML remount failed. After removing that mount, the retry with explicit source and destination paths succeeded. All 41 installed files matched the ZIP. A second **Action** left the codec, media, audio server and HAL PIDs unchanged. The decoder reported `ready` and Studio reported `spatial-active`.
+
+| Phone check | Result |
+| --- | --- |
+| AAC-LC and Dolby Digital Plus JOC | Both reached end of stream and matched the [reference PCM hashes](../../evidence/oppo-live/short-clear/public.jsonl). AAC produced 385,024 bytes and 100 JOC access units produced 600,572 bytes. Direct encoded playback was unavailable on this route. |
+| Silent stereo at 48 kHz | 62 edits, 5/10/31-band modes and Dolby Mobile passed. Processed blocks advanced from 0 to 11 to 103. |
+| Silent 7.1.4 at 48 kHz | 372 edits and 5/10/31-band modes passed with channel mask `0x2d63f`. Blocks advanced from 0 to 24 to 87. |
+| Isolated renderer | All eight profiles ran on simulated speaker and headphone routes. The four IEQ profiles returned valid gains on all 175 reads per run. The other four kept IEQ off. |
+| Apple Music on the phone speaker | Studio showed **7.1.4** and **Dolby · Standard**. At 1/160 media volume the block counter advanced from 427 to 671. All 80 reads returned valid 20-band IEQ data, with 79 distinct curves and 80 distinct meter readings. Ten channels showed activity during this excerpt. |
+
+Screen captures confirmed visible movement of the curve and meters. The smoothing and notification tests also passed against the installed APK. At zero media volume the block counter stopped advancing, leaving stale data. Playback was paused and media volume restored to zero after the test.
+
+This was an in-place update under temporary KernelSU root. Fresh installation, boot activation, other firmware builds and physical headphone playback were outside this run.
+
 ## Combined module 0.27
 
 On 2026-12-23, the OPPO Find X9 Ultra running CPH2841_17.0.1.200(EX01) and software codec APEX 372042380 switched from separate modules to the combined decoder 1.2, Studio EQ 0.26 and bt13 spatializer. The boot ID was unchanged. This was a manual hot-swap with temporary root. It did not exercise a fresh KernelSU install or the boot hooks.
