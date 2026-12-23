@@ -1,14 +1,10 @@
-# Studio boot installation
+# Standalone Studio lab modules
 
-This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
-The base package installs the Studio 0.26 EQ effect. The combined package
-adds the tested system spatializer and its recovery monitor. Both use the
-same module ID and work alongside the separate Atmos decoder module. Use
-the [matching Studio companion](../../../companion/README.md) for profile controls.
+These KernelSU lab packages install the Studio 0.26 EQ effect. The spatializer package adds the system spatializer and recovery monitor. Both use the `atmos_studio_eq` module ID, which is also used by the [combined Dolby Atmos module](../../../module/README.md). The lab packages were tested on CPH2841_17.0.1.200(EX01). Use the [matching Studio companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
-For the released bt13 package, use the [one-command builder](../../../module/README.md). The steps below are for developers building a separate package from local artifacts.
+For the standard decoder and Studio bt13 package, use the [offline builder](../../../module/README.md). The steps below build a standalone Studio lab ZIP from local artifacts.
 
 Run the following command from the repository root with the verified local
 Studio kit. The builder refuses to overwrite an existing ZIP.
@@ -18,7 +14,7 @@ python3 -B product/effect/studio_module/build_zip.py \
   build/AtmosEQ-0.26-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
 ```
 
-For the combined lab package append `--spatial "$SRC"` and choose a fresh
+For the spatializer lab package append `--spatial "$SRC"` and choose a fresh
 output filename. The builder accepts only the eight files from the exact
 [phone trial](../spatial/README.md#system-spatializer-trial), checks the
 manifest digest and omits all unrelated files. The existing local library
@@ -74,7 +70,7 @@ select the downstream Mobile processor.
 For the offline test, compile [upmix_probe.cpp](../spatial/upmix_probe.cpp)
 with the compiler and link arguments for the [DAP probe](../dap/run.sh).
 Run it from a private, audio-disabled Android 17 ARM64 emulator directory
-containing the combined ZIP's spatial files and the lab's AIDL and libxml2
+containing the spatializer ZIP's spatial files and the lab's AIDL and libxml2
 dependencies with `LD_LIBRARY_PATH` set to that directory. It opens the
 adapter locally and never registers an effect. At 48 kHz with 480-frame
 blocks, the left-only fixture gave a right peak of 0.00491 on upmix with
@@ -84,12 +80,19 @@ without the upstream TxDolby insert or a physical output.
 
 ## Installation and status
 
-**Update Studio before activating a new adapter.** Pair Studio 1.3.0
+**Update Studio before activating a new adapter.** Pair Studio 1.4.0
 with the bt13 ZIP. The app still supports bt12. The 1.1.0 release uses bt11 for both. The new app also recognizes bt10 for native
 Atmos Live EQ and bt7 through bt9 for channel meters. Older apps that do
 not recognize the new digest disable explicit headphone routing hints.
 
-For updates, follow the [upgrade steps](../../../module/README.md#upgrading-studio) to clear any active overlays first. Install one Studio ZIP in KernelSU. The installer stages the module and verifies
+Before replacing a standalone lab package, turn off Studio and stop playback, calls and recording. Roll back the active spatializer, then the EQ, with the corresponding installed scripts from the KernelSU master mount namespace. Wait for `stock-restored` after each layer and wait for the old monitor to exit before replacing the files. Skip the spatializer rollback for an EQ-only package.
+
+```sh
+adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
+adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
+```
+
+Install one Studio lab ZIP in KernelSU. The installer stages the module and verifies
 firmware, SELinux and payload hashes. It does not restart audio during
 installation. Follow KernelSU's activation workflow. With temporary root,
 a cold boot can leave KernelSU inactive until temporary root is restored
@@ -104,7 +107,7 @@ The module writes its last result to `/data/adb/modules/atmos_studio_eq/status`.
 | --- | --- |
 | `staged` | Installed and awaiting activation |
 | `ready`, `already-active` | EQ-only package verified Studio and DynamicsProcessing |
-| `spatial-active` | The combined package verified the spatializer and started monitoring |
+| `spatial-active` | The module verified the spatializer and started monitoring |
 | `spatial-inactive` | Monitoring ended after rollback or removal of the trial |
 | `studio-only-retry-required` | Studio is available. The optional effect needs a manual retry |
 | `stale-overlay` | The mounted spatializer came from other module files. Roll it back, then use Action |

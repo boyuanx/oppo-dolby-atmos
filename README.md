@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4)</strong> &nbsp;·&nbsp; <strong>Settings</strong></sub>
 </p>
 
-[Studio 1.3.0 changelog](CHANGELOG.md)
+[Studio 1.4.0 changelog](CHANGELOG.md)
 
 Emulator previews use simulated playback, sample meter levels and replayed Dolby EQ readings.
 
@@ -36,7 +36,7 @@ The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [re
 
 ## Before you install
 
-This port targets the **OPPO Find X9 Ultra (CPH2841)** running Android 17. Check your firmware and software codec APEX against the versions below. The decoder module stops if the build doesn’t match.
+This port targets the **OPPO Find X9 Ultra (CPH2841)** on ColorOS 17.x. The module checks the model and major firmware version, software codec APEX version and pinned files. Other ColorOS 17.x firmware builds are untested.
 
 | Component | Tested version |
 | --- | --- |
@@ -45,24 +45,22 @@ This port targets the **OPPO Find X9 Ultra (CPH2841)** running Android 17. Check
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 | Apple Music | 7.0.3 |
 
-The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on the phone](PROGRESS.md). Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto are still unverified.
+The [combined module passed decoding and silent EQ tests](product/effect/LAB.md#combined-module-027) after a live update without rebooting. Boot activation remains untested. [Earlier builds](PROGRESS.md) were tested with the speaker, Bluetooth A2DP and a USB-C headset. Wired analog headphones, Bluetooth LE Audio, generic USB DACs and Android Auto are still unverified.
 
 > [!WARNING]
-> **Disable the decoder module before updating your firmware or software codec APEX.** See the [post-reboot check](runtime/README.md#cph2841-post-reboot-check) and [recovery guide](evidence/oppo-live/README.md#state-and-recovery).
+> **Disable the module before updating your firmware or software codec APEX.** See the [recovery guide](module/README.md#recovery).
 
 ## Get started
 
-Already running Studio with bt12? Install the [signed APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.3.0/Studio-1.3.0.apk) first, then [upgrade the Studio module](module/README.md#upgrading-studio) to bt13.
-
-1. Download the signed Studio APK and the offline builder from the [1.3.0 release](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.3.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
-2. [Follow the installation guide](module/README.md) to save your stock codec XML. Extract the builder on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
+1. If you want Studio controls, install the [signed Studio 1.4.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.4.0/Studio-1.4.0.apk), grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
+2. Download the [offline builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.4.0/AtmosBuilder-CPH2841-1.4.0.zip) and [save your stock codec XML](module/README.md#build-the-module-zip). Extract the kit on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
 
 ```sh
 python3 build_modules.py /path/to/rom.zip stock.xml modules
 ```
 
-3. Install the two generated ZIPs in KernelSU. Keep them private because they contain donor files. If your current decoder already works, keep it and update just the app and Studio module.
-4. Check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. The app labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
+3. Install `modules/Dolby-Atmos-CPH2841.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra**. Keep the ZIP private because it contains donor files.
+4. [Activate the module](module/README.md#activate) and check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. Studio labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
 
 <details>
 <summary>Developer guides and offline tests</summary>

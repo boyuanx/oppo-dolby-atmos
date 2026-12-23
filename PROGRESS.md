@@ -1,6 +1,10 @@
 # Project progress
 
-## Resume here · 2026-12-18 · Studio 0.30.4 & Studio-bt4.zip USB-C support
+## 2026-12-23 · Combined module 0.27
+
+The combined module replaced the two active modules without a reboot. [Phone results](product/effect/LAB.md#combined-module-027) cover decoding, silent EQ and repeat activation. A fresh boot remains untested. See the [current installation guide](module/README.md).
+
+## 2026-12-18 · Studio 0.30.4 & Studio-bt4.zip USB-C support
 
 **Studio 0.30.4 (`versionCode=48`) and `build/Studio-bt4.zip` (`libstudiolfe.so`
 SHA-256 `9677ec88f7957bc857d6bc50b50d4845e7b2cb120f9ed5a39519276ffe8c703d`) are

@@ -8,7 +8,7 @@ Prepare a private `INPUTS` directory with the Android 17 r1 files `media/codec2/
 
 ```sh
 OUT=$(mktemp -d)
-bash product/software/build_service.sh "$LAB" "$COMMON" "$INPUTS" "$OUT/mediaswcodec" CPH2841_17.0.1.200
+bash product/software/build_service.sh "$LAB" "$COMMON" "$INPUTS" "$OUT/mediaswcodec" CPH2841_17
 bash product/software/build_dms_lab.sh "$OUT/adapter"
 cp "$OUT/adapter/quiet/libdmshal.so" "$OUT/"
 bash runtime/build-discovery.sh "$OUT"
@@ -19,4 +19,4 @@ bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" "$OUT/libstudiolfe.so" 
 python3 -B module/make_kit.py "$OUT" "$OUT/builder.zip"
 ```
 
-The kit builder checks all five generated artifacts against the tested hashes. Follow the [kit guide](README.md) to supply firmware inputs and generate both private ZIPs.
+The kit builder checks all five generated artifacts against their pinned hashes. Follow the [kit guide](README.md) to supply firmware inputs and generate the private `Dolby-Atmos-CPH2841.zip`.
