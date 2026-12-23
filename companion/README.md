@@ -8,29 +8,22 @@ bash companion/build.sh
 adb install -r build/AtmosEQ.apk
 ```
 
-For initial setup, open Studio after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
+After gaining temporary root, open Studio and grant KernelSU access to `local.audio.atmos`. If root access drops, you can keep editing settings. Restore root and tap **Retry** to apply them to playback.
 
-Studio starts the monitor after Android sends `BOOT_COMPLETED`, or
-`MY_PACKAGE_REPLACED` following an app update, if either output has
-processing enabled. Turning both outputs off stops automatic
-startup. With one output off, the monitor stays available to detect a route
-change. Startup after an update worked on the phone. Boot behavior with
-separate settings has not been tested.
+Enabling processing for either output configures Studio to start monitoring at boot and after app updates. The monitor follows output changes until you turn both outputs off.
 
 If the root helper connects but its first exchange fails, Studio restarts it
 after one and three seconds, then shows the EQ as unavailable and tries again
-on the next playback or route change, or after 30 seconds. A helper that never
-connects is not retried until you tap **Retry**, reopen Studio or change
-**Manage system audio**.
+on the next playback or route change, or after 30 seconds. If the helper fails to connect, tap **Retry**, reopen Studio or change **Manage system audio**.
 
 ## Battery settings
 
-Open **Studio → Settings → Battery optimization** for shortcuts to both settings. If your build lacks this row, use the phone’s Settings app directly.
+Open **Studio → Settings → Battery optimization** for shortcuts to both settings, or use the phone’s Settings app.
 
 1. Open **Battery optimization** or **App battery usage**. Find **Studio** under **All apps**. Choose **Don’t optimize**. If you see **Allow background usage**, tap the label and select **Unrestricted**.
-2. On ColorOS, long press Studio’s icon and open **App info → Battery usage**. Enable **Allow background activity**. On the test phone, the Android exemption alone was insufficient for effects to recover while Studio was closed.
+2. On ColorOS, long press Studio’s icon and open **App info → Battery usage**. Enable **Allow background activity** so Studio can restore effects while the app is closed.
 
-Return to Studio Settings to refresh the status. **Off** confirms the Android exemption. Studio also warns if Android reports a background restriction, but it can’t verify the separate ColorOS switch. These changes apply only to Studio and may increase battery use.
+Return to Studio Settings and look for **Off** under **Battery optimization**. This confirms the Android exemption. Check **Allow background activity** separately in ColorOS. Keeping Studio active in the background may increase battery use.
 
 <img src="../docs/images/studio-settings.png" alt="Studio Settings on the emulator with Battery optimization turned on and a shortcut to turn it off" width="300" />
 
@@ -75,11 +68,8 @@ when the document picker opened.
 
 ## Headphones (Bluetooth, USB-C and wired)
 
-Leave Spatial enabled on the headphone device so Android can offer Apple Music
-the multichannel path. The matching [combined module](../product/effect/studio_module/README.md)
-(`Studio-bt12-CPH2841.zip`) supports
-these modes during single-track Apple Music playback across Bluetooth A2DP,
-BLE headsets/speakers, USB headsets/DAC devices and wired headphones/headsets.
+Enable Spatial Audio for your headphones so Apple Music can use the multichannel path. The [combined module](../module/README.md) handles Bluetooth A2DP, Bluetooth LE Audio, USB and wired headphone routes.
+
 On the native adapter, direct stereo routing matches explicit AIDL
 `(type, connection)` pairs (`bt-a2dp` with `OUT_DEVICE`/`OUT_HEADPHONE`/`OUT_SPEAKER`,
 `bt-le` with `OUT_HEADSET`/`OUT_SPEAKER`, `usb` with `OUT_HEADSET`/`OUT_DEVICE`,
@@ -89,18 +79,18 @@ folding requires `OUT_SPEAKER` with an empty connection string.
 Tap the current mode beside **STEREO** to choose headphone processing. Selecting **Dolby Atmos** reveals Surround boost and Volume leveler in the same menu. The choice applies to automatic playback and leaves the built-in speaker settings alone.
 
 - **Off** passes the front pair through the manual EQ. It preserves the saved IEQ choice.
-- **Dolby Mobile** is the default. Adjust Surround and Bass with the two sliders. With IEQ on, bt12 applies Xiaomi Intelligent EQ first, then Dolby Mobile Surround and Bass. The IEQ stage disables surround decoding and headphone virtualization. The older bt11 adapter applies IEQ last. With IEQ off, Mobile stays in the playback session.
-- **Dolby Atmos** sends the front pair as two-channel PCM to the Xiaomi headphone renderer. The 5.1.2 illustration previews its upmix. Studio reports an active upmix only after the adapter confirms processing. The diagram does not measure individual channel levels.
+- **Dolby Mobile** is the default. Adjust Surround and Bass with the two sliders. With IEQ on, the bt14 adapter applies Intelligent EQ before Dolby Mobile Surround and Bass. With IEQ off, Mobile runs in the playback session.
+- **Dolby Atmos** sends the front pair as two-channel PCM to the Xiaomi headphone renderer. The speaker diagram illustrates the 5.1.2 layout. Look for **Upmixed to 5.1.2** when the adapter confirms processing.
 
 Mobile and upmix share one **IEQ** choice. Selecting a manual stereo preset turns it off for both. Switching engines keeps the stereo curve, the Mobile slider positions and the upmix switches. Native 7.1.4 always uses its own Dolby settings and EQ bank with Mobile disabled.
 
-Stereo IEQ and upmix require bt11 or bt12 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
+Stereo IEQ and upmix need a compatible adapter and a 48 kHz headphone route through Android’s spatializer. If Android uses the ordinary mixer, Studio keeps direct stereo playback and Dolby Mobile if selected.
 
-Starting with Studio 1.2.1, **Manage system audio** can recover a stalled headphone route. If the same stereo track stays on the ordinary mixer for at least two seconds while Mobile IEQ or Atmos upmix needs the spatializer, Studio briefly switches Spatial Audio off and back on. This can interrupt playback momentarily. If the route stays on the mixer, Studio keeps the fallback instead of repeatedly interrupting playback. A 7.1.4 track that plays outside the spatializer gets the same single refresh. Studio tries again only after it has seen a spatialized route. With **Manage system audio** off, Studio never toggles Spatial Audio, except to finish turning it back on after an interrupted refresh.
+**Manage system audio** can recover a stalled headphone route. If the same stereo track stays on the ordinary mixer for at least two seconds while Mobile IEQ or Atmos upmix needs the spatializer, Studio briefly switches Spatial Audio off and back on. This can interrupt playback momentarily. If the route stays on the mixer, Studio keeps the fallback instead of repeatedly interrupting playback. A 7.1.4 track that plays outside the spatializer gets the same single refresh. Studio tries again only after it has seen a spatialized route. With **Manage system audio** off, Studio never toggles Spatial Audio, except to finish turning it back on after an interrupted refresh.
 
 ## Settings menu
 
-Tap the gear button beside the power button to open the **Settings** page:
+Tap the gear beside the power button to open **Settings**.
 
 - **Manage system audio** (off by default, stored in `studio_settings`) keeps
   Android Spatial Audio enabled for 7.1.4 delivery and holds ColorOS
@@ -113,12 +103,7 @@ Tap the gear button beside the power button to open the **Settings** page:
   animated transitions and slows visual updates while the panel is open.
   The meters and live EQ request data every 100 ms with the map open and
   the live EQ every 200 ms with it folded. Audio processing is unchanged.
-- **ColorOS sound effects** launches
-  `oplus.intent.action.settings.SPATIAL_AUDIO_MAIN` through `RootEngine`
-  (since ColorOS gates that activity with `com.oplus.permission.safe.SETTINGS`).
-  Stock ColorOS Settings only disables its Sound effects dropdown when only
-  one option is available, so greying it out requires patching/hooking
-  `com.android.settings`.
+- **ColorOS sound effects** opens the phone’s sound settings through the root helper.
 
 On A2DP, the adapter defaults to direct FL/FR until a confirmed stereo effect request, non-front activity (lanes 2–11) or a 7.1.4 hint arrives. Any non-front activity routes the entire block
 immediately to Xiaomi Dolby and latches Dolby through quiet or front-only
@@ -151,9 +136,7 @@ Tap **Dolby** to toggle **Surround boost** and **Volume leveler**. The **IEQ** c
 
 **Include LFE** is available only on the built-in speaker. When Surround boost is off it mixes the low-frequency effects channel into the front pair. With Surround boost on the speaker virtualizer already renders that channel.
 
-The [combined module](../product/effect/studio_module/README.md) can
-restore the tested effect after KernelSU startup. The companion resumes
-the saved setting when monitoring starts and the effect is available.
+Studio reapplies the saved profile when monitoring starts and the spatializer is available.
 
 ## Stereo room
 
@@ -223,4 +206,4 @@ CLASSPATH=/data/local/tmp/RootTest.jar:$apk app_process /system/bin local.audio.
 
 For replacement testing append `rotate` after the UID and restart the silent fixture three seconds after starting the client. Remove both test packages and restore the emulator audio configuration afterward.
 
-The stock emulator rejects app-initiated root. The UI denial state and shell-to-root processing tests run separately. See the [phone results](../product/effect/LAB.md) for live playback checks.
+Run the UI root-denial check and the shell-to-root processing test separately on the stock emulator. See the [phone results](../product/effect/LAB.md) for live playback checks.

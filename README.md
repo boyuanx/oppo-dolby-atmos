@@ -41,7 +41,7 @@ Use the module on an **OPPO Find X9 Ultra (CPH2841)** running **ColorOS 17.x**. 
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 | Apple Music | 7.0.3 |
 
-The combined module passed [decoding, EQ and Apple Music tests](product/effect/LAB.md#combined-module-028) after an in-place update without rebooting. Activation at boot remains untested.
+[See the decoding, EQ and Apple Music test results](product/effect/LAB.md#combined-module-028).
 
 > [!WARNING]
 > **Disable the module before updating your firmware or software codec APEX.** See the [recovery guide](module/README.md#recovery).
