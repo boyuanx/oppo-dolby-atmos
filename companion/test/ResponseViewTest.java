@@ -21,6 +21,7 @@ public final class ResponseViewTest {
         liveEqScale();
         liveTrace();
         meterLevelCompensation();
+        meterSmoothing();
         peakHold();
         check(Studio.meterDelayMs(false, true, false) == 40, "Normal map cadence");
         check(Studio.meterDelayMs(false, false, false) == 120, "Normal folded cadence");
@@ -150,27 +151,57 @@ public final class ResponseViewTest {
         check(scale.update(quiet, 4500) == 3, "New session starts fresh");
     }
 
+    private static boolean frame(SpeakerMap.PeakMeter meter, long now, int elapsedMs) {
+        return meter.step(now, elapsedMs / 1000f, Studio.liveRetention(elapsedMs));
+    }
+
+    private static void meterSmoothing() {
+        SpeakerMap.PeakMeter normal = new SpeakerMap.PeakMeter();
+        SpeakerMap.PeakMeter slow = new SpeakerMap.PeakMeter();
+        ResponseView.LiveTrace trace = new ResponseView.LiveTrace();
+        short[] gains = new short[20];
+        trace.update(gains, 0);
+        gains[0] = 16;
+        trace.update(gains, 80);
+        for (int i = 1; i <= 5; i++) {
+            normal.sample(1f);
+            frame(normal, i * 16, 16);
+        }
+        slow.sample(1f);
+        frame(slow, 80, 80);
+        near(normal.bar, slow.bar, .0001f, "Same response at low power cadence");
+        near(normal.bar, trace.db[0], .0001f, "Peak bar follows Live EQ timing");
+        near(SpeakerMap.smoothLevel(1f, 0f, Studio.liveRetention(80)), 1f - trace.db[0],
+                .0001f, "RMS falls with the same time constant");
+        near(SpeakerMap.smoothLevel(.01f, 0f, Studio.liveRetention(100)), 0f, 0f,
+                "RMS settles to silence");
+    }
+
     private static void peakHold() {
         SpeakerMap.PeakMeter meter = new SpeakerMap.PeakMeter();
         meter.sample(0.9f);
         meter.sample(0.2f);
-        check(meter.step(100, 0.016f), "Transient starts animation");
-        near(meter.bar, 0.9f, 0f, "First frame reaches the peak");
-        near(meter.marker, meter.bar, 0f, "Marker starts at the bar tip");
-        meter.step(200, 0.1f);
-        check(meter.bar < meter.marker, "Bar releases while marker holds");
+        check(frame(meter, 100, 16), "Transient starts animation");
+        near(meter.bar, .1964f, .001f, "Bar eases toward the peak");
+        near(meter.marker, .9f, 0f, "Marker catches the full transient immediately");
+        frame(meter, 200, 100);
+        check(meter.bar < meter.marker, "Bar stays below held marker");
         meter.sample(0.8f);
-        meter.step(240, 0.04f);
-        near(meter.bar, 0.8f, 0f, "Lower peak lifts the bar");
-        meter.step(549, 0.1f);
+        float previous = meter.bar;
+        frame(meter, 240, 40);
+        check(meter.bar > previous && meter.bar < .8f, "Lower peak lifts the bar smoothly");
+        for (int now = 340; now <= 540; now += 100) frame(meter, now, 100);
+        check(meter.bar < previous, "Bar releases during hold");
         near(meter.marker, 0.9f, 0f, "Lower peak leaves the hold unchanged");
-        meter.step(570, 0.021f);
+        frame(meter, 570, 30);
         check(meter.marker < 0.9f && meter.marker >= meter.bar, "Marker releases after hold");
-        for (int i = 1; i <= 15; i++) meter.step(570 + i * 100, 0.1f);
-        check(!meter.step(2100, 0.03f), "Silence stops animation");
+        for (int i = 1; i <= 15; i++) frame(meter, 570 + i * 100, 100);
+        check(!frame(meter, 2100, 30), "Silence stops animation");
+        meter.sample(1f);
+        frame(meter, 2116, 16);
         meter.sample(1f);
         meter.clear();
-        check(!meter.step(2200, 0.1f), "Clearing discards pending peaks");
+        check(!frame(meter, 2200, 84), "Clearing discards pending peaks and smoothed history");
     }
 
     private static void meterLevelCompensation() {

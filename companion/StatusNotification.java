@@ -41,7 +41,7 @@ final class StatusNotification {
                         dolby == null ? "Intelligent EQ" : "Intelligent EQ  ·  " + dolby);
             }
             return new Content(title,
-                    preset + "  ·  " + (dolby == null ? (upmix ? "Pure" : "Dolby off") : dolby));
+                    preset + "  ·  " + (dolby == null ? (upmix ? "Standard" : "Dolby off") : dolby));
         }
         if (monitorState > 0) {
             if (intelligentEq) return new Content("Stereo  ·  " + output,

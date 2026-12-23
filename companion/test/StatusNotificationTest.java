@@ -49,7 +49,7 @@ public final class StatusNotificationTest {
                 "Upmixed to 5.1.2  ·  USB", "Intelligent EQ  ·  Surround · Leveler");
         check(StatusNotification.format(1, true, false, 2, false,
                 false, false, false, "Bluetooth", "Warm", true),
-                "Upmixed to 5.1.2  ·  Bluetooth", "Warm  ·  Pure");
+                "Upmixed to 5.1.2  ·  Bluetooth", "Warm  ·  Standard");
 
         check(StatusNotification.format(1, true, false, 2, true,
                 false, false, true, "Wired", "Warm", false),

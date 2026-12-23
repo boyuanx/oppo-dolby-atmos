@@ -304,7 +304,7 @@ final class ResponseView extends View {
             }
             // One time constant for both polling rates. Snap the first sample
             // and settle below a fraction of the renderer's 1/16 dB resolution.
-            float retain = available ? (float) Math.exp((lastSample - now) / 65.0) : 0f;
+            float retain = available ? liveRetention(now - lastSample) : 0f;
             boolean changed = !available;
             for (int i = 0; i < db.length; i++) {
                 float target = liveGainDb(gains[i]);

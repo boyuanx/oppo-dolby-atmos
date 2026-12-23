@@ -132,7 +132,7 @@ final class OutputSettings {
             else if (value instanceof Float) out.putFloat(key, (Float) value);
         });
         if (!spatial) {
-            // Start headphones cleanly on Pure 7.1.4 with all extra Dolby processing off.
+            // Start headphones cleanly on Standard 7.1.4 with all extra Dolby processing off.
             out.remove("spatialProfile")
                     .putBoolean("spatialToggles", true)
                     .putBoolean("spatialSurround", false)

@@ -103,19 +103,24 @@ final class SpeakerMap extends FrameLayout {
         return (preVolDb - METER_DISPLAY_FLOOR_DB) / -METER_DISPLAY_FLOOR_DB;
     }
 
+    static float smoothLevel(float current, float target, float retain) {
+        float next = target + (current - target) * retain;
+        return next < 0.003f && target <= 0.003f ? 0f : next;
+    }
+
     static final class PeakMeter {
-        private float pending;
+        private float pending, envelope;
         private long holdUntil;
         float bar, marker;
 
         void sample(float level) {
-            // Several polls can arrive before a frame. Show the highest one in full.
+            // Several polls can arrive before a frame. Keep the highest one for the tick.
             pending = Math.max(pending, level);
         }
 
-        boolean step(long now, float dt) {
-            bar = Math.max(pending, bar - 1.5f * dt);
-            if (bar < 0.003f) bar = 0f;
+        boolean step(long now, float dt, float retain) {
+            envelope = Math.max(pending, envelope - 1.5f * dt);
+            bar = smoothLevel(bar, envelope, retain);
             if (pending > 0.003f && pending >= marker) {
                 marker = pending;
                 holdUntil = now + 450;
@@ -128,7 +133,7 @@ final class SpeakerMap extends FrameLayout {
         }
 
         void clear() {
-            pending = bar = marker = 0f;
+            pending = envelope = bar = marker = 0f;
             holdUntil = 0;
         }
     }
@@ -170,13 +175,13 @@ final class SpeakerMap extends FrameLayout {
 
     private void stepMeters() {
         long now = SystemClock.uptimeMillis();
-        float dt = Math.min(0.1f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
+        long elapsedMs = Math.max(1, now - lastFrameMs);
+        float dt = Math.min(0.1f, elapsedMs / 1000f);
+        float retain = liveRetention(elapsedMs);
         lastFrameMs = now;
         if (now - lastBlocksMs > 160) {
             for (int i = 0; i < speakers.length; i++) targetRms[i] = 0f;
         }
-        float attack = 1f - (float) Math.exp(-dt / 0.025f);
-        float release = 1f - (float) Math.exp(-dt / 0.18f);
         boolean active = false;
         for (int i = 0; i < speakers.length; i++) {
             if (muted[i]) {
@@ -184,11 +189,9 @@ final class SpeakerMap extends FrameLayout {
                 continue;
             }
             float t = targetRms[i];
-            float cur = displayRms[i];
-            float next = cur + (t - cur) * (t > cur ? attack : release);
-            if (next < 0.003f && t <= 0.003f) next = 0f;
+            float next = smoothLevel(displayRms[i], t, retain);
             displayRms[i] = next;
-            if (peaks[i].step(now, dt) || next > 0.003f || t > 0.003f) active = true;
+            if (peaks[i].step(now, dt, retain) || next > 0.003f || t > 0.003f) active = true;
         }
         invalidate();
         if (!active) animating = false;

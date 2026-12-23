@@ -32,6 +32,11 @@ final class Studio {
         return !lowPower(context) && ValueAnimator.areAnimatorsEnabled();
     }
 
+    // Fraction of the previous reading retained by Live EQ and the room meters.
+    static float liveRetention(long elapsedMs) {
+        return (float) Math.exp(-elapsedMs / 65.0);
+    }
+
     static int meterDelayMs(boolean idle, boolean mapVisible, boolean lowPower) {
         if (idle) return 250;
         if (lowPower) return mapVisible ? 100 : 200;
