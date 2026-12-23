@@ -1,4 +1,4 @@
-# Studio 1.4.0
+# Studio 1.5.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -44,15 +44,17 @@ bash companion/build.sh --release /absolute/path/to/keystore alias
 
 The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
 
+New adapters advertise their supported features in a versioned ELF note. Studio uses known file hashes for older adapters that predate the note. Install Studio 1.5.0 before activating bt14.
+
 ## Dolby Live EQ
 
-With Studio 1.2.0 or later and the [bt12 adapter](../product/effect/studio_module/README.md),
+With Studio 1.2.0 or later and a [live EQ adapter](../product/effect/studio_module/README.md),
 select **IEQ** during 7.1.4 playback to see the renderer’s 20 gain
 bands from 47 Hz to 19.7 kHz. The curve includes contributions from Volume
 Leveler and Surround when active. Studio smooths each displayed band with a 65 ms
 time constant. The adaptive scale follows the original gains so it can
 respond to peaks immediately.
-Only the channel meters use playback volume compensation. Turning IEQ off restores the manual
+Studio 1.5.0 applies the same 65 ms smoothing to meter bars and speaker glow. Peak markers still follow unsmoothed levels. Only the channel meters use playback volume compensation. Turning IEQ off restores the manual
 editor and its saved band count.
 
 The graph shares the visible speaker meters’ polling cycle. Folding the room
@@ -145,7 +147,7 @@ Pro scrolls horizontally. It limits combined shared and channel adjustments to �
 
 ## Spatializer profiles
 
-Tap **Dolby** to toggle **Surround boost** and **Volume leveler**. The **IEQ** chip controls Intelligent EQ. Each combination selects one of eight tuned profiles. **Pure** leaves both popup switches off. Stereo upmix and native 7.1.4 remember separate choices. The native profile can affect other apps on the shared spatializer.
+Tap **Dolby** to toggle **Surround boost** and **Volume leveler**. The **IEQ** chip controls Intelligent EQ. Each combination selects one of eight tuned profiles. **Standard** leaves both popup switches off. Stereo upmix and native 7.1.4 remember separate choices. The native profile can affect other apps on the shared spatializer.
 
 **Include LFE** is available only on the built-in speaker. When Surround boost is off it mixes the low-frequency effects channel into the front pair. With Surround boost on the speaker virtualizer already renders that channel.
 

@@ -2,6 +2,17 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## 1.5.0 (2026-12-23)
+
+- Install Studio 1.5.0 (version code 75) before activating combined module 0.28 with decoder 1.3, Studio EQ 0.26 and bt14.
+
+- Check active codec and audio interfaces on CPH2841 ColorOS 17.x. Preserve the phone’s existing codec declarations and verify effect overlays against the files present at activation.
+- Detect new adapter features through a versioned capability record. The updated app still recognizes older adapters.
+- Smooth meter bars and speaker glow with the 65 ms response used by live EQ. Peak markers still respond immediately.
+- Rename the default Dolby profile to **Standard**. Saved choices and audio processing are unchanged.
+
+The [phone tests](product/effect/LAB.md#combined-module-028) verified AAC and Atmos decoding, stereo and 7.1.4 EQ, and live IEQ and meter movement in Apple Music without rebooting.
+
 ## 1.4.0 (2026-12-23)
 
 - Build one KernelSU ZIP for Dolby decoding, Studio EQ and the bt13 spatializer. One **Action** checks the decoder first and then Studio. Each component keeps its own status and recovery checks.

@@ -1,15 +1,19 @@
 # Standalone Studio lab modules
 
-These KernelSU lab packages install the Studio 0.26 EQ effect. The spatializer package adds the system spatializer and recovery monitor. Both use the `atmos_studio_eq` module ID, which is also used by the [combined Dolby Atmos module](../../../module/README.md). The lab packages were tested on CPH2841_17.0.1.200(EX01). Use the [matching Studio companion](../../../companion/README.md) for profile controls.
+These KernelSU lab packages install the Studio 0.26 EQ effect. The spatializer package adds the system spatializer and recovery monitor. Both use the `atmos_studio_eq` module ID, which is also used by the [combined Dolby Atmos module](../../../module/README.md). Earlier lab packages were tested on CPH2841_17.0.1.200(EX01). Use the [matching Studio companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
-For the standard decoder and Studio bt13 package, use the [offline builder](../../../module/README.md). The steps below build a standalone Studio lab ZIP from local artifacts.
+For the standard decoder and Studio bt14 package, use the [offline builder](../../../module/README.md). The steps below build a standalone Studio lab ZIP from local artifacts.
 
-Run the following command from the repository root with the verified local
-Studio kit. The builder refuses to overwrite an existing ZIP.
+Run these commands from the repository root with the verified local Studio kit
+and Android NDK 30.0.14904198. The standalone builder looks for the arm64
+`compat` checker beside `libatmoseqlab.so`, including builds with `--lfe`.
+It verifies both files and refuses to overwrite an existing ZIP.
 
 ```sh
+bash module/build_compat.sh
+cp build/compat/compat build/AtmosEQ-0.26-CPH2841/compat
 python3 -B product/effect/studio_module/build_zip.py \
   build/AtmosEQ-0.26-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
 ```
@@ -47,18 +51,23 @@ The adapter links to it so that initialization and shutdown associate each
 renderer with its own visualization state. The adapter reads gains on demand
 from the control thread. It does not replace the renderer's processing function.
 
-The adapter and companion share a SHA-256 allowlist. For bt11 through bt13 the
+The bt14 adapter declares its interface version and supported controls in a
+Studio ELF note. The companion reads this note from the mounted library and
+uses SHA-256 to recognize older adapters without a note. The ZIP builder
+still verifies the adapter digest before packaging it.
+
+For bt11 through bt14 the
 [headphone selector](../../../companion/README.md#headphones-bluetooth-usb-c-and-wired)
 uses a separate two-channel effect. The playback helper sends a short-lived
 layout hint of `0x100..0x107` for stereo upmix or `0x108` for Mobile IEQ.
 The latter selects profile 4 and disables the decoder and virtualizer after
 START. These are adapter hints. Xiaomi accepts only profile IDs 0 through 7.
 The control thread checks the active hint via `0x53545550` before reporting
-an active stereo effect. On bt13, `0` means the renderer is still starting
+an active stereo effect. On bt13 and bt14, `0` means the renderer is still starting
 and `-1` means none is available. A plain stereo hint of 2 or a native Atmos hint
 of 12 releases the second instance.
 
-On bt12 and bt13, the helper disables the session Mobile processor and sends
+On bt12 through bt14, the helper disables the session Mobile processor and sends
 `0x110 | (surround << 2) | bass` for Mobile with IEQ. The adapter runs
 profile 4 with decoding and virtualization off, then applies TxDolby to
 the stereo result. Slider changes reuse the same IEQ instance. If that
@@ -80,23 +89,32 @@ without the upstream TxDolby insert or a physical output.
 
 ## Installation and status
 
-**Update Studio before activating a new adapter.** Pair Studio 1.4.0
-with the bt13 ZIP. The app still supports bt12. The 1.1.0 release uses bt11 for both. The new app also recognizes bt10 for native
-Atmos Live EQ and bt7 through bt9 for channel meters. Older apps that do
-not recognize the new digest disable explicit headphone routing hints.
+**Update Studio before activating bt14.** Studio 1.5.0 reads the adapter’s
+ELF note. Studio 1.4.0 recognizes bt13 by digest and
+cannot enable explicit headphone routing hints on bt14. The updated app
+also recognizes bt10 for native Atmos Live EQ and bt7 through bt9 for
+channel meters.
 
 Before replacing a standalone lab package, turn off Studio and stop playback, calls and recording. Roll back the active spatializer, then the EQ, with the corresponding installed scripts from the KernelSU master mount namespace. Wait for `stock-restored` after each layer and wait for the old monitor to exit before replacing the files. Skip the spatializer rollback for an EQ-only package.
 
 ```sh
-adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
-adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
+adb shell 'su -mm -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
+adb shell 'su -mm -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
 ```
 
-Install one Studio lab ZIP in KernelSU. The installer stages the module and verifies
-firmware, SELinux and payload hashes. It does not restart audio during
-installation. Follow KernelSU's activation workflow. With temporary root,
-a cold boot can leave KernelSU inactive until temporary root is restored
-and the existing KernelSU soft reboot procedure is completed.
+Install one Studio lab ZIP in KernelSU. The installer requires CPH2841 with
+ColorOS 17 and enforcing SELinux. It verifies the checker and payload hashes
+and stages the module without restarting audio. On a temporary-root phone,
+wait until the old monitor exits, update the files in
+`/data/adb/modules/atmos_studio_eq` in place and run **Action**. A cold boot can leave KernelSU inactive.
+
+Before mounting, the module checks the running audio HAL, its mount namespace,
+the effect libraries’ required symbols and the active registrations in the
+v2 effects XML. Missing or ambiguous entries, conflicting filenames and
+unsupported XML layouts stop activation. Unrelated firmware changes can pass.
+Each layer snapshots the phone’s current files, checks its staged copy and
+verifies the restored files during rollback. Passing these checks does not
+establish playback quality on an untested firmware build.
 
 Each boot makes one attempt at boot completion. Audio must be idle and
 fully initialized. Each newly registered layer restarts audio services.
@@ -106,6 +124,7 @@ The module writes its last result to `/data/adb/modules/atmos_studio_eq/status`.
 | Status | Meaning |
 | --- | --- |
 | `staged` | Installed and awaiting activation |
+| `check-failed` | Check the platform, installed files and Action output for a compatibility failure |
 | `ready`, `already-active` | EQ-only package verified Studio and DynamicsProcessing |
 | `spatial-active` | The module verified the spatializer and started monitoring |
 | `spatial-inactive` | Monitoring ended after rollback or removal of the trial |
@@ -129,12 +148,12 @@ marker is set before each attempt. A refusal before the first mount, such as
 busy audio, clears it again unless an earlier failure had already set it.
 
 After replacing module files without a full reboot, the old overlay can stay
-mounted. Activation compares it with the installed `spatial/SHA256SUMS`,
-reports `stale-overlay` and changes nothing. Stop playback, calls and
+mounted. A spatializer with a different payload or no saved overlay snapshot
+reports `stale-overlay`. Activation leaves the existing layer in place. Stop playback, calls and
 recording, run the matching command and use **Action** again.
 
 ```sh
-adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
+adb shell 'su -mm -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
 ```
 
 See [recovery limits](../spatial/README.md#recovery-and-reboot). Status
