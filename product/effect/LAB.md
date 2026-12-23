@@ -2,6 +2,23 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Combined module 0.29
+
+On 2026-12-23, the Find X9 Ultra running `CPH2841_17.0.1.200(EX01)` received the updated module under temporary KernelSU root. The boot ID stayed the same and SELinux remained enforcing. The module combines decoder 1.4, Studio EQ 0.26 and bt14.
+
+The [1.5.1 builder](../../module/README.md#build-the-module-zip) produced byte-identical ZIPs from the Xiaomi.eu NEZHA ROM ZIP and its extracted directory. Neither build used a phone or a stock XML file. All 62 module tests passed under both sh and mksh. Simulated device tests covered PMA110 on ColorOS 17.x and rejection of other major versions.
+
+| CPH2841 check | Result |
+| --- | --- |
+| Installation | The installer hooks ran in a clean staging directory on the phone. They generated `media_codecs.xml` from the active versioned APEX. Its contents matched the working configuration byte for byte, with owner and group 1000, mode 0644 and the `system_file` SELinux label. |
+| Live update | After spatializer rollback, three changed files replaced the previous hooks in place. All 40 packaged files matched the ZIP. The existing mounts retained the identical binaries and XML. |
+| AAC-LC and Dolby Digital Plus JOC | Both reached end of stream and matched the [reference PCM hashes](../../evidence/oppo-live/short-clear/public.jsonl). AAC produced 385,024 bytes and JOC produced 600,572 bytes. Android reported direct encoded playback unavailable on this route. |
+| Silent stereo at 48 kHz | 62 EQ edits, 5/10/31-band modes and Dolby Mobile passed. Processed blocks advanced from 0 to 11 to 103. |
+| Silent 7.1.4 at 48 kHz | 372 EQ edits and 5/10/31-band modes passed with channel mask `0x2d63f`. Blocks advanced from 0 to 24 to 87. |
+| Repeat activation | **Action** returned `ready` and `spatial-active`. The spatializer verified and the codec, media server and audio server kept their PIDs. |
+
+Media volume stayed at 70/160 during the final tests. Both temporary test apps were removed.
+
 ## Combined module 0.28
 
 On 2026-12-23, the OPPO Find X9 Ultra on CPH2841_17.0.1.200(EX01) moved from module 0.27 to 0.28 with decoder 1.3, Studio EQ 0.26 and bt14. The boot ID stayed the same. The release-signed test APK still reported 1.4.0 (74). The 1.5.0 (75) APK has identical app code and resources. Only the manifest and signing metadata changed. The release builder reproduced the tested module ZIP byte for byte.

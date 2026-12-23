@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-23 · Combined module 0.29
+
+The [1.5.1 builder](../module/README.md#build-the-module-zip) takes only the donor ROM. The phone generates its codec XML during installation. [CPH2841 tests](../product/effect/LAB.md#combined-module-029) covered a live update, decoding, EQ and repeat activation. Simulated tests covered the PMA110 model check.
+
 ## 2026-12-23 · Combined module 0.27
 
 The combined module replaced the two active modules without a reboot. [Phone results](../product/effect/LAB.md#combined-module-027) cover decoding, silent EQ and repeat activation. A fresh boot remains untested. See the [current installation guide](../module/README.md).
