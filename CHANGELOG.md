@@ -2,6 +2,19 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## Unreleased
+
+Not yet tested on a phone. Install the new app before the bt13 module.
+
+- Fixed a possible audio hang after an invalid sample or a stalled spatializer. Studio now folds the 7.1.4 signal to stereo and keeps playing.
+- EQ changes are heard while you drag. Selecting stereo upmix or Intelligent EQ no longer waits for the second renderer to load.
+- Fixed a short silence when headphones move from direct stereo to Dolby and uneven bass from the upmix limiter.
+- Studio refreshes a stuck Atmos route once, only with **Manage system audio** on, instead of every 15 seconds.
+- A slow first response from the root helper no longer appears as missing KernelSU access. EQ also resumes after an app update.
+- Studio checks playback less often while nothing changes. Headroom stays correct while 7.1.4 playback is paused.
+- Added 0.1 dB steps for screen readers, on the slider and the graph.
+- Module activation recovers from an interrupted attempt, reports `stale-overlay` after an update without rollback, and shows `reboot-required` when rollback fails.
+
 ## 1.2.1 (2026-12-22)
 
 - Fixed a case where stereo playback stayed on the ordinary headphone mixer even with Spatial Audio enabled, leaving Dolby Mobile Intelligent EQ or Dolby Atmos upmix unavailable.

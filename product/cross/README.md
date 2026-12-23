@@ -36,6 +36,8 @@ repo="$PWD"
 (cd "$LAB" && shasum -a 256 -c "$repo/build/arm64/SHA256SUMS")
 ```
 
+The [fetcher](fetch.py) checks every AOSP file against [the committed hashes](../aosp.sha256), including files it finds in an existing work directory. Gitiles rebuilds its archives with new timestamps, so the list covers file contents. The hashes were computed from the published tags and matched the tags' Git object IDs. The [effect](../effect/README.md#source-build) and legacy builds use the same list.
+
 The script targets vendor SDK 36, with android-16.0.0_r4 headers. The C2 AIDL ComponentStore.h and ParamTypes.h headers also matched the Android 17 r1 copies byte for byte. The AIDL compiler generates the NDK declarations locally. The compiler uses the platform libc++ namespace for this private C++ ABI. Two builds from separate directories, including one with freshly generated headers, produced identical [hashes](../../build/arm64/SHA256SUMS). The test harness uses the release-specific ToAidl and FromAidl declarations for basic linear buffers. These builds do not replace a target Soong build.
 
 ## Repeat the isolated test

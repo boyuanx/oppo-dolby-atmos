@@ -9,7 +9,7 @@ ndk=${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/30.0.14904198}
 bin="$ndk/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-darwin-x86_64}/bin"
 args=(-std=c++20 -Wall -Werror -O2 -fno-rtti -fno-exceptions -nostdlib++
       -isystem "$eq/include" -isystem "$common/include" -include "$common/include/__config_site"
-      -Wl,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384)
+      "-Wl,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384")
 libs=("$eq/phone/android.hardware.audio.effect-V3-ndk.so" "$sys/libc++.so" "$sys/libbinder_ndk.so" -ldl -llog)
 case "$target" in
     offline) args+=(-DATMOS_OFFLINE_TEST) ;;
@@ -32,7 +32,7 @@ SUMS
                 -I"$tx/src" -c "$eq/tdas_stereo.c" -o "$eq/tdas.o"
             "$bin/llvm-ar" rcs "$eq/libtdas.a" "$eq/tdas.o"
             # Stable diagnostic paths retain the tested library layout without local build paths.
-            args+=(-DATMOS_TX -Wl,--exclude-libs,libtdas.a
+            args+=(-DATMOS_TX "-Wl,--exclude-libs,libtdas.a"
                   "-ffile-prefix-map=$eq=studio-0.21/android-17/arm64-v8a/audio/aidl/generated/headers/ndk"
                   "-ffile-prefix-map=$common=/studio-0.21/android-17/arm64-v8a/platform")
             libs+=("$eq/libtdas.a")

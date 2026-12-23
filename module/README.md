@@ -54,6 +54,17 @@ If the XML fails verification, check that it came from the versioned APEX above.
 adb shell 'su -c "cat /data/adb/modules/atmos_swcodec_trial/status /data/adb/modules/atmos_studio_eq/status"'
 ```
 
+If the decoder reports anything other than `ready`, check this table.
+
+| Decoder status | Meaning |
+| --- | --- |
+| `busy` | Audio was active. At boot the module waits briefly for Studio to finish. Use Action when idle |
+| `previous-boot-incomplete` | The previous boot stopped after the decoder files were mounted. They now stay unmounted. Use Action, then reboot to try again |
+| `retry-next-boot` | Action cleared that marker. The next boot mounts the files |
+| `incompatible`, `conflict`, `unexpected-files` | A firmware, MMRS, overlay or file check failed. Nothing was mounted |
+
+An interrupted or forced reboot during startup also counts as incomplete. A boot that completes always clears its own marker. Action prints `activation-in-progress` while another activation is running.
+
 The decoder status confirms discovery. Enable Spatial Audio in Apple Music and play a native Atmos track to verify playback. Studio should show **7.1.4**. For a stereo track on compatible headphones, choose **Dolby Atmos** beside **STEREO** and look for **Upmixed to 5.1.2**. Dolby Mobile and the stereo upmixer share an IEQ setting. Native Atmos has its own.
 
 ## Upgrading Studio
@@ -65,7 +76,7 @@ adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
 adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
 ```
 
-Wait for `stock-restored` after each active layer. Stop if a check fails. Let the old monitor exit, which can take a minute. Install the new Studio ZIP in KernelSU. On temporary-root phones with an in-place update, verify that the active module directory contains version 0.25, then use **Action** while idle. If KernelSU only staged the update, follow its activation workflow before using **Action**. Confirm `spatial-active` and turn Studio back on.
+Wait for `stock-restored` after each active layer. Stop if a check fails. Let the old monitor exit, which can take a minute. Install the new Studio ZIP in KernelSU. On temporary-root phones with an in-place update, verify that the active module directory contains version 0.25, then use **Action** while idle. If KernelSU only staged the update, follow its activation workflow before using **Action**. Confirm `spatial-active` and turn Studio back on. If Action reports `stale-overlay`, the old spatializer is still mounted. Run the first command above, then use Action again.
 
 ## Recovery
 

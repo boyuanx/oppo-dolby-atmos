@@ -10,8 +10,8 @@ import android.view.animation.PathInterpolator;
 /** The room reflects saved slider positions even when playback is paused. */
 final class StereoRoom extends View {
     private final Paint pen = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Bitmap speaker;
-    private final Drawable upmixRoom;
+    private Bitmap speaker;
+    private Drawable upmixRoom;
     private boolean upmix;
     private final Rect source = new Rect();
     private final RectF bounds = new RectF(-60, -80, 60, 100);
@@ -23,12 +23,6 @@ final class StereoRoom extends View {
 
     StereoRoom(Context context) {
         super(context);
-        String pkg = context.getPackageName();
-        setBackgroundResource(getResources().getIdentifier("stereo_room", "drawable", pkg));
-        upmixRoom = context.getDrawable(getResources().getIdentifier("monitor_room", "drawable", pkg));
-        upmixRoom.setBounds(0, 0, 420, 360);
-        speaker = BitmapFactory.decodeResource(getResources(),
-                getResources().getIdentifier("stereo_speaker", "drawable", pkg));
         setContentDescription("Stereo listening room");
         movement.setDuration(380);
         movement.setInterpolator(new PathInterpolator(.22f, .8f, .2f, 1));
@@ -44,10 +38,33 @@ final class StereoRoom extends View {
         });
     }
 
+    private int drawable(String name) {
+        return getResources().getIdentifier(name, "drawable", getContext().getPackageName());
+    }
+
+    // Decoding takes a few frames. Skip it until the room is about to be drawn.
+    void loadArtwork() {
+        if (speaker == null) {
+            setBackgroundResource(drawable("stereo_room"));
+            speaker = BitmapFactory.decodeResource(getResources(), drawable("stereo_speaker"));
+        }
+        if (upmix && upmixRoom == null) {
+            // Resources share this bitmap with SpeakerMap.
+            upmixRoom = getContext().getDrawable(drawable("monitor_room"));
+            upmixRoom.setBounds(0, 0, 420, 360);
+        }
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (visible) loadArtwork();
+    }
+
     void setControls(boolean previewUpmix, int width, int level) {
         boolean animate = !upmix && !previewUpmix && isLaidOut() && isShown() && Studio.motionEnabled(getContext());
         if (upmix != previewUpmix) {
             upmix = previewUpmix;
+            if (speaker != null) loadArtwork();
             setContentDescription(upmix ? "Stereo listening room, upmixed to 5.1.2" : "Stereo listening room");
             invalidate();
         }

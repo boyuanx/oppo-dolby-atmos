@@ -76,20 +76,23 @@ final class CurveSettings {
         if (i < 0) preamp = mb;
         else levels[i] = mb;
         preset = 3;
-        save();
+        write(prefs.edit(), preset);
     }
 
     void choose(int index) {
         if (index != 0 && index != 3) throw new IllegalArgumentException();
+        if (index == preset && index == 3) return;
+        SharedPreferences.Editor out = prefs.edit();
+        // Back up the custom curve only when Flat replaces it. Edits write the live keys alone.
+        if (index == 0 && preset == 3) {
+            out.putInt(prefix + "customPreamp", preamp);
+            for (int i = 0; i < hz.length; i++) out.putInt(prefix + "custom" + hz[i], levels[i]);
+        }
         preset = index;
         for (int i = 0; i < hz.length; i++)
             levels[i] = index == 3 ? prefs.getInt(prefix + "custom" + hz[i], 0) : 0;
         preamp = index == 3 ? prefs.getInt(prefix + "customPreamp", 0) : 0;
-        save();
-    }
-
-    private void save() {
-        write(prefs.edit(), preset);
+        write(out, index);
     }
 
     void restore(SharedPreferences target, boolean bluetooth) {
@@ -105,11 +108,7 @@ final class CurveSettings {
 
     private void write(SharedPreferences.Editor out, int choice) {
         out.putInt(prefix + "preset", choice).putInt(prefix + "preamp", preamp);
-        if (choice == 3) out.putInt(prefix + "customPreamp", preamp);
-        for (int i = 0; i < hz.length; i++) {
-            out.putInt(prefix + "hz" + hz[i], levels[i]);
-            if (choice == 3) out.putInt(prefix + "custom" + hz[i], levels[i]);
-        }
+        for (int i = 0; i < hz.length; i++) out.putInt(prefix + "hz" + hz[i], levels[i]);
         out.apply();
     }
 }

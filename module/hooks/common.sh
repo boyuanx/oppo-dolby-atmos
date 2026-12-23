@@ -1,7 +1,11 @@
+# shellcheck shell=ksh
 # Shared checks for the CPH2841 trial. Use Android's tools even under BusyBox ash.
 APEX=/apex/com.android.media.swcodec
 VIEW=/proc/1/root$APEX
+# The service digests are used by refresh.sh.
+# shellcheck disable=SC2034
 STOCK=6e9077604ec9a09b333b937f27ef68ec9aa1408bae176eaa28dcc01286e600f6
+# shellcheck disable=SC2034
 TRIAL=84a87dc1be56fb10815cb6e4d35e672a21a00a4c71e69fd82195f855291fad5d
 digest() {
     value=$(/system/bin/sha256sum "$1") || return 1

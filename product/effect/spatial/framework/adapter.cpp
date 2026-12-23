@@ -62,6 +62,7 @@ class Adapter final : public BnEffect {
     bool twelve = false;
     bool stockOnly = false;
     std::mutex lock;
+    std::atomic<bool> stopped{false};
     std::unique_ptr<Relay> relay;
     static Result unsupported() { return Result::fromExceptionCode(EX_UNSUPPORTED_OPERATION); }
   public:
@@ -119,7 +120,7 @@ class Adapter final : public BnEffect {
             }
 #endif
             if (!out->statusMQ.grantors.empty()) {
-                auto next = std::make_unique<Relay>(*out);
+                auto next = std::make_unique<Relay>(*out, &stopped);
                 OpenEffectReturn queues;
                 if (next->bind(c, queues)) {
                     *out = std::move(queues);
@@ -147,6 +148,8 @@ class Adapter final : public BnEffect {
         // A route change must open a fresh instance.
         return unsupported();
 #else
+        // The framework keeps the relay's status queue, so the original can no longer serve it.
+        if (relay) stopped = true;
         relay.reset();
         return original->reopen(out);
 #endif
@@ -155,7 +158,7 @@ class Adapter final : public BnEffect {
         std::lock_guard guard(lock);
         relay.reset();
         auto result = original->close();
-        if (result.isOk()) stockOnly = false;
+        if (result.isOk()) stockOnly = stopped = false;
         return result;
     }
     Result command(CommandId cmd) override {
@@ -164,7 +167,11 @@ class Adapter final : public BnEffect {
         if (relay) return relay->command(*original, cmd);
         return original->command(cmd);
     }
-    Result getState(State* out) override { return original->getState(out); }
+    Result getState(State* out) override {
+        // The original still reports PROCESSING after the relay has failed.
+        if (stopped) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        return original->getState(out);
+    }
     Result setParameter(const Parameter& p) override {
         std::lock_guard guard(lock);
 #ifdef ROOMLAB_SESSION

@@ -1,3 +1,4 @@
+# shellcheck shell=ksh
 MOD=$MODPATH
 . "$MOD/common.sh"
 compatible || abort "Check firmware, software codec APEX and Magic Mount RS settings."

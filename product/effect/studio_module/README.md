@@ -51,17 +51,18 @@ The adapter links to it so that initialization and shutdown associate each
 renderer with its own visualization state. The adapter reads gains on demand
 from the control thread. It does not replace the renderer's processing function.
 
-The adapter and companion share a SHA-256 allowlist. For bt11 and bt12 the
+The adapter and companion share a SHA-256 allowlist. For bt11 through bt13 the
 [headphone selector](../../../companion/README.md#headphones-bluetooth-usb-c-and-wired)
 uses a separate two-channel effect. The playback helper sends a short-lived
 layout hint of `0x100..0x107` for stereo upmix or `0x108` for Mobile IEQ.
 The latter selects profile 4 and disables the decoder and virtualizer after
 START. These are adapter hints. Xiaomi accepts only profile IDs 0 through 7.
 The control thread checks the active hint via `0x53545550` before reporting
-an active stereo effect. A plain stereo hint of 2 or a native Atmos hint
+an active stereo effect. On bt13, `0` means the renderer is still starting
+and `-1` means none is available. A plain stereo hint of 2 or a native Atmos hint
 of 12 releases the second instance.
 
-On bt12, the helper disables the session Mobile processor and sends
+On bt12 and bt13, the helper disables the session Mobile processor and sends
 `0x110 | (surround << 2) | bass` for Mobile with IEQ. The adapter runs
 profile 4 with decoding and virtualization off, then applies TxDolby to
 the stereo result. Slider changes reuse the same IEQ instance. If that
@@ -94,7 +95,7 @@ installation. Follow KernelSU's activation workflow. With temporary root,
 a cold boot can leave KernelSU inactive until temporary root is restored
 and the existing KernelSU soft reboot procedure is completed.
 
-The module makes one attempt at boot completion. Audio must be idle and
+Each boot makes one attempt at boot completion. Audio must be idle and
 fully initialized. Each newly registered layer restarts audio services.
 Use **Action** when idle to retry. Verified active layers are reused.
 The module writes its last result to `/data/adb/modules/atmos_studio_eq/status`.
@@ -106,13 +107,33 @@ The module writes its last result to `/data/adb/modules/atmos_studio_eq/status`.
 | `spatial-active` | The combined package verified the spatializer and started monitoring |
 | `spatial-inactive` | Monitoring ended after rollback or removal of the trial |
 | `studio-only-retry-required` | Studio is available. The optional effect needs a manual retry |
-| `audio-busy`, `studio-unavailable` | Check idle state, firmware, existing overlays and the Action output |
+| `stale-overlay` | The mounted spatializer came from other module files. Roll it back, then use Action |
+| `audio-busy`, `stock-restored`, `studio-unavailable` | Studio did not start. Check idle state, firmware, existing overlays and the Action output |
 | `check-recovery`, `reboot-required` | Inspect recovery status before retrying. Reboot when safe if audio is unhealthy |
 
 The monitor checks a healthy route every minute and repeats failed checks
-five seconds apart. It waits for confirmed idle audio before rollback.
+five seconds apart. It reads the full AudioFlinger dump after an audio
+service restarts and on every tenth healthy check. It waits for confirmed
+idle audio before rollback. While audio stays busy the wait doubles up to
+one minute. An old monitor writes nothing into a replaced module directory. Monitors
+from the bt12 release and earlier lack that check. After rollback, wait until no
+`atmos_studio_eq/monitor.sh` process remains (up to a minute) before
+replacing files.
+
 Recovery leaves Studio in place. A failure marker prevents automatic
-spatializer retry at the next boot. **Action** explicitly retries it.
+spatializer retry at the next boot. **Action** explicitly retries it. The
+marker is set before each attempt. A refusal before the first mount, such as
+busy audio, clears it again unless an earlier failure had already set it.
+
+After replacing module files without a full reboot, the old overlay can stay
+mounted. Activation compares it with the installed `spatial/SHA256SUMS`,
+reports `stale-overlay` and changes nothing. Stop playback, calls and
+recording, run the matching command and use **Action** again.
+
+```sh
+adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
+```
+
 See [recovery limits](../spatial/README.md#recovery-and-reboot). Status
 is a snapshot. It cannot certify audible output.
 
@@ -125,6 +146,10 @@ Disable it before changing firmware. No firmware partition is written.
 ## Checks
 
 ```sh
-python3 -B -m unittest product.effect.studio_module.test_studio
+python3 -B -m unittest discover -s product/effect/studio_module
 bash product/effect/spatial/oppo_spatializer_trial_test.sh
 ```
+
+The hook tests run the installed scripts in a temporary directory with stub
+device commands. Set `HOOK_SHELL=mksh` to repeat them with the shell Android
+uses.

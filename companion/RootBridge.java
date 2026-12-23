@@ -20,17 +20,19 @@ final class RootBridge implements AutoCloseable {
 
     static String command(String apk) throws IOException {
         if (!apk.startsWith("/data/app/") || !apk.endsWith("/base.apk") ||
-                !apk.matches("[A-Za-z0-9_./=+~-]+") || apk.contains("..")) throw new IOException();
+                !apk.matches("[A-Za-z0-9_./=+~-]+") || apk.contains(".."))
+            throw new IOException("Unexpected APK path");
         return "CLASSPATH=" + apk + " exec /system/bin/app_process /system/bin local.audio.atmos.RootEngine";
     }
 
+    // A constructed bridge has completed the version handshake, which only the root helper sends.
     RootBridge(Process child) throws IOException {
         process = child;
         out = new DataOutputStream(new BufferedOutputStream(child.getOutputStream()));
         in = new DataInputStream(child.getInputStream());
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 25, TimeUnit.SECONDS);
         try {
-            if (in.readInt() != RootEngine.VERSION) throw new IOException();
+            if (in.readInt() != RootEngine.VERSION) throw new IOException("Helper version mismatch");
         } catch (IOException e) {
             abort();
             throw e;
@@ -100,10 +102,7 @@ final class RootBridge implements AutoCloseable {
             throw new IOException("Invalid meter buffer");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 2, TimeUnit.SECONDS);
         try {
-            out.writeByte(liveEq ? RootEngine.READ_LIVE_EQ : RootEngine.READ_METERS);
-            out.writeInt(deviceType);
-            out.writeUTF(address == null ? "" : address);
-            if (liveEq) out.writeBoolean(meters);
+            RootProtocol.Meters.write(out, deviceType, address, meters, liveEq);
             out.flush();
             liveEqSupported = liveEq && in.readBoolean();
             if (liveEq && !liveEqSupported)
@@ -144,10 +143,7 @@ final class RootBridge implements AutoCloseable {
         if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException("Invalid profile");
         ScheduledFuture<?> timeout = timer.schedule(this::abort, 5, TimeUnit.SECONDS);
         try {
-            out.writeByte(RootEngine.PROFILE_ONLY);
-            out.writeByte(profile);
-            out.writeBoolean(lfe);
-            out.writeBoolean(manageSystem);
+            RootProtocol.Profile.write(out, profile, lfe, manageSystem);
             out.flush();
             return new Reply(Monitor.MISSING, 0, 0, null, false, false, false, "", in.readByte());
         } finally { timeout.cancel(false); }
@@ -181,29 +177,11 @@ final class RootBridge implements AutoCloseable {
             abort();
         }, 5, TimeUnit.SECONDS);
         try {
-            out.writeByte(stereo.hz.length);
-            out.writeInt(uid);
-            out.writeInt(session);
-            InsertIdentity.write(out, previous);
-            out.writeByte(width);
-            out.writeByte(wirelessWidth);
-            out.writeByte(bass);
-            out.writeByte(profile);
-            out.writeBoolean(lfe);
-            out.writeBoolean(manageSystem);
-            out.writeByte(stereoProfile);
-            writeCurve(stereo);
-            out.writeByte(atmos.hz.length);
-            writeCurve(atmos);
+            RootProtocol.Sync.write(out, uid, session, previous, width, wirelessWidth, bass, profile,
+                    lfe, manageSystem, stereoProfile, stereo, atmos);
             out.flush();
-            return new Reply(in.readInt(), in.readInt(), in.readInt(), InsertIdentity.read(in), in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readUTF(), in.readByte());
+            return RootProtocol.readReply(in);
         } finally { timeout.cancel(false); }
-    }
-
-    private void writeCurve(CurveSettings curve) throws IOException {
-        for (int level : curve.levels) out.writeShort(level);
-        out.writeShort(curve.preamp);
-        out.writeUTF(curve.mix.encode());
     }
 
     private void abort() {

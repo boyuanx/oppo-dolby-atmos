@@ -39,7 +39,6 @@ def colored(nc):
     rng = np.random.default_rng(720+nc)
     # Broad low-frequency emphasis at three RMS levels. Repeat with coherent dialogue.
     n = RATE*3
-    t = np.arange(n)/RATE
     bed = signal.lfilter([1], [1, -.954], rng.standard_normal((n,nc)), axis=0)
     bed /= bed.std()
     focus = .45 * bed

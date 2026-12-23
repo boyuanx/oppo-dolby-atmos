@@ -8,6 +8,7 @@ import android.util.TypedValue;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.function.IntConsumer;
 import static local.audio.atmos.Studio.*;
 
@@ -25,6 +26,11 @@ final class ResponseView extends View {
     private static final float[] LIVE_POSITIONS = livePositions(LIVE_HZ);
     private static final float[] LIVE_TICK_POSITIONS = livePositions(LIVE_TICKS);
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path curve = new Path(), sharedCurve = new Path();
+    private final PathEffect dashes;
+    private final String[] labels;
+    private final float labelTextSize, widestLabel;
+    private float labelSize, labelHeight;
     private final Path liveCurve = new Path();
     private final CurveSettings model;
     private final int[] shared;
@@ -84,6 +90,20 @@ final class ResponseView extends View {
         d = getResources().getDisplayMetrics().density;
         liveTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TYPE_CAPTION,
                 getResources().getDisplayMetrics());
+        dashes = shared == null ? null : new DashPathEffect(new float[]{5*d, 4*d}, 0);
+        labels = new String[model.hz.length];
+        labelTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TYPE_OVERLINE,
+                getResources().getDisplayMetrics());
+        pen.setTextSize(labelTextSize);
+        pen.setFakeBoldText(true);
+        float widest = 0;
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = Panel.frequency(model.hz[i]);
+            widest = Math.max(widest, pen.measureText(labels[i]));
+        }
+        pen.setFakeBoldText(false);
+        widestLabel = widest;
+        fitLabels();
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         playbackMotion.addUpdateListener(a -> {
             playbackProgress = a.getAnimatedFraction();
@@ -133,7 +153,8 @@ final class ResponseView extends View {
     }
 
     private String bandDescription() {
-        return selected < 0 ? null : Panel.frequency(model.hz[selected]) + " Hz";
+        return selected < 0 ? null : String.format(Locale.US, "%s Hz, %+.1f dB",
+                labels[selected], model.levels[selected] / 100f);
     }
 
     boolean isLiveMode() { return liveMode; }
@@ -325,11 +346,13 @@ final class ResponseView extends View {
     void syncToModel() {
         curveMotion.cancel();
         for (int i = 0; i < display.length; i++) display[i] = model.levels[i];
+        if (!liveMode) setStateDescription(bandDescription());
         invalidate();
     }
 
     void animateToModel() {
         curveMotion.cancel();
+        if (!liveMode) setStateDescription(bandDescription());
         if (!Studio.motionEnabled(getContext())) {
             syncToModel();
             return;
@@ -430,7 +453,7 @@ final class ResponseView extends View {
     }
 
     private float step() { return (getWidth() - 44*d) / (model.hz.length - 1); }
-    private float mid() { return (getHeight() - 20*d) / 2; }
+    private float mid() { return (getHeight() - labelHeight) / 2; }
     private float zero() { return mid(); }
     private float scale() { return (mid()*2 - zero() - 15*d) / range; }
     private float x(int i) { return d*22 + i*step(); }
@@ -439,6 +462,31 @@ final class ResponseView extends View {
         float value = base(i) + display[i];
         return zero() - scale()*(model.pro ? Math.max(-1500f, Math.min(1500f, value)) : value);
     }
+
+    static float fitLabel(float size, float floor, float widest, float room) {
+        if (widest <= room) return size;
+        return Math.max(Math.min(floor, size), size * room / widest);
+    }
+
+    /** Pro scrolls, so larger text widens its bands instead of shrinking the labels. */
+    int editingWidth() {
+        return (int) Math.ceil(44*d + (model.hz.length - 1) * Math.max(44*d, widestLabel + 4*d));
+    }
+
+    private void fitLabels() {
+        labelSize = getWidth() == 0 ? labelTextSize
+                : fitLabel(labelTextSize, TYPE_OVERLINE*d, widestLabel, step() - 4*d);
+        labelHeight = Math.max(20*d, labelSize + 9*d);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        fitLabels();
+        if (shared != null) trace(sharedCurve, true);
+    }
+
+    private int lowest(int i) { return model.pro ? Math.max(-1500, -1500 - base(i)) : -1500; }
+    private int highest(int i) { return model.pro ? Math.min(1500, 1500 - base(i)) : 1500; }
 
     private boolean navigate(int delta) {
         int i = selected + delta;
@@ -461,16 +509,25 @@ final class ResponseView extends View {
         if (selected > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
         if (selected < model.hz.length - 1)
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+        if (selected >= 0)
+            GainActions.add(info, model.levels[selected], lowest(selected), highest(selected));
     }
 
     @Override public boolean performAccessibilityAction(int action, Bundle args) {
         if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) return navigate(-1);
         if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) return navigate(1);
+        if (GainActions.handles(action)) {
+            if (liveMode || !isEnabled() || selected < 0) return false;
+            int gain = GainActions.step(action, model.levels[selected], lowest(selected), highest(selected));
+            if (gain == model.levels[selected]) return false;
+            edit.change(selected, gain, false);
+            return true;
+        }
         return super.performAccessibilityAction(action, args);
     }
 
-    private Path curve(boolean reference) {
-        Path path = new Path();
+    private void trace(Path path, boolean reference) {
+        path.rewind();
         float last = 0;
         for (int i = 0; i < model.hz.length; i++) {
             float value = reference ? zero() - scale()*base(i) : y(i);
@@ -478,7 +535,6 @@ final class ResponseView extends View {
             else path.cubicTo(x(i)-step()/2, last, x(i)-step()/2, value, x(i), value);
             last = value;
         }
-        return path;
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -515,8 +571,7 @@ final class ResponseView extends View {
                     startY = startY + Math.copySign(slop, event.getY()-startY) - y(touch);
                 }
                 int mb = 10 * Math.round((zero() + startY - event.getY()) / (10 * scale())) - base(touch);
-                int gain = Math.max(-1500, Math.min(1500, mb));
-                if (model.pro) gain = Math.max(-1500 - base(touch), Math.min(1500 - base(touch), gain));
+                int gain = Math.max(lowest(touch), Math.min(highest(touch), mb));
                 if (gain != model.levels[touch]) edit.change(touch, gain, false);
                 break;
             case MotionEvent.ACTION_UP:
@@ -686,15 +741,16 @@ final class ResponseView extends View {
         if (shared != null) {
             pen.setStrokeWidth(1.2f*d);
             pen.setColor(0xffa49b90);
-            pen.setPathEffect(new DashPathEffect(new float[]{5*d, 4*d}, 0));
-            c.drawPath(curve(true), pen);
+            pen.setPathEffect(dashes);
+            c.drawPath(sharedCurve, pen);
             pen.setPathEffect(null);
         }
         pen.setColor(COPPER);
         pen.setStrokeWidth(1.8f*d);
-        c.drawPath(curve(false), pen);
+        trace(curve, false);
+        c.drawPath(curve, pen);
         pen.setStyle(Paint.Style.FILL);
-        pen.setTextSize(11*d);
+        pen.setTextSize(labelSize);
         pen.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < model.hz.length; i++) {
             boolean active = selected == i;
@@ -714,7 +770,7 @@ final class ResponseView extends View {
             }
             pen.setColor(active ? 0xffffdbb2 : MUTED);
             pen.setFakeBoldText(active);
-            c.drawText(Panel.frequency(model.hz[i]), x, getHeight()-6*d, pen);
+            c.drawText(labels[i], x, getHeight()-6*d, pen);
         }
         pen.setFakeBoldText(false);
     }

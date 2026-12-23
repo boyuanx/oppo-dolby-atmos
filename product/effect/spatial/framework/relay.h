@@ -18,6 +18,7 @@ class Relay {
     Fmq<IEffect::Status> status;
     Fmq<float> input, output;
     EventFlag* event = nullptr;
+    std::atomic<bool>* const failed;
     std::unique_ptr<Port> port;
     std::mutex state;
     bool retired = false;
@@ -233,8 +234,10 @@ class Relay {
         return true;
     }
   public:
-    explicit Relay(const IEffect::OpenEffectReturn& mq)
-        : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false) {}
+    // The flag must outlive the relay. getState reads it without a lock.
+    Relay(const IEffect::OpenEffectReturn& mq, std::atomic<bool>* flag)
+        : status(mq.statusMQ, false), input(mq.inputDataMQ, false), output(mq.outputDataMQ, false),
+          failed(flag) {}
 #ifdef ROOMLAB_ROUTE_GUARD
 #ifdef ROOMLAB_SESSION
     Result selectDevice(IEffect& effect, const Parameter& p, bool eligible) {
@@ -256,7 +259,7 @@ class Relay {
 #ifdef ROOMLAB_SESSION
         bool eligibleForStart = cmd == CommandId::START && device.start();
 #endif
-        if ((retired || port->stop) && cmd == CommandId::START)
+        if ((retired || port->failed) && cmd == CommandId::START)
             return Result::fromExceptionCode(EX_ILLEGAL_STATE);
         if (cmd == CommandId::STOP || cmd == CommandId::RESET) {
 #if defined(ROOMLAB_MEASURE) && (defined(ROOMLAB_PIPELINE) || defined(ROOMLAB_SESSION))
@@ -333,7 +336,7 @@ class Relay {
         if (!status.isValid() || !input.isValid() || !output.isValid() ||
             !status.getEventFlagWord() ||
             EventFlag::createEventFlag(status.getEventFlagWord(), &event)) return false;
-        port = std::make_unique<Port>(c.input.frameCount);
+        port = std::make_unique<Port>(c.input.frameCount, std::make_shared<PortStatus>(), failed);
         if (!port->bind(out)) return false;
 #ifdef ROOMLAB_PIPELINE
         nextOutput.resize(c.input.frameCount*2);

@@ -56,8 +56,6 @@ final class SpeakerMap extends FrameLayout {
         super(context);
         setMotionEventSplittingEnabled(false);
         setWillNotDraw(false);
-        // The standalone aapt2 build does not generate R.java.
-        setBackgroundResource(getResources().getIdentifier("monitor_room", "drawable", context.getPackageName()));
         pen.setTextAlign(Paint.Align.CENTER);
         pen.setTypeface(medium());
         glowPaint.setShader(new RadialGradient(0f, 0f, 1f,
@@ -73,6 +71,18 @@ final class SpeakerMap extends FrameLayout {
             b.setOnFocusChangeListener((v, focus) -> invalidate());
             addView(b);
         }
+    }
+
+    // Decoding takes a few frames. Skip it until the room is about to be drawn.
+    void loadArtwork() {
+        // The standalone aapt2 build does not generate R.java.
+        if (getBackground() == null) setBackgroundResource(getResources()
+                .getIdentifier("monitor_room", "drawable", getContext().getPackageName()));
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (visible) loadArtwork();
     }
 
     @Override public void setEnabled(boolean enabled) {

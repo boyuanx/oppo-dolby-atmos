@@ -1,3 +1,4 @@
+# shellcheck shell=ksh
 # Use Android's tools even inside the KernelSU installer shell.
 compatible() {
     [ "$(/system/bin/getprop ro.build.fingerprint)" = 'OPPO/CPH2841/OP627CL1:17/CP2A.260605.016/B.R4T2.3ef3072-18259f0-1826745:user/release-keys' ] &&
@@ -8,7 +9,7 @@ payload() {
     lib=$MOD/libatmoseqlab.so
     [ -f "$lib" ] && [ ! -L "$lib" ] || return 1
     hash=$(/system/bin/sha256sum "$lib") || return 1
-    [ "${hash%% *}" = 87fcd8f844e22ab4477ecfb476ef9aeb8008884f65739f73816e4f8c97d76fc5 ] || return 1
+    [ "${hash%% *}" = c88e5933d7f6ddf51d1e6dd892fa1b6717a4064f47866806d311d11d3f2ea42e ] || return 1
     [ ! -d "$MOD/spatial" ] || (
         cd "$MOD/spatial" || exit 1
         manifest=$(/system/bin/sha256sum SHA256SUMS) || exit 1
@@ -19,6 +20,16 @@ payload() {
 status() {
     printf '%s\n' "$1" > "$MOD/status.tmp" && mv -f "$MOD/status.tmp" "$MOD/status" || return 1
     echo "$1"
+}
+# Record why trial.sh failed. $2 is the status when the output names no cause.
+trial_failed() {
+    case "$1" in
+        *rollback-failed*) status reboot-required ;;
+        *audio-busy*) status audio-busy ;;
+        *module-gate-closed*) status inactive ;;
+        *stock-restored*) status stock-restored ;;
+        *) status "$2" ;;
+    esac
 }
 trial() {
     /system/bin/sh "$MOD/trial.sh" module-activate
@@ -47,12 +58,6 @@ activate() (
         exit $?
     fi
     printf '%s\n' "$result"
-    case "$result" in
-        *rollback-failed*) status reboot-required ;;
-        *audio-busy*) status audio-busy ;;
-        *module-gate-closed*) status inactive ;;
-        *stock-restored*) status stock-restored ;;
-        *) status check-failed ;;
-    esac
+    trial_failed "$result" check-failed
     exit 1
 )

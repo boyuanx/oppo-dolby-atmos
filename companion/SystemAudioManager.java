@@ -34,7 +34,7 @@ final class SystemAudioManager implements AutoCloseable {
     private long nextCheckMs, nextBounceMs;
     private String mixerTrack;
     private long mixerSince;
-    private boolean stereoRefreshAttempted;
+    private boolean stereoRefreshAttempted, atmosRefreshAttempted;
 
     SystemAudioManager() {
         this(new AndroidBackend());
@@ -66,7 +66,7 @@ final class SystemAudioManager implements AutoCloseable {
     void sync(boolean enable, long nowMs) {
         if (!enable) {
             mixerTrack = null;
-            stereoRefreshAttempted = false;
+            stereoRefreshAttempted = atmosRefreshAttempted = false;
             if (managing) restore();
             else retrySpatializer();
             return;
@@ -122,17 +122,29 @@ final class SystemAudioManager implements AutoCloseable {
                 || pendingSpatializer != null) return false;
         // Consume the attempt only after the off transition. A failed query or
         // rejected write during service startup must not strand this route.
-        boolean restored = recoverStaleSpatializer(nowMs);
+        boolean restored = bounceSpatializer(nowMs);
         stereoRefreshAttempted = restored || pendingSpatializer != null;
         return restored;
     }
 
-    boolean recoverStaleSpatializer() {
-        return recoverStaleSpatializer(SystemClock.elapsedRealtime());
+    boolean recoverAtmos() {
+        return recoverAtmos(SystemClock.elapsedRealtime());
     }
 
-    boolean recoverStaleSpatializer(long nowMs) {
+    // Decoded 7.1.4 is playing outside the spatializer. Try once, then leave the
+    // route alone until a spatialized one shows that the output works again.
+    boolean recoverAtmos(long nowMs) {
+        // Repair an interrupted refresh whatever the setting. Spatial Audio must not stay off.
         if (pendingSpatializer != null) return pendingSpatializer && retrySpatializer();
+        if (!managing || atmosRefreshAttempted) return false;
+        boolean restored = bounceSpatializer(nowMs);
+        atmosRefreshAttempted = restored || pendingSpatializer != null;
+        return restored;
+    }
+
+    void spatialized() { atmosRefreshAttempted = false; }
+
+    private boolean bounceSpatializer(long nowMs) {
         if (nowMs < nextBounceMs) return false;
         if (!Boolean.TRUE.equals(backend.isSpatializerEnabled())) return false;
         nextBounceMs = nowMs + SPATIALIZER_BOUNCE_COOLDOWN_MS;

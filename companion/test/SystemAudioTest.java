@@ -120,38 +120,67 @@ final class SystemAudioTest {
         m4.close();
         check(b4.setSpatCalls == 1 && Boolean.TRUE.equals(b4.spatializer), "did not override manual enable");
 
-        // 5. Stale spatializer bounce cycles true -> false -> true with 15s cooldown.
+        // 5. A stuck Atmos route gets one refresh, re-armed only by a spatialized route.
         FakeBackend b5 = new FakeBackend(true, false);
         SystemAudioManager m5 = new SystemAudioManager(b5);
         m5.sync(true, 0);
-        check(m5.recoverStaleSpatializer(1000), "bounce succeeds when enabled");
+        check(m5.recoverAtmos(1000), "bounce succeeds when enabled");
         check(b5.setSpatCalls == 2 && Boolean.TRUE.equals(b5.spatializer), "bounced off then on");
-        check(!m5.recoverStaleSpatializer(5000), "cooldown suppresses rapid bounce");
-        check(b5.setSpatCalls == 2, "no extra calls during cooldown");
-        check(m5.recoverStaleSpatializer(16000), "bounce allowed after cooldown");
-        check(b5.setSpatCalls == 4 && Boolean.TRUE.equals(b5.spatializer), "bounced again after cooldown");
+        for (long now = 5000; now < 200000; now += 2500) {
+            m5.sync(true, now);
+            check(!m5.recoverAtmos(now), "one attempt per stuck route");
+        }
+        check(b5.setSpatCalls == 2, "no repeated toggling");
+        m5.spatialized();
+        check(m5.recoverAtmos(200000), "working route re-arms recovery");
+        m5.spatialized();
+        check(!m5.recoverAtmos(205000), "cooldown still applies");
+        check(b5.setSpatCalls == 4 && Boolean.TRUE.equals(b5.spatializer), "one refresh per stuck route");
         m5.close();
         check(Boolean.TRUE.equals(b5.spatializer), "priorSpatializer preserved on close");
 
         // 6. Do not bounce when spatializer is off or unavailable.
         FakeBackend b6 = new FakeBackend(false, false);
+        b6.allowSetSpatializer = false;
         SystemAudioManager m6 = new SystemAudioManager(b6);
-        check(!m6.recoverStaleSpatializer(1000), "no bounce when disabled");
-        check(b6.setSpatCalls == 0, "no calls when disabled");
+        m6.sync(true, 0);
+        check(!m6.recoverAtmos(1000), "no bounce when disabled");
         b6.spatializer = null;
-        check(!m6.recoverStaleSpatializer(20000), "no bounce when unavailable");
-        check(b6.setSpatCalls == 0, "no calls when unavailable");
+        check(!m6.recoverAtmos(20000), "no bounce when unavailable");
+        check(b6.setSpatCalls == 1, "only the managed enable was attempted");
+        // Neither those nor a rejected write uses up the attempt.
+        b6.spatializer = true;
+        check(!m6.recoverAtmos(21000), "disable rejected");
+        b6.allowSetSpatializer = true;
+        check(!m6.recoverAtmos(22000), "respect failed write cooldown");
+        check(m6.recoverAtmos(37000), "retry after rejected write");
 
-        // A failed re-enable must be retried even with management off.
+        FakeBackend untouched = new FakeBackend(true, false);
+        SystemAudioManager off5 = new SystemAudioManager(untouched);
+        off5.sync(false, 0);
+        check(!off5.recoverAtmos(1000) && untouched.setSpatCalls == 0, "never toggle unless managing");
+
+        // An interrupted refresh must be repaired even after management is turned off.
         FakeBackend retry = new FakeBackend(true, false);
         SystemAudioManager unmanaged = new SystemAudioManager(retry);
+        unmanaged.sync(true, 0);
         retry.failedEnables = 1;
-        check(!unmanaged.recoverStaleSpatializer(1000), "simulate interrupted bounce");
+        check(!unmanaged.recoverAtmos(1000) && !retry.spatializer, "simulate interrupted bounce");
+        retry.failedEnables = 1;
         unmanaged.sync(false, 2000);
-        check(retry.spatializer && retry.setSpatCalls == 3, "retry without a second disable");
-        check(!unmanaged.recoverStaleSpatializer(3000), "recovery preserves cooldown");
+        check(!retry.spatializer, "restore rejected while turning management off");
+        check(unmanaged.recoverAtmos(3000) && retry.spatializer && retry.setSpatCalls == 4,
+                "pending restore ignores the management gate without a second disable");
+        check(!unmanaged.recoverAtmos(60000) && retry.setSpatCalls == 4, "then stay out of the way");
+        unmanaged.sync(true, 61000);
         retry.failedEnables = 1;
-        unmanaged.recoverStaleSpatializer(17000);
+        unmanaged.recoverAtmos(62000);
+        unmanaged.sync(true, 63000);
+        check(retry.spatializer, "next scan repairs an interrupted refresh");
+        check(!unmanaged.recoverAtmos(90000), "interrupted refresh used the attempt");
+        unmanaged.spatialized();
+        retry.failedEnables = 1;
+        unmanaged.recoverAtmos(91000);
         unmanaged.close();
         check(retry.spatializer, "close repairs interrupted bounce");
 
@@ -159,16 +188,18 @@ final class SystemAudioTest {
         SystemAudioManager managed = new SystemAudioManager(off);
         managed.sync(true, 0);
         off.failedEnables = 1;
-        managed.recoverStaleSpatializer(1000);
+        managed.recoverAtmos(1000);
         managed.sync(false, 2000);
         check(!off.spatializer, "restore original off state after failed bounce");
 
         // OReality management must continue even while spatializer repair keeps failing.
         FakeBackend adopted = new FakeBackend(true, true);
         SystemAudioManager handoff = new SystemAudioManager(adopted);
+        handoff.sync(true, 0);
         adopted.failedEnables = 2;
-        handoff.recoverStaleSpatializer(0);
-        handoff.sync(true, 1000);
+        handoff.recoverAtmos(1000);
+        adopted.orealityEnabled = true;
+        handoff.sync(true, 3000);
         check(handoff.isHoldingOReality(), "manage OReality independently of spatializer repair");
         handoff.close();
         check(adopted.orealityEnabled && adopted.spatializer, "restore both after interrupted handoff");

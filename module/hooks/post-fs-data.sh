@@ -4,6 +4,13 @@ cd "$MOD" || exit 1
 : > skip_mount || exit 1
 MOD=$PWD
 . "$MOD/common.sh"
+# post-mount.sh leaves this marker and boot-completed.sh removes it. Finding it
+# here means the previous boot stopped in between. Stay unmounted until Action.
+if [ -e cycle ]; then mv -f cycle boot.failed || exit 1; fi
+if [ -e boot.failed ]; then
+    status previous-boot-incomplete
+    exit 1
+fi
 started=$(uptime_seconds) || exit 1
 echo "$started" > "$MOD/window" || exit 1
 status checking

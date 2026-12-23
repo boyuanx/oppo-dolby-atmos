@@ -1,10 +1,11 @@
 #pragma once
 #include "endpoint_effect.h"
+#include "port_loop.h"
+#include "../audio_thread.h"
 #include <aidl/android/hardware/audio/effect/BnEffect.h>
 #include <fmq/AidlMessageQueue.h>
-#include <algorithm>
 #include <atomic>
-#include <cmath>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -13,53 +14,59 @@ using namespace aidl::android::hardware::audio::effect;
 using android::hardware::EventFlag;
 template<class T> using Fmq = android::AidlMessageQueue<T, android::SynchronizedReadWrite>;
 
+// The framework keeps this queue and its event word from open until close.
+// reopen may only replace the data queues.
+struct PortStatus {
+    Fmq<IEffect::Status> queue{1,true};
+    EventFlag* event = nullptr;
+
+    bool bind() {
+        return event || (queue.isValid() && !EventFlag::createEventFlag(queue.getEventFlagWord(), &event));
+    }
+    ~PortStatus() { if (event) EventFlag::deleteEventFlag(&event); }
+};
+
 struct Port {
-    static constexpr uint32_t ready = 1u << 11;
-    Fmq<IEffect::Status> status{1,true};
+    static constexpr uint32_t update = 1u << 10, ready = 1u << 11;
+    std::shared_ptr<PortStatus> status;
     Fmq<float> input, output;
     std::vector<float> src, dst;
-    EventFlag* event = nullptr;
     std::atomic<bool> stop{false};
+    std::atomic<bool> fault{false};
+    // Set when the callback fails for good. An owner may supply a flag that
+    // outlives the port, so getState can read it without a lock.
+    std::atomic<bool>& failed;
     std::thread worker;
 
-    explicit Port(int n) : input(n*12), output(n*2), src(n*12), dst(n*2) {}
+    explicit Port(int n, std::shared_ptr<PortStatus> shared = std::make_shared<PortStatus>(),
+                  std::atomic<bool>* flag = nullptr)
+        : status(std::move(shared)), input(n*12), output(n*2), src(n*12), dst(n*2),
+          failed(flag ? *flag : fault) {}
     bool bind(IEffect::OpenEffectReturn& mq) {
-        if (!input.isValid() || !output.isValid() || !status.isValid() ||
-            EventFlag::createEventFlag(status.getEventFlagWord(), &event)) return false;
+        if (!input.isValid() || !output.isValid() || !status->bind()) return false;
         mq.inputDataMQ = input.dupeDesc();
         mq.outputDataMQ = output.dupeDesc();
-        mq.statusMQ = status.dupeDesc();
+        mq.statusMQ = status->queue.dupeDesc();
         return true;
     }
     using AfterReply = void (*)(void*, const float*, int);
     void start(EndpointCallback callback, AfterReply afterReply = nullptr) {
         worker = std::thread([this, callback, afterReply] {
-            while (!stop) {
-                uint32_t bits = 0;
-                int rc = event->wait(ready, &bits, 0, true);
-                if (rc == -EINTR || rc == -EAGAIN) continue;
-                if (rc || stop) break;
-                size_t n = input.availableToRead();
-                if (!n) continue;
-                IEffect::Status reply{.status = -EINVAL};
-                if (n <= src.size() && n%12 == 0 && !output.availableToRead() &&
-                    input.read(src.data(), n) &&
-                    std::all_of(src.begin(), src.begin()+n, [](float v) { return std::isfinite(v); }) &&
-                    callback.render(callback.context, src.data(), dst.data(), int(n/12)) &&
-                    output.write(dst.data(), n/6)) reply = {0, int(n), int(n/6)};
-                if (!status.writeBlocking(&reply, 1, 100000000) || reply.status) break;
-                // src is private until the next read, even if the client has
-                // already queued its next request.
-                if (afterReply) afterReply(callback.context, src.data(), int(n/12));
-            }
-            stop = true;
+            studio::enterThread("StudioPort", studio::kUrgentAudio);
+            studio::PortLoop<IEffect::Status, decltype(status->queue), Fmq<float>> loop{
+                    status->queue, input, output, src, dst, failed};
+            loop.run(*status->event, ready, stop, [&](const float* in, float* out, int n) {
+                return callback.render(callback.context, in, out, n);
+            }, [&](const float* in, int n) {
+                if (afterReply) afterReply(callback.context, in, n);
+            });
         });
     }
-    ~Port() {
+    void join() {
         stop = true;
-        if (event) event->wake(ready);
+        if (status->event) status->event->wake(ready);
         if (worker.joinable()) worker.join();
-        if (event) EventFlag::deleteEventFlag(&event);
     }
+    ~Port() { join(); }
 };
 }

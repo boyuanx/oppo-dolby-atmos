@@ -10,10 +10,18 @@ adb install -r build/AtmosEQ.apk
 
 For initial setup, open Studio after gaining temporary root. Grant KernelSU access to `local.audio.atmos`. The helper requires UID 0. Without it, settings remain editable and playback is untouched. Tap **Retry** after restoring root. The app requests neither DUMP nor network access.
 
-Studio starts the monitor after Android sends `BOOT_COMPLETED` if either
-output has processing enabled. Turning both outputs off stops automatic
+Studio starts the monitor after Android sends `BOOT_COMPLETED`, or
+`MY_PACKAGE_REPLACED` following an app update, if either output has
+processing enabled. Turning both outputs off stops automatic
 startup. With one output off, the monitor stays available to detect a route
-change. Boot behavior with separate settings has not been tested.
+change. Boot behavior with separate settings and startup after an update
+have not been tested.
+
+If the root helper connects but its first exchange fails, Studio restarts it
+after one and three seconds, then shows the EQ as unavailable and tries again
+on the next playback or route change, or after 30 seconds. A helper that never
+connects is not retried until you tap **Retry**, reopen Studio or change
+**Manage system audio**.
 
 ## Battery settings
 
@@ -86,7 +94,7 @@ Mobile and upmix share one **IEQ** choice. Selecting a manual stereo preset turn
 
 Stereo IEQ and upmix require bt11 or bt12 and a confirmed 48 kHz headphone spatializer route. Ordinary mixer playback and older adapters lack that second renderer. Studio reports the feature as unavailable and keeps the existing direct route, including Mobile if chosen. The app never sends the new routing codes to an unrecognized adapter.
 
-Starting with Studio 1.2.1, **Manage system audio** can recover a stalled headphone route. If the same stereo track stays on the ordinary mixer for at least two seconds while Mobile IEQ or Atmos upmix needs the spatializer, Studio briefly switches Spatial Audio off and back on. This can interrupt playback momentarily. If the route stays on the mixer, Studio keeps the fallback instead of repeatedly interrupting playback.
+Starting with Studio 1.2.1, **Manage system audio** can recover a stalled headphone route. If the same stereo track stays on the ordinary mixer for at least two seconds while Mobile IEQ or Atmos upmix needs the spatializer, Studio briefly switches Spatial Audio off and back on. This can interrupt playback momentarily. If the route stays on the mixer, Studio keeps the fallback instead of repeatedly interrupting playback. A 7.1.4 track that plays outside the spatializer gets the same single refresh. Studio tries again only after it has seen a spatialized route. With **Manage system audio** off, Studio never toggles Spatial Audio, except to finish turning it back on after an interrupted refresh.
 
 ## Settings menu
 
@@ -95,7 +103,8 @@ Tap the gear button beside the power button to open the **Settings** page:
 - **Manage system audio** (off by default, stored in `studio_settings`) keeps
   Android Spatial Audio enabled for 7.1.4 delivery and holds ColorOS
   `OplusAudioX` (OReality) disabled on session `0` via `RootEngine`,
-  re-checking every 2 seconds. Prior states are snapshotted when enabled and
+  re-checking on each scan, at most every 2 seconds. Scans run about every
+  4 seconds during steady playback and every 5 seconds while idle. Prior states are snapshotted when enabled and
   restored when turned off or when the root helper exits cleanly. It stays
   active even if the EQ power toggle is off on the current output.
 - **Low power** is off by default and applies to all outputs. It skips Studio’s
@@ -126,7 +135,7 @@ and zero stereo enhancement on shutdown before releasing it.
 
 Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
 
-Choose a mode beside **Presets**. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Tap **Channel level** for trim or **All channels** for the shared curve. The shared slider always edits a frequency. Automatic headroom and stored preamp values still apply.
+Tap the band count (such as **10 bands**) beside the presets to choose a mode. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Screen readers offer the same steps as actions on the slider and graph. Tap **Channel level** for trim or **All channels** for the shared curve. The shared slider always edits a frequency. Automatic headroom and stored preamp values still apply.
 
 Double-tap a graph point or tap its dB value to reset just that band. On a speaker, this clears the local adjustment and retains the shared gain. The circular arrow resets the whole selected channel.
 
@@ -156,11 +165,11 @@ Dolby Mobile uses the shared EQ. The stereo processor runs at 48 kHz, uses 16-bi
 
 Stereo and 7.1.4 each remember their own library, band mode, selected preset and unsaved edits. Existing settings are copied to both libraries once on upgrade. Playback selects the matching settings automatically. Between sessions the editor retains the last confirmed layout.
 
-Swipe the bottom row to reach saved presets across all band modes. **Flat** zeros the shared EQ. Tap **+** to name and select a copy of the current settings. A dot beside a preset name marks unsaved edits.
+Swipe the preset row to reach saved presets across all band modes. **Flat** zeros the shared EQ. When no preset is selected, **Save** appears after a change and stores the current settings under a new name. A dot beside a preset name marks unsaved edits.
 
-Open **Presets → Save as new** to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
+Tap **⋮** (Manage presets), then **Save as new**, to name a snapshot of the active mode, shared curve, preamp and all 12 channels including trims and mutes. Tap a name to restore it and replace the current settings for its mode. Save any edits you want to keep first.
 
-After editing a saved or loaded preset, choose **Presets → Update · [name]** and confirm. Use **Save as new** to keep both versions. The app remembers the last selected name per mode. Older presets leave the sliders unchanged. Select one and choose **Update** to save the current positions.
+After you edit a selected preset, **Update** and **Revert** appear below the preset row. **Update** overwrites the preset immediately. **Revert** restores its saved settings. To keep both versions, use **⋮ → Save as new**. The app remembers the last selected name per mode. Older presets leave the sliders unchanged. Select one and tap **Update** to save the current positions.
 
 **Export all** writes the current layout’s presets to one JSON file. **Import** adds new names to that layout without overwriting existing ones or changing playback. Importing a stereo preset into 7.1.4 drops the two slider values. Each library holds 64 names of up to 40 characters each. Invalid files and imports exceeding capacity are rejected as a whole.
 
@@ -177,7 +186,8 @@ See the [phone comparison](../evidence/oppo-live/speaker/reuse.md).
 Studio automatically bypasses OplusAudioX during ordinary stereo
 playback when the OPPO insert and Studio share a mixer with one active
 track. It leaves Atmos, spatialized stereo and an already disabled OPPO
-effect alone. No ColorOS preferences are changed. The helper restores
+effect alone, rechecking it from the mixer state and at least every
+15 seconds. No ColorOS preferences are changed. The helper restores
 an effect it disabled on pause, stop, session change or normal shutdown
 while it still owns control. A forced helper termination can interrupt
 cleanup. See the [speaker tests](../evidence/oppo-live/speaker/README.md).
@@ -186,7 +196,7 @@ The room crossfades when playback switches between stereo and 7.1.4. A two-chann
 
 The foreground service starts a private helper from the installed APK through KernelSU. Only the installed APK path enters the command. The helper reads typed settings from stdin, checks the active player's UID and session in audio diagnostics, and owns the effect. It rejects session zero, ambiguous ownership and unsupported multichannel routes. Other confirmed callers must match the requested session and require manual switch-on.
 
-Playback callbacks and periodic checks follow active playback. Switching off closes the pipe and releases the effect. A lost helper requires a new connection. Revoking a KernelSU grant may leave an existing helper alive until it exits. Switch off before revoking access.
+Playback and device callbacks start each check. Periodic checks run every 1.5 seconds until an insert is confirmed, then every four seconds, which renews the eight-second layout hint. With nothing from Apple Music they drop to every 10 seconds while another app plays and every 30 seconds otherwise. A confirmed insert stays through two unreadable playback reports in a row and is released on the third. Switching off closes the pipe and releases the effect. A lost helper requires a new connection. Revoking a KernelSU grant may leave an existing helper alive until it exits. Switch off before revoking access.
 
 ## Tests
 

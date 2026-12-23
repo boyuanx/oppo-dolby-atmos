@@ -1,6 +1,8 @@
 #!/bin/bash
 # Sourced by build_adapter.sh. The verified variant uses the platform
 # identity unchanged and requires an affirmative compatibility result.
+# The caller sets these paths.
+: "${common:?}" "${eq:?}" "${bin:?}" "${out:?}"
 sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 src="$(dirname "$0")/.."
 gen=$(mktemp -d)
@@ -16,7 +18,7 @@ if [[ "$4" == native-verified || "$4" == native-compatible || "$4" == native-fal
     extra+=(-DROOMLAB_VERIFIED)
 elif [[ " ${extra[*]} " == *" -DROOMLAB_NATIVE "* ]]; then
     "$bin/aarch64-linux-android36-clang" -c -fPIC -O2 "$src/../dap/identity.c" -o "$gen/identity.o"
-    extra+=("$gen/identity.o" -Wl,--export-dynamic)
+    extra+=("$gen/identity.o" "-Wl,--export-dynamic")
 fi
 "$bin/aarch64-linux-android36-clang++" -std=c++20 -O2 -Wall -Werror -fno-rtti -fno-exceptions -nostdlib++ \
     -isystem "$eq/fmq" -isystem "$eq/include" -isystem "$common/include" -include "$common/include/__config_site" \

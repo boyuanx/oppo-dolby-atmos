@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 src=$PWD
+aosp=$src/../aosp.py
 out=${1:?Absolute private build directory}
 [[ "$out" = /* ]]
 mkdir -p "$out"/{hardware,cutils}
@@ -13,15 +14,17 @@ if [[ ! -f audio.tar.gz ]]; then
     curl -fsSL --retry 2 "$base/system/media/+archive/$version/audio/include.tar.gz" -o audio.tar.gz.part
     mv audio.tar.gz.part audio.tar.gz
 fi
-tar -xzf audio.tar.gz
+# Checks every file against the committed hashes, cached downloads included.
+python3 -B "$aosp" extract "$version/system/media/audio/include" audio.tar.gz .
 header() {
-    if [[ ! -f "$2" ]]; then
-        curl -fsSL --retry 2 "$base/$1/$2?format=TEXT" | openssl base64 -d -A > "$2.part"
-        mv "$2.part" "$2"
+    if [[ ! -f "$3" ]]; then
+        curl -fsSL --retry 2 "$base/$1/+/$version/$2/$3?format=TEXT" | openssl base64 -d -A > "$3.part"
+        mv "$3.part" "$3"
     fi
+    python3 -B "$aosp" check "$version/$1/$2/$3" "$3"
 }
-header "hardware/libhardware/+/$version/include_all" hardware/audio_effect.h
-header "system/core/+/$version/libcutils/include" cutils/bitops.h
+header hardware/libhardware include_all hardware/audio_effect.h
+header system/core libcutils/include cutils/bitops.h
 ndk=${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/30.0.14904198}
 bin="$ndk/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-darwin-x86_64}/bin"
 "$bin/aarch64-linux-android36-clang++" -std=c++17 -Wall -Werror -O2 -fno-rtti \

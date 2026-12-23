@@ -48,6 +48,12 @@ static int readValue(IEffect& e, int key, int size = 4, int offset = 0) {
 
 static double exercise(IEffect& e, Stream& stream, int hint) {
     set(e, 0x53544254, hint);
+    // The adapter creates a stereo renderer in the background and plays direct meanwhile.
+    for (int n = 0; hint >= 0x100 && readValue(e, 0x53545550) != hint; ++n) {
+        float pcm[samples]{};
+        if (n == 500 || !stream.process(pcm, n)) exit(19);
+        usleep(10000);
+    }
     double power = 0, difference = 0;
     float peak = 0, right = 0;
     // Compare the same left-only input with and without headphone virtualization.

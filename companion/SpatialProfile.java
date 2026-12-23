@@ -29,6 +29,8 @@ final class SpatialProfile {
     private static final int LIVE_EQ = 0x53544c47;
     private static final int LIVE_EQ_BANDS = 20;
     static final int LIVE_EQ_METER_BYTES = METER_BYTES + Integer.BYTES + LIVE_EQ_BANDS * Short.BYTES;
+    static final String NATIVE_ROUTE_HASH_V13 =
+            "8475a8de2fadc9a3753663b302906bdbe62fcdef43ed5dd6d141915a02fa35a7";
     static final String NATIVE_ROUTE_HASH_V12 =
             "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee";
     static final String NATIVE_ROUTE_HASH =
@@ -120,8 +122,13 @@ final class SpatialProfile {
         return hasMeter(adapterHash());
     }
 
+    /** Adapters that run Mobile after Intelligent EQ. */
+    private static boolean hasPostMobile(String hash) {
+        return NATIVE_ROUTE_HASH_V13.equals(hash) || NATIVE_ROUTE_HASH_V12.equals(hash);
+    }
+
     static boolean hasLiveEq(String hash) {
-        return NATIVE_ROUTE_HASH_V12.equals(hash) || NATIVE_ROUTE_HASH.equals(hash)
+        return hasPostMobile(hash) || NATIVE_ROUTE_HASH.equals(hash)
                 || NATIVE_ROUTE_HASH_V10.equals(hash);
     }
 
@@ -262,15 +269,20 @@ final class SpatialProfile {
     }
 
     static int bluetoothHint(int channels, String hash, int stereoProfile, int width, int bass) {
-        if (channels == 2 && stereoProfile == MOBILE_IEQ && NATIVE_ROUTE_HASH_V12.equals(hash)) {
-            // The private bt12 lease carries both controls, never a vendor profile ID.
+        if (channels == 2 && stereoProfile == MOBILE_IEQ && hasPostMobile(hash)) {
+            // The private lease carries both controls, never a vendor profile ID.
             if (!DedicatedEffect.validTx(width, bass)) return 2;
             return POST_MOBILE_BASE | (width << 2) | bass;
         }
         if (channels == 2 && validStereo(stereoProfile)
-                && (NATIVE_ROUTE_HASH.equals(hash) || NATIVE_ROUTE_HASH_V12.equals(hash)))
+                && (NATIVE_ROUTE_HASH.equals(hash) || hasPostMobile(hash)))
             return STEREO_BASE | stereoProfile;
         return bluetoothHint(channels, hash);
+    }
+
+    /** The adapter answers 0 while it builds the renderer and -1 when none is running. */
+    static int stereoPending(int active, boolean repeated) {
+        return active != 0 && repeated ? UNAVAILABLE : UNSET;
     }
 
     static boolean postMobile(int hint) {
@@ -398,7 +410,7 @@ final class SpatialProfile {
                 service.getMethod("getSpatializerParameter", int.class, byte[].class)
                         .invoke(proxy, UPMIX_STATUS, reply);
                 int active = ByteBuffer.wrap(reply).order(ByteOrder.nativeOrder()).getInt();
-                if (active != channels) return repeated && !changed ? UNAVAILABLE : UNSET;
+                if (active != channels) return stereoPending(active, repeated && !changed);
                 return postMobile(active) || active == STEREO_BASE + MOBILE_IEQ ? IEQ : active - STEREO_BASE;
             }
             return sent;

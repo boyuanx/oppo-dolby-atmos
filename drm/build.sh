@@ -2,7 +2,8 @@
 set -eu
 cd "$(dirname "$0")"
 
-out=${1:-/tmp/atmos-drm-lab}
+# The output holds a signing key, so never default to a shared fixed path.
+out=${1:-$(mktemp -d "${TMPDIR:-/tmp}/atmos-drm.XXXXXX")}
 sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 jar="$sdk/platforms/android-36/android.jar"
@@ -38,3 +39,4 @@ if [[ ${2:-} == --app ]]; then
     "$build_tools/aapt2" dump permissions "$apk"
     mv -f "$apk" "$out/DrmCapabilityProbe.apk"
 fi
+echo "Output: $out"

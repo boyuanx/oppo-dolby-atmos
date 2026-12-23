@@ -2,6 +2,23 @@
 #include "speaker_lfe.h"
 #include <cassert>
 #include <cmath>
+#include <vector>
+
+// Feed the renderer its 1,216-frame response time. The direct path must stay at
+// full level, whatever the renderer returns meanwhile.
+static void prime(studio::BluetoothRoute& route, const float* frame,
+                  std::chrono::steady_clock::time_point now) {
+    using Path = studio::BluetoothRoute::Path;
+    for (int left = 1216; left;) {
+        const int n = std::min(left, 480);
+        std::vector<float> src(n * 12), dst(n * 2, -.9f);
+        for (int i = 0; i < n; ++i) std::copy_n(frame, 12, &src[12 * i]);
+        assert(route.prepare(src.data(), n, now) == Path::BlendToDolby);
+        route.finish(Path::BlendToDolby, src.data(), dst.data(), n);
+        for (int i = 0; i < n; ++i) assert(dst[2 * i] == frame[0] && dst[2 * i + 1] == frame[1]);
+        left -= n;
+    }
+}
 
 int main() {
     using Action = studio::SpeakerMix::Action;
@@ -71,11 +88,13 @@ int main() {
         assert(route.directBlocks == 2 && route.dolbyBlocks == 0);
     }
 
-    // 2. Non-front activity on every lane 2..11 -> smooth BlendToDolby (512 frames), then Dolby latched through silence.
+    // 2. Non-front activity on every lane 2..11 -> direct for the response time, smooth
+    //    BlendToDolby (512 frames), then Dolby latched through silence.
     for (int lane = 2; lane < 12; ++lane) {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
         src[12 * 10 + lane] = .01f;
+        prime(route, src + 12 * 10, t);
         Path p0 = route.prepare(src, n, t);
         assert(p0 == Path::BlendToDolby);
         std::fill_n(dst, n * 2, .42f);
@@ -96,10 +115,10 @@ int main() {
         // renew(0) (EQ off / pause) and expired hint keep Dolby latched.
         route.renew(0, t + milliseconds(30));
         assert(route.prepare(src, n, t + seconds(10)) == Path::Dolby);
-        assert(route.directBlocks == 0 && route.dolbyBlocks == 4);
+        assert(route.directBlocks == 0 && route.dolbyBlocks == 7);
     }
 
-    // 3. Confirmed 12 hint on front-only Atmos intro -> BlendToDolby over 512 frames, then Dolby.
+    // 3. Confirmed 12 hint on front-only Atmos intro -> direct for the response time, BlendToDolby over 512 frames, then Dolby.
     {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
@@ -107,6 +126,7 @@ int main() {
         std::fill_n(dst, n * 2, .2f);
 
         route.renew(12, t);
+        prime(route, src, t);
         Path p1 = route.prepare(src, n, t);
         assert(p1 == Path::BlendToDolby);
         route.finish(p1, src, dst, n);
@@ -123,6 +143,7 @@ int main() {
         float src[n * 12]{}, dst[n * 2]{};
         for (int i = 0; i < n; ++i) src[12 * i] = .5f;
         route.renew(12, t);
+        prime(route, src, t);
         Path p1 = route.prepare(src, n / 2, t);
         assert(p1 == Path::BlendToDolby);
         std::fill_n(dst, n * 2, .2f);
@@ -145,6 +166,7 @@ int main() {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
         src[3] = .2f;
+        prime(route, src, t);
         assert(route.prepare(src, n, t) == Path::BlendToDolby);
         route.finish(Path::BlendToDolby, src, dst, n);
         assert(route.prepare(src, n, t + milliseconds(5)) == Path::Dolby);
@@ -176,8 +198,10 @@ int main() {
         // Once 4800 frames have drained, switch to pure Direct (zero Dolby calls).
         assert(route.prepare(src, n, t + milliseconds(170)) == Path::Direct);
 
-        // Unexpected non-front after entering Direct invalidates hint=2, crossfades via BlendToDolby, and latches Dolby.
+        // Unexpected non-front after entering Direct invalidates hint=2, waits for the response again,
+        // crossfades via BlendToDolby, and latches Dolby.
         src[5] = .3f;
+        prime(route, src, t + milliseconds(175));
         Path back = route.prepare(src, n, t + milliseconds(180));
         assert(back == Path::BlendToDolby);
         route.finish(back, src, dst, n);
@@ -190,6 +214,7 @@ int main() {
         studio::BluetoothRoute route;
         float src[n * 12]{}, dst[n * 2]{};
         src[2] = .1f;
+        prime(route, src, t);
         assert(route.prepare(src, n, t) == Path::BlendToDolby);
         route.finish(Path::BlendToDolby, src, dst, n);
         route.renew(2, t);
@@ -252,6 +277,7 @@ int main() {
         route.renew(0x108, t);
         assert(route.prepare(src, n, t) == Path::StereoEffect);
         src[12*n - 12 + ch] = .001f;
+        prime(route, src + 12*n - 12, t);
         assert(route.prepare(src, n, t) == Path::BlendToDolby);
         route.finish(Path::BlendToDolby, src, dst, n);
         src[12*n - 12 + ch] = 0.f;
@@ -262,6 +288,47 @@ int main() {
             route.finish(Path::FadeToDirect, src, dst, n);
         }
         assert(route.prepare(src, n, t) == Path::StereoEffect);
+    }
+    // Surround PCM overrules a stereo hint until the next renewal is accepted.
+    {
+        studio::BluetoothRoute route;
+        float src[n * 12]{};
+        route.renew(0x104, t);
+        assert(route.hinted());
+        route.prepare(src, n, t);
+        assert(route.hinted());
+        src[5] = .1f;
+        route.prepare(src, n, t);
+        assert(!route.hinted() && route.fresh(t));
+    }
+
+    // Dolby returning in the middle of a fade to direct. The renderer has been
+    // fed zeros, so the direct path has to come back up until they have passed.
+    {
+        studio::BluetoothRoute route;
+        float src[n * 12]{}, dst[n * 2];
+        for (int i = 0; i < n; ++i) src[12 * i] = .5f;
+        route.renew(12, t);
+        prime(route, src, t);
+        assert(route.prepare(src, n, t) == Path::BlendToDolby);
+        std::fill_n(dst, n * 2, .5f);
+        route.finish(Path::BlendToDolby, src, dst, n);
+        assert(route.prepare(src, n, t) == Path::Dolby);
+        route.renew(2, t);
+        assert(route.prepare(src, 100, t) == Path::FadeToDirect);
+        std::fill_n(dst, n * 2, .5f);
+        route.finish(Path::FadeToDirect, src, dst, 100);
+        route.renew(12, t);
+        // 1,116 frames of music are still in flight, then 100 of silence.
+        float last = .5f;
+        for (int frame = 0; frame < 1216 + 512; ++frame) {
+            assert(route.prepare(src, 1, t) == Path::BlendToDolby);
+            dst[0] = dst[1] = frame >= 1116 && frame < 1216 ? 0.f : .5f;
+            route.finish(Path::BlendToDolby, src, dst, 1);
+            assert(std::abs(dst[0] - .5f) < 1e-6f && std::abs(dst[0] - last) < 1e-6f);
+            last = dst[0];
+        }
+        assert(route.prepare(src, 1, t) == Path::Dolby);
     }
     return 0;
 }

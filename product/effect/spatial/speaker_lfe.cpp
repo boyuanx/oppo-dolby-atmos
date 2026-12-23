@@ -3,6 +3,8 @@
 #include "speaker_lfe.h"
 #include "bluetooth_route.h"
 #include "live_eq.h"
+#include "renderer_fallback.h"
+#include "renderer_worker.h"
 #include "stereo_upmix.h"
 #include "../tx_stereo.h"
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
@@ -39,6 +41,10 @@ const Backend& backend() {
     static Backend library;
     return library;
 }
+// Control calls into the renderer library run one at a time, whichever thread
+// or instance makes them. Audio processing and getState stay outside.
+// Lock order: Adapter::control, vendorControl, Bridge::audio.
+studio::VendorLock vendorControl;
 
 struct Queues {
     Fmq<IEffect::Status> status;
@@ -58,58 +64,74 @@ struct Queues {
             status.readBlocking(&reply, 1, timeout) && !reply.status &&
             reply.fmqConsumed == samples && reply.fmqProduced == frames*2 && output.read(dst, frames*2);
     }
+    bool drain() { return studio::drainQueues<IEffect::Status>(status, input, output); }
 };
 
 // One private 2-in/2-out Xiaomi instance per confirmed stereo selection.
-// Construction, parameter changes and teardown stay on the control thread.
+// Setup and teardown run on the adapter's RendererWorker thread. LiveEq binds
+// the instance through that thread's scope. Each library call takes the vendor
+// lock on its own, so the framework never waits for more than one of them.
+struct StereoRequest {
+    AudioUuid id;
+    Parameter::Common config;
+    Parameter device;
+    int hint;
+};
 struct StereoEffect {
     Effect effect;
     studio::LiveEq live;
     studio::StereoUpmix mix;
     std::unique_ptr<Queues> queues;
     bool opened = false, running = false;
-    enum State { Ready, Warming, Processing, Retired };
+    enum State { Ready, Warming, Processing, Retired, Failed };
     std::atomic<State> state{Ready};
 
-    bool start(const AudioUuid& id, Parameter::Common config, const Parameter& device, int hint) {
+    template<class Cancelled>
+    bool start(const StereoRequest& request, Cancelled cancelled) {
+        const int hint = request.hint;
         studio::LiveEq::Scope scope(live);
-        if (backend().create(&id, &effect) != EX_NONE || !effect) return false;
+        auto set = [&](const Parameter& p) {
+            return !cancelled() && vendorControl.yielding([&] { return effect->setParameter(p); }).isOk();
+        };
+        if (cancelled() || vendorControl.yielding([&] { return backend().create(&request.id, &effect); }) != EX_NONE ||
+            !effect || cancelled()) return false;
+        auto config = request.config;
         config.input = config.output;
         IEffect::OpenEffectReturn mq;
-        if (!effect->open(config, std::nullopt, &mq).isOk()) return false;
+        if (!vendorControl.yielding([&] { return effect->open(config, std::nullopt, &mq); }).isOk()) return false;
         opened = true;
         queues = std::make_unique<Queues>(mq);
-        if (!queues->bind() || !effect->setParameter(device).isOk()) return false;
+        if (!queues->bind() || !set(request.device)) return false;
         auto level = Spatializer::make<Spatializer::spatializationLevel>(Spatialization::Level::MULTICHANNEL);
-        if (!effect->setParameter(Parameter::make<Parameter::specific>(
-                Parameter::Specific::make<Parameter::Specific::spatializer>(level))).isOk()) return false;
+        if (!set(Parameter::make<Parameter::specific>(
+                Parameter::Specific::make<Parameter::Specific::spatializer>(level)))) return false;
         int32_t words[] = {0, 4, 4, 0x100, studio::SpeakerMix::stereoProfile(hint)};
         DefaultExtension ext;
         ext.bytes.resize(sizeof(words));
         std::memcpy(ext.bytes.data(), words, sizeof(words));
         VendorExtension v;
         if (v.extension.setParcelable(ext) != STATUS_OK ||
-            !effect->setParameter(Parameter::make<Parameter::specific>(
+            !set(Parameter::make<Parameter::specific>(
                 Parameter::Specific::make<Parameter::Specific::spatializer>(
-                    Spatializer::make<Spatializer::vendor>(v)))).isOk()) return false;
-        running = effect->command(CommandId::START).isOk();
+                    Spatializer::make<Spatializer::vendor>(v)))) || cancelled()) return false;
+        running = vendorControl.yielding([&] { return effect->command(CommandId::START); }).isOk();
         // Profile 4 supplies IEQ without Leveler or Surround boost. Mobile
         // must never feed its processed stereo through a second virtualizer.
         return running && (!studio::SpeakerMix::mobileIeq(hint) ||
-                live.mobileIeq(backend().mode, backend().decoder));
+                vendorControl.yielding([&] { return live.mobileIeq(backend().mode, backend().decoder); }));
     }
     ~StereoEffect() {
         studio::LiveEq::Scope scope(live);
-        if (running) effect->command(CommandId::STOP);
-        if (opened) effect->close();
-        if (effect) backend().destroy(effect);
+        if (running) vendorControl.yielding([&] { return effect->command(CommandId::STOP); });
+        if (opened) vendorControl.yielding([&] { return effect->close(); });
+        if (effect) vendorControl.yielding([&] { return backend().destroy(effect); });
     }
     bool process(const float* src, float* scratch, float* dst, int frames) {
-        if (state == Retired) return false;
+        if (state >= Retired) return false;
         if (!mix.process(src, scratch, dst, frames, [this](float* in, float* out, int n) {
                 return queues->process(in, 2*n, out, n, 20000000);
             })) {
-            state = Retired; // Never consume a late or malformed reply.
+            state = Failed; // Never consume a late or malformed reply.
             return false;
         }
         state = mix.audible() ? Processing : Warming;
@@ -119,6 +141,7 @@ struct StereoEffect {
 
 struct Bridge {
     Queues original;
+    studio::RendererFallback renderer;
     std::unique_ptr<StereoEffect> stereo;
     studio::UpmixTail tail;
     Port port;
@@ -129,16 +152,27 @@ struct Bridge {
     atmos::TxStereo mobile;
     studio::ChannelMeter* meter = nullptr;
     unsigned blocks = 0, folded = 0;
-    bool retired = false, pendingReopen = false;
+    bool retired = false, pendingReopen = false, halted = false;
+    std::atomic<bool> rejected{false}; // Surround PCM overruled the stereo request.
 
-    Bridge(const IEffect::OpenEffectReturn& mq, int n, studio::ChannelMeter* m)
-        : original(mq), port(n), scratch(n*12), meter(m) {}
+    Bridge(const IEffect::OpenEffectReturn& mq, int n, studio::ChannelMeter* m,
+           const std::shared_ptr<PortStatus>& status, std::atomic<bool>* stopped)
+        : original(mq), port(n, status, stopped), scratch(n*12), meter(m) {}
     bool bind(IEffect::OpenEffectReturn& mq) {
-        if (!original.bind() || !port.bind(mq)) return false;
+        // A reply that missed its deadline outlives the previous bridge.
+        if (!original.bind() || !original.drain() || !port.bind(mq)) return false;
         port.start({this, [](void* ctx, const float* src, float* dst, int n) {
             return static_cast<Bridge*>(ctx)->process(src, dst, n);
         }});
         return true;
+    }
+    void render(const float* input, const float* src, float* dst, int n) {
+        const bool failed = renderer.failed();
+        renderer.process(input, src, dst, n, [this](const float* in, float* out, int frames) {
+            return original.process(in, frames*12, out, frames);
+        });
+        if (!failed && renderer.failed())
+            __android_log_print(ANDROID_LOG_WARN, "StudioLFE", "renderer stopped answering, folding to stereo");
     }
     bool process(const float* src, float* dst, int n) {
         std::lock_guard guard(audio);
@@ -148,6 +182,9 @@ struct Bridge {
         if (mix.a2dp) {
             auto path = bluetooth.prepare(src, n);
             using Path = studio::BluetoothRoute::Path;
+            // A renewal does not clear the verdict. Front-only PCM has to.
+            if (!bluetooth.hinted()) rejected = true;
+            else if (path != Path::Dolby && path != Path::BlendToDolby) rejected = false;
             if (path == Path::StereoEffect) {
                 if (stereo && stereo->process(src, scratch.data(), dst, n)) {
                     if (studio::SpeakerMix::mobileIeq(mix.bluetooth)) ++bluetooth.mobileIeqBlocks;
@@ -169,7 +206,8 @@ struct Bridge {
                 path = Path::Direct;
             } else {
                 if (studio::SpeakerMix::postMobile(mix.bluetooth)) mobile.reset();
-                if (stereo && stereo->state != StereoEffect::Ready) stereo->state = StereoEffect::Retired;
+                if (stereo && (stereo->state == StereoEffect::Warming || stereo->state == StereoEffect::Processing))
+                    stereo->state = StereoEffect::Retired;
             }
             if (path != Path::Direct) {
                 const float* dolbyInput = src;
@@ -177,7 +215,7 @@ struct Bridge {
                     std::fill_n(scratch.data(), n*12, 0.f);
                     dolbyInput = scratch.data();
                 }
-                if (!original.process(dolbyInput, n*12, dst, n)) return false;
+                render(dolbyInput, src, dst, n);
             }
             bluetooth.finish(path, src, dst, n);
             tail.finish(false, dst, n);
@@ -189,19 +227,21 @@ struct Bridge {
             src = scratch.data();
             ++folded;
         }
-        return original.process(src, n*12, dst, n);
+        render(src, src, dst, n);
+        return true;
     }
     // Read under the control lock. Only the worker changes the atomic state.
     int activeStereo() const {
-        if (port.stop || !stereo || stereo->state != StereoEffect::Processing || !bluetooth.fresh())
+        if (port.failed || !stereo || stereo->state != StereoEffect::Processing || !bluetooth.fresh())
             return -1;
         return mix.bluetooth;
     }
-    ~Bridge() {
-        port.stop = true;
-        if (port.event) port.event->wake(Port::ready);
-        if (port.worker.joinable()) port.worker.join();
+    // Whether the requested stereo renderer can still become audible.
+    bool pendingStereo(bool building) const {
+        if (rejected || !studio::SpeakerMix::stereoEffect(mix.bluetooth) || !bluetooth.fresh()) return false;
+        return building || pendingReopen || (stereo && stereo->state < StereoEffect::Retired);
     }
+    ~Bridge() { port.join(); }
 };
 
 using Action = studio::SpeakerMix::Action;
@@ -235,61 +275,124 @@ class Adapter final : public IEffectDelegator {
     std::mutex control;
     studio::ChannelMeter meter;
     studio::LiveEq live;
+    // Set once this adapter can no longer answer the framework's status queue.
+    // Outlives every port, so getState can read it without a lock.
+    std::atomic<bool> stopped{false};
+    // Present from open to close if the framework writes to our queues.
+    std::shared_ptr<PortStatus> status;
     std::unique_ptr<Bridge> bridge;
     Parameter::Common config;
     studio::SpeakerMix route;
+    bool building = false, stereoFailed = false;
+    studio::RendererWorker<StereoEffect, StereoRequest> builder{this, installed};
 
-    void negotiate(OpenEffectReturn* out) {
-        const auto& b = config.input.base;
-        auto expected = config.input;
+    static bool supported(const Parameter::Common& c) {
+        const auto& b = c.input.base;
+        auto expected = c.input;
         expected.base.channelMask = AudioChannelLayout::make<AudioChannelLayout::layoutMask>(3);
-        if (config.input.frameCount > 0 && config.input.frameCount <= 4096 &&
-            config.output == expected && b.sampleRate == 48000 && b.format.type == AudioFormatType::PCM &&
+        return c.input.frameCount > 0 && c.input.frameCount <= 4096 &&
+            c.output == expected && b.sampleRate == 48000 && b.format.type == AudioFormatType::PCM &&
             b.format.pcm == PcmType::FLOAT_32_BIT &&
-            b.channelMask == AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f)) {
-            auto candidate = std::make_unique<Bridge>(*out, config.input.frameCount, &meter);
-            candidate->mix = route;
-            OpenEffectReturn mq;
-            if (candidate->bind(mq)) {
-                bridge = std::move(candidate);
-                *out = std::move(mq);
-            }
+            b.channelMask == AudioChannelLayout::make<AudioChannelLayout::layoutMask>(0x2d63f);
+    }
+
+    bool negotiate(OpenEffectReturn* out) {
+        if (!supported(config)) return false;
+        auto shared = status ? status : std::make_shared<PortStatus>();
+        auto candidate = std::make_unique<Bridge>(*out, config.input.frameCount, &meter, shared, &stopped);
+        candidate->mix = route;
+        stopped = false;
+        OpenEffectReturn mq;
+        if (!candidate->bind(mq)) return false;
+        status = std::move(shared);
+        bridge = std::move(candidate);
+        *out = std::move(mq);
+        return true;
+    }
+
+    static bool sameRenderer(int a, int b) {
+        return a == b || (studio::SpeakerMix::postMobile(a) && studio::SpeakerMix::postMobile(b));
+    }
+
+    // Requires the control lock. Never waits for the worker.
+    void cancelBuild() {
+        builder.cancel();
+        building = false;
+    }
+
+    // RendererWorker callback, on its own thread. Swap between audio blocks.
+    static void installed(void* ctx, unsigned id, std::unique_ptr<StereoEffect>& built) {
+        auto& self = *static_cast<Adapter*>(ctx);
+        std::lock_guard guard(self.control);
+        if (!self.builder.current(id)) return;
+        self.building = false;
+        if (!built) {
+            self.stereoFailed = true;
+            __android_log_print(ANDROID_LOG_WARN, "StudioBT", "stereo renderer unavailable");
+            return;
         }
+        if (!self.bridge) return;
+        std::lock_guard block(self.bridge->audio);
+        built.swap(self.bridge->stereo);
     }
 
     // Keep servicing the original queues if the backend rejects the transition.
     Result transition(OpenEffectReturn* out) {
         std::lock_guard guard(control);
+        cancelBuild();
+        std::lock_guard vendor(vendorControl);
         std::unique_lock<std::mutex> block;
         if (bridge) block = std::unique_lock(bridge->audio);
         studio::LiveEq::Scope scope(live);
+        // Reopen may keep the data queues. Leave no request in them for a
+        // renderer that wakes late.
+        if (bridge && out) bridge->original.drain();
         auto result = out ? original->reopen(out) : original->close();
         if (!result.isOk()) return result;
         if (bridge) {
             bridge->retired = true;
+            builder.retire(std::move(bridge->stereo));
             block.unlock();
             bridge.reset();
         }
         meter.reset();
         if (out) {
             route.bluetooth = 0;
-            negotiate(out);
+            // After open the framework only replaces its data queues. Stay with
+            // whichever side owns the status queue it is waiting on.
+            if (status && !negotiate(out)) {
+                stopped = true;
+                return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+            }
         } else {
             live.clear();
             route = {};
+            status.reset();
+            stopped = false;
         }
         return result;
     }
 public:
     Adapter(const Effect& e, const AudioUuid& id) : IEffectDelegator(e), original(e), uuid(id) {}
     ~Adapter() override {
+        {
+            std::lock_guard guard(control);
+            cancelBuild();
+            if (bridge) {
+                std::lock_guard block(bridge->audio);
+                builder.retire(std::move(bridge->stereo));
+            }
+        }
+        builder.finish();
         bridge.reset();
+        std::lock_guard vendor(vendorControl);
         backend().destroy(original);
     }
     Result open(const Parameter::Common& c, const std::optional<Parameter::Specific>& specific,
                 OpenEffectReturn* out) override {
         std::lock_guard guard(control);
-        if (bridge) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        if (status) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        std::lock_guard vendor(vendorControl);
         studio::LiveEq::Scope scope(live);
         auto result = original->open(c, specific, out);
         if (result.isOk()) {
@@ -300,29 +403,41 @@ public:
     }
     Result close() override { return transition(nullptr); }
     Result reopen(OpenEffectReturn* out) override { return transition(out); }
+    // AOSP asks before every block, then waits for the reply without a timeout.
+    // The original still reports PROCESSING after our port has failed.
+    Result getState(State* out) override {
+        if (stopped) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        return original->getState(out);
+    }
     Result setParameter(const Parameter& p) override {
         std::lock_guard guard(control);
         auto next = route;
         auto action = update(next, p);
         if (action == Action::Invalid) return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
-        // Prepare a replacement without holding up the audio thread. Swap
-        // between blocks and destroy the previous instance after unlocking.
-        std::unique_ptr<StereoEffect> replacement;
-        bool replace = false;
+        const bool local = action == Action::Local || action == Action::Bluetooth;
+        const bool reconfigured = p.getTag() == Parameter::common && config != p.get<Parameter::common>();
+        // The framework stays on our status queue until close, so there is no
+        // way back to the original queues for a layout the bridge cannot carry.
+        if (status && reconfigured && !supported(p.get<Parameter::common>()))
+            return Result::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+        if (p.getTag() == Parameter::deviceDescription || reconfigured) cancelBuild();
+        // The framework's audio thread waits for this call. Leave creating and
+        // destroying stereo renderers to the worker. Direct stereo plays meanwhile.
+        bool replace = false, build = false;
         if (bridge && action == Action::Bluetooth) {
             const bool stereo = studio::SpeakerMix::stereoEffect(next.bluetooth);
-            const bool edit = studio::SpeakerMix::postMobile(next.bluetooth) &&
-                              studio::SpeakerMix::postMobile(route.bluetooth);
-            replace = !stereo || (!edit && next.bluetooth != route.bluetooth) || !bridge->stereo ||
-                    bridge->stereo->state == StereoEffect::Retired || !bridge->bluetooth.fresh();
-            if (stereo && replace && !bridge->pendingReopen) {
-                replacement = std::make_unique<StereoEffect>();
-                if (!replacement->start(uuid, config, device, next.bluetooth)) {
-                    __android_log_print(ANDROID_LOG_WARN, "StudioBT", "stereo renderer unavailable");
-                    replacement.reset();
-                }
-            }
+            const bool same = sameRenderer(next.bluetooth, route.bluetooth);
+            replace = !stereo || !same || !bridge->stereo ||
+                    bridge->stereo->state >= StereoEffect::Retired || !bridge->bluetooth.fresh();
+            // A retry keeps reporting the failure until it becomes audible.
+            if (!stereo || !same || bridge->activeStereo() >= 0) stereoFailed = false;
+            else if (bridge->stereo && bridge->stereo->state == StereoEffect::Failed) stereoFailed = true;
+            // Lease renewals arrive while the first request is still in progress.
+            build = replace && stereo && !(same && building) && !bridge->pendingReopen;
         }
+        std::unique_lock vendor(vendorControl, std::defer_lock);
+        if (!local) vendor.lock();
+        std::unique_ptr<StereoEffect> previous;
         std::unique_lock<std::mutex> block;
         if (bridge) block = std::unique_lock(bridge->audio);
         if (bridge && action == Action::Bluetooth && studio::SpeakerMix::postMobile(next.bluetooth)) {
@@ -330,13 +445,16 @@ public:
                 return Result::fromExceptionCode(EX_ILLEGAL_STATE);
         }
         studio::LiveEq::Scope scope(live);
-        auto result = (action == Action::Local || action == Action::Bluetooth) ? Result::ok() : original->setParameter(p);
+        auto result = local ? Result::ok() : original->setParameter(p);
         if (result.isOk()) {
             if (p.getTag() == Parameter::common) {
-                if (bridge && config != p.get<Parameter::common>()) {
-                    // Only reopen negotiates and validates the new queue layout.
+                if (bridge && reconfigured) {
+                    // The original has dropped its data queues and signals its own
+                    // event word, which the framework never sees. Ask for the reopen
+                    // on the word it holds. That happens before the next block.
                     bridge->pendingReopen = true;
-                    replacement.swap(bridge->stereo);
+                    status->event->wake(Port::update);
+                    previous.swap(bridge->stereo);
                     if (studio::SpeakerMix::stereoEffect(next.bluetooth)) {
                         bridge->bluetooth.renew(0);
                         next.bluetooth = 0;
@@ -363,10 +481,12 @@ public:
                         bridge ? bridge->bluetooth.mobileIeqBlocks : 0);
                 if (bridge) {
                     if (action == Action::Bluetooth) {
-                        if (replace) replacement.swap(bridge->stereo);
+                        if (!sameRenderer(next.bluetooth, route.bluetooth) || !bridge->bluetooth.fresh())
+                            bridge->rejected = false;
+                        if (replace) previous.swap(bridge->stereo);
                         bridge->bluetooth.renew(next.bluetooth);
                     } else {
-                        replacement.swap(bridge->stereo);
+                        previous.swap(bridge->stereo);
                         bridge->bluetooth = {};
                         bridge->tail = {};
                     }
@@ -377,6 +497,12 @@ public:
             route = next;
             if (bridge) bridge->mix = route;
         }
+        if (block) block.unlock();
+        builder.retire(std::move(previous));
+        if (build) {
+            builder.request({uuid, config, device, next.bluetooth});
+            building = true;
+        } else if (!studio::SpeakerMix::stereoEffect(route.bluetooth)) cancelBuild();
         return result;
     }
     Result getParameter(const Parameter::Id& id, Parameter* out) override {
@@ -402,7 +528,9 @@ public:
                     std::lock_guard guard(control);
                     int active = bridge ? bridge->activeStereo() : -1;
                     if (status) {
-                        studio::StereoUpmix::reply(rep.bytes, active);
+                        if (active >= 0) stereoFailed = false;
+                        studio::StereoUpmix::reply(rep.bytes, studio::StereoUpmix::status(
+                                active, bridge && bridge->pendingStereo(building), stereoFailed));
                     } else if (key) {
                         bool stereo = studio::SpeakerMix::stereoEffect(route.bluetooth);
                         bool ieq = stereo ? active >= studio::SpeakerMix::kUpmix + 4
@@ -423,12 +551,17 @@ public:
     }
     Result command(CommandId id) override {
         std::lock_guard guard(control);
+        const bool halt = id == CommandId::STOP || id == CommandId::RESET;
+        if (halt) cancelBuild();
+        if (id == CommandId::START && stopped) return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        std::lock_guard vendor(vendorControl);
         studio::LiveEq::Scope scope(live);
         if (!bridge) return original->command(id);
-        std::unique_ptr<StereoEffect> previous;
         std::lock_guard block(bridge->audio);
-        if (id == CommandId::START && bridge->port.stop)
-            return Result::fromExceptionCode(EX_ILLEGAL_STATE);
+        // Give a stopped renderer another chance on clean queues, instead of
+        // folding until the output is closed.
+        const bool recover = id == CommandId::START && bridge->halted && bridge->renderer.failed();
+        if (recover) bridge->original.drain();
         if (id == CommandId::STOP) {
             if (route.a2dp)
                 __android_log_print(ANDROID_LOG_INFO, "StudioBT", "a2dp=%d source=%d direct=%u dolby=%u upmix=%u mobileIeq=%u",
@@ -438,15 +571,20 @@ public:
                                 bridge->blocks, bridge->folded);
             bridge->blocks = bridge->folded = 0;
         }
-        if (id == CommandId::STOP || id == CommandId::RESET) {
-            previous.swap(bridge->stereo);
+        if (halt) {
+            builder.retire(std::move(bridge->stereo));
             bridge->mobile.reset();
             bridge->bluetooth = {};
             bridge->tail = {};
             bridge->mix.bluetooth = route.bluetooth = 0;
             meter.reset();
         }
-        return original->command(id);
+        auto result = original->command(id);
+        if (result.isOk()) {
+            bridge->halted = halt;
+            if (recover && bridge->original.drain()) bridge->renderer.recover();
+        }
+        return result;
     }
 };
 }
@@ -469,6 +607,7 @@ extern "C" binder_exception_t queryEffect(const AudioUuid* id, Descriptor* out) 
 extern "C" binder_exception_t createEffect(const AudioUuid* id, Effect* out) {
     if (!backend().init || !backend().shutdown) return EX_ILLEGAL_STATE;
     if (!id || !out || !backend().create || !backend().destroy) return EX_ILLEGAL_ARGUMENT;
+    std::lock_guard vendor(vendorControl);
     Effect e;
     int version = 0;
     if (backend().create(id, &e) != EX_NONE || !e) return EX_ILLEGAL_STATE;

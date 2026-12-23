@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from module.fake_phone import SHELL
 from product.effect.studio_module import build_zip
 
 
@@ -54,7 +55,7 @@ class Package(unittest.TestCase):
 class Activation(unittest.TestCase):
     def run_module(self, scenario):
         with tempfile.TemporaryDirectory() as tmp:
-            result = subprocess.run(["sh", "-c", """
+            result = subprocess.run([SHELL, "-c", """
                 MOD=$1
                 . "$2/common.sh"
                 compatible() { [ "$case_name" != firmware ]; }
@@ -90,6 +91,7 @@ class Activation(unittest.TestCase):
             self.assertEqual(self.run_module(scenario), (1, "inactive", False))
         for scenario in ("firmware", "payload"):
             self.assertEqual(self.run_module(scenario), (1, "check-failed", False))
+        self.assertEqual(self.run_module("unknown"), (1, "check-failed", True))
         self.assertEqual(self.run_module("locked"), (1, "", False))
         self.assertEqual(self.run_module("closed"), (1, "inactive", True))
         self.assertEqual(self.run_module("busy"), (1, "audio-busy", True))
@@ -111,7 +113,7 @@ class Activation(unittest.TestCase):
             link(root / "config", root / "trial" / "config.xml")
             for scenario in ("active", "unmounted", "unowned", "bad-config", "no-stock-map", "no-effect-map"):
                 with self.subTest(scenario=scenario):
-                    result = subprocess.run(["sh", "-c", "pro_verify() {" + verify + """
+                    result = subprocess.run([SHELL, "-c", "pro_verify() {" + verify + """
                         pro=$1/trial
                         fx=$1/fx
                         config=$1/config
@@ -144,7 +146,7 @@ class Activation(unittest.TestCase):
                     (directory / "payload").touch()
                 if scenario == "symlink":
                     directory.symlink_to(root / "missing")
-                result = subprocess.run(["sh", "-c", "workspace_ready() {" + workspace + """
+                result = subprocess.run([SHELL, "-c", "workspace_ready() {" + workspace + """
                     pro=$1
                     scenario=$2
                     module=module
@@ -160,7 +162,7 @@ class Activation(unittest.TestCase):
         shell = TRIAL.read_text().split("idle() {", 1)[1].split("\nverify() {", 1)[0]
         for scenario in ("idle", "partial", "call", "mode", "playing", "recording", "missing", "duplicate", "malformed"):
             with self.subTest(scenario=scenario):
-                result = subprocess.run(["sh", "-c", "idle() {" + shell + """
+                result = subprocess.run([SHELL, "-c", "idle() {" + shell + """
                     timeout() {
                         case "$3" in
                             telephony.registry)
@@ -186,7 +188,7 @@ class Activation(unittest.TestCase):
 
     def test_shell_syntax(self):
         for script in (*HERE.glob("*.sh"), TRIAL):
-            subprocess.run(["sh", "-n", str(script)], check=True)
+            subprocess.run([SHELL, "-n", str(script)], check=True)
 
 
 class Combined(unittest.TestCase):
@@ -350,14 +352,14 @@ class Combined(unittest.TestCase):
             ("healthy", ["spatial-active"]),
         ]:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
-                result = subprocess.run(["sh", "-c", """
+                result = subprocess.run([SHELL, "-c", """
                     MOD=$1
                     scenario=$2
                     . "$3/route.sh"
                     touch "$MOD/spatial.failed"
                     getprop() { echo 1; }
                     flock() { [ "$scenario" = failed ]; }
-                    spatial() { [ "$1" = verify ] && [ "$scenario" = healthy ]; }
+                    spatial() { [ "$1" != module-verify ] || [ "$scenario" != healthy ] || echo verified; }
                     trial() { echo studio; }
                     status() { echo "$1"; }
                     activate_route boot

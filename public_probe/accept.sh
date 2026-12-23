@@ -19,7 +19,7 @@ device shell "cd /data/local/tmp || exit 1; timeout 25 ./client control.aac shor
 device install --no-incremental -r "$lab/AtmosPublicProbe.apk"
 device shell am start -W -S -n local.audio.atmosprobe/.Probe
 pid=$(device shell pidof local.audio.atmosprobe)
-for i in {1..40}; do
+for _ in {1..40}; do
     device logcat --pid="$pid" -d -v raw -s AtmosPublicProbe:I '*:S' | sed -n '/^{/p' >"$out/public.jsonl"
     if grep -q '"event":"completed"' "$out/public.jsonl"; then break; fi
     sleep 1

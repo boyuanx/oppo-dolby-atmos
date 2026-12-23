@@ -13,7 +13,9 @@ for dir in android.hardware.audio.core.sounddose android.hardware.audio.core; do
 done
 mkdir -p include gen
 for dir in android.hardware.audio.core.sounddose android.hardware.audio.core; do
+sources=()
+while IFS= read -r file; do sources+=("$file"); done < <(find "$dir" -name '*.aidl' | sort)
 "$sdk/build-tools/36.0.0/aidl" --lang=ndk --structured --stability=vintf --min_sdk_version=35 --version=3 --hash="$(tail -1 "$dir/.hash")" \
  -I"$common/api/platform" -I"$common/api/common" -I"$common/api/common.fmq" -I"$eq/android.media.audio.common.types" -I"$eq/android.hardware.audio.common" -I"$eq/android.media.audio.eraser.types" -I"$eq/effect" -Iandroid.hardware.audio.core -Iandroid.hardware.audio.core.sounddose \
- -hinclude -ogen $(find "$dir" -name '*.aidl'|sort)
+ -hinclude -ogen "${sources[@]}"
 done

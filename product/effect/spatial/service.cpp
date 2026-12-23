@@ -81,6 +81,11 @@ static bool patchVendorCheck(void* library) {
     memcpy(reinterpret_cast<void*>(address), instructions, sizeof instructions);
     __builtin___clear_cache(reinterpret_cast<char*>(address),
                             reinterpret_cast<char*>(address + sizeof instructions));
+    if (mprotect(reinterpret_cast<void*>(page), length, PROT_READ | PROT_EXEC)) {
+        __android_log_print(ANDROID_LOG_ERROR, "RoomLabWorker",
+                            "compatibility restore mprotect=%d", errno);
+        return false;
+    }
     __android_log_print(ANDROID_LOG_INFO, "RoomLabWorker", "compatibility patch=1");
     return true;
 }

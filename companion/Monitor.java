@@ -27,9 +27,10 @@ public final class Monitor extends Service {
     private static volatile Monitor running;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::scan;
+    private final Runnable notification = this::updateNotification;
     private final AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
         @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
-            schedule(0);
+            scheduleEvent(0);
         }
     };
     private final AudioDeviceCallback routes = new AudioDeviceCallback() {
@@ -39,13 +40,16 @@ public final class Monitor extends Service {
 
     private void routeChanged() {
         generation++;
+        scans.routeChanged(SystemClock.uptimeMillis());
         schedule(0);
     }
 
+    private final ScanSchedule scans = new ScanSchedule();
+    private final HandshakeRetry handshake = new HandshakeRetry();
     private int generation, channels, startRetries, overlapRetries, drainingBtRetries;
     private int liveEqUnsupportedGeneration = -1;
     private long liveEqRetryAt;
-    private boolean busy, pending, pendingExit;
+    private boolean pendingExit;
     private String player = PLAYER;
     // Access only on worker. No APK-side effect is ever created.
     private RootBridge bridge;
@@ -330,6 +334,7 @@ public final class Monitor extends Service {
         if (m != null) {
             m.generation++;
             if (m.status == DENIED) m.report(CHECKING, 0);
+            m.scans.release();
             m.schedule(0);
             refreshNotification();
         } else if (enabled) {
@@ -349,16 +354,13 @@ public final class Monitor extends Service {
 
     static void setStatusNotification(Context context, boolean enabled) {
         studioSettings(context).edit().putBoolean("statusNotification", enabled).apply();
-        if (!enabled && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED) {
-            context.revokeSelfPermissionOnKill(android.Manifest.permission.POST_NOTIFICATIONS);
-        }
         refreshNotification();
     }
 
+    // Naming the preset reads the whole library. One queued update covers every edit before it runs.
     static void refreshNotification() {
         Monitor m = running;
-        if (m != null) m.handler.post(m::updateNotification);
+        if (m != null && !m.handler.hasCallbacks(m.notification)) m.handler.postDelayed(m.notification, 250);
     }
 
     static String activePresetName(Context context, boolean spatial) {
@@ -418,8 +420,11 @@ public final class Monitor extends Service {
         if (id == m.direct) {
             m.direct = 0;
             m.player = PLAYER;
+        } else if (id != m.status) {
+            // Any app can send this broadcast. Only the session in use matters here.
+            return;
         }
-        if (m.status != DENIED) m.schedule(100);
+        m.scheduleEvent(100);
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -488,6 +493,8 @@ public final class Monitor extends Service {
         direct = intent == null ? 0 : intent.getIntExtra("direct", 0);
         player = direct > 0 ? intent.getStringExtra("caller") : PLAYER;
         if (status == DENIED) report(CHECKING, 0);
+        handshake.reset();
+        scans.release();
         schedule(0);
         return START_STICKY;
     }
@@ -568,33 +575,72 @@ public final class Monitor extends Service {
 
     private final Recovery recovery = new Recovery();
 
+    // The handshake proves root access, so a helper that then fails its first
+    // exchange is not a denial. Allow a few spaced restarts without a prompt loop.
+    static final class HandshakeRetry {
+        private static final int[] DELAYS_MS = {1000, 3000};
+        // Minimum pause between event-driven restarts once the retries are spent.
+        static final int EXHAUSTED_HOLD_MS = 5000;
+        private int used;
+
+        static boolean eligible(boolean proven, Exception failure) {
+            return proven && failure instanceof IOException;
+        }
+
+        /** Delay before the next attempt, or -1 when none are left. */
+        int next() { return used < DELAYS_MS.length ? DELAYS_MS[used++] : -1; }
+
+        void reset() { used = 0; }
+    }
+
     private void scanFailed(boolean established, Exception failure, int token) {
-        boolean retry = shouldReconnect(established, failure);
-        boolean exited = retry && bridge != null && bridge.exited();
-        android.util.Log.w("AtmosMonitor", (retry ? "Helper disconnected, reconnecting" :
-                established ? "Helper scan failed" : "Helper startup failed")
-                + " (" + failure.getClass().getSimpleName() + ")");
+        boolean reconnect = shouldReconnect(established, failure);
+        // Launch assigns the bridge only after the handshake.
+        boolean restart = !reconnect && HandshakeRetry.eligible(bridge != null, failure);
+        boolean exited = reconnect && bridge != null && bridge.exited();
+        android.util.Log.w("AtmosMonitor", (reconnect ? "Helper disconnected, reconnecting" :
+                established ? "Helper scan failed" : restart ? "Helper failed its first exchange" :
+                "Helper startup failed") + " (" + failure.getClass().getSimpleName() + ")");
         disconnect();
         handler.post(() -> {
-            busy = false;
+            scans.finish();
             if (running != this) return;
-            pending = false;
-            report(retry ? CHECKING : DENIED, 0);
-            if (retry) {
-                recovery.begin(token);
-                schedule(exited ? 0 : 200);
+            scans.drop();
+            if (!reconnect && !restart) {
+                report(DENIED, 0);
+                return;
             }
+            int delay = reconnect ? (exited ? 0 : 200) : handshake.next();
+            recovery.begin(token);
+            if (restart) scans.hold(SystemClock.uptimeMillis()
+                    + (delay < 0 ? HandshakeRetry.EXHAUSTED_HOLD_MS : delay));
+            report(delay < 0 ? FAILED : CHECKING, 0);
+            schedule(delay < 0 ? ScanSchedule.FALLBACK_MS : delay);
         });
     }
 
     private void schedule(long delay) {
         if (status == DENIED || (status == MISSING && delay > 0 && profile(this) < 0 && !manageSystemAudio(this))) return;
-        if (busy) {
-            pending = true;
-            return;
-        }
+        scans.request(SystemClock.uptimeMillis() + delay);
+        arm();
+    }
+
+    private void scheduleEvent(long delay) {
+        if (status == DENIED) return;
+        scans.requestEvent(SystemClock.uptimeMillis() + delay);
+        arm();
+    }
+
+    private void arm() {
+        if (!scans.arm()) return;
         handler.removeCallbacks(refresh);
-        handler.postDelayed(refresh, delay);
+        handler.postAtTime(refresh, scans.due());
+    }
+
+    // Playback and device callbacks start the next scan. This only covers a missed one.
+    private void scheduleIdle(boolean checkPlayers) {
+        schedule(scans.idle(SystemClock.uptimeMillis(),
+                checkPlayers && getSystemService(AudioManager.class).isMusicActive()));
     }
 
     static void update() {
@@ -604,7 +650,7 @@ public final class Monitor extends Service {
     }
 
     private void scan() {
-        if (running != this || status == DENIED || busy) return;
+        if (!scans.fired(SystemClock.uptimeMillis()) || running != this || status == DENIED) return;
         pendingExit = false;
         if (OutputSettings.refresh(this)) {
             generation++;
@@ -617,7 +663,7 @@ public final class Monitor extends Service {
             if (manage || lastManaged) {
                 boolean keepManaging = manage;
                 int token = generation;
-                busy = true;
+                scans.begin();
                 worker.execute(() -> {
                     if (running != this) return;
                     boolean established = bridge != null;
@@ -644,24 +690,24 @@ public final class Monitor extends Service {
                         disconnect();
                     }
                     handler.post(() -> {
-                        busy = false;
+                        scans.finish();
                         if (running != this) return;
+                        handshake.reset();
                         if (token == generation) report(0, 0);
-                        boolean rerun = token != generation || pending;
-                        pending = false;
-                        if (rerun) schedule(0);
-                        else if (keepManaging) schedule(5000);
-                        else if (anyEnabled(this)) schedule(2000);
+                        if (token != generation) schedule(0);
+                        else if (keepManaging) schedule(ScanSchedule.MANAGED_MS);
+                        else if (anyEnabled(this)) scheduleIdle(false);
+                        else arm();
                     });
                 });
                 return;
             }
             worker.execute(this::disconnect);
             report(0, 0);
-            if (anyEnabled(this)) schedule(2000);
+            if (anyEnabled(this)) scheduleIdle(false);
             return;
         }
-        busy = true;
+        scans.begin();
         int token = generation, requested = direct;
         int port = OutputSettings.outputPort();
         InsertIdentity previous = recovery.candidate(token, port);
@@ -684,7 +730,7 @@ public final class Monitor extends Service {
         boolean lfe = !outputBluetooth && includeLfe(this);
         worker.execute(() -> {
             if (running != this) return;
-            int next, count = 0, sent = SpatialProfile.UNSET;
+            int next, count = 0, processed = 0, sent = SpatialProfile.UNSET;
             boolean established = bridge != null;
             InsertIdentity insert;
             boolean supported = false, applied = false, bt = false;
@@ -708,6 +754,7 @@ public final class Monitor extends Service {
                 sent = response.profile;
                 next = response.status;
                 count = response.channels;
+                processed = response.blocks;
                 applied = response.txActive;
                 supported = response.txAdjustable;
                 bt = response.bluetooth;
@@ -716,20 +763,21 @@ public final class Monitor extends Service {
                 scanFailed(established, failure, token);
                 return;
             }
-            final int result = next, layout = count, profileResult = sent;
+            final int result = next, layout = count, blocks = processed, profileResult = sent;
             final boolean canAdjust = supported, tx = applied, wireless = bt;
             final String activeCodec = format;
             handler.post(() -> {
-                busy = false;
+                scans.finish();
                 if (running != this) return;
+                handshake.reset();
                 if (result == DENIED) {
                     report(DENIED, 0);
-                    pending = false;
+                    scans.drop();
                     return;
                 }
+                if (result <= 0) scans.stopped();
                 if (!enabled(this) || outputBluetooth != OutputSettings.bluetooth()) {
                     overlapRetries = drainingBtRetries = 0;
-                    pending = false;
                     schedule(0);
                     return;
                 }
@@ -751,15 +799,17 @@ public final class Monitor extends Service {
                 int display = (result == CHECKING && !quickRetry) ? FAILED
                         : (overlapRetry || retryInsert) ? CHECKING : result;
                 if (token == generation) report(display, layout, activeCodec, tx, canAdjust, wireless, profileResult);
-                if (pendingExit || token != generation || (pending && (result != MISSING || profile >= 0 || manage))) schedule(0);
+                // An event or edit that arrived during this scan keeps its earlier deadline.
+                if (pendingExit || token != generation) schedule(0);
                 else if (quickRetry || retryInsert) schedule(80);
                 else if (overlapRetry) schedule(180);
                 else if (drainingBtRetry) schedule(250);
-                else if (result != MISSING && (result != 0 || getSystemService(AudioManager.class).isMusicActive()))
-                    schedule(result < 0 ? 2500 : 1500);
-                else if (manage) schedule(5000);
-                else if (profile >= 0) schedule(30000);
-                pending = false;
+                else if (result > 0) schedule(scans.playing(blocks > 0, java.util.Arrays.asList(
+                        result, layout, activeCodec, tx, canAdjust, wireless, profileResult)));
+                else if (result == MISSING && profile < 0 && !manage) scans.drop();
+                else if (result != 0 && result != MISSING) schedule(2500);
+                else if (manage) schedule(ScanSchedule.MANAGED_MS);
+                else scheduleIdle(result == 0);
             });
         });
     }

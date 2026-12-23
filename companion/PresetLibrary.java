@@ -14,8 +14,21 @@ final class PresetLibrary {
     private static final int MAX_BYTES = 256 * 1024;
     private static final String FORMAT = "atmosEqPresetsV1";
     private static final String REVISION = "presetRevision";
+    // Preferences return the same string until it changes, so a hit is usually an identity check.
+    private static volatile Parsed parsed;
     private long revision;
     final Map<String, CurveSettings> entries = new LinkedHashMap<>();
+
+    /** The last document read. Callers get their own map and never edit the curves in it. */
+    private static final class Parsed {
+        final String data;
+        final Map<String, CurveSettings> entries;
+
+        Parsed(String data, Map<String, CurveSettings> entries) {
+            this.data = data;
+            this.entries = entries;
+        }
+    }
 
     // The original preference file remains the stereo bank. Seed before either bank is edited.
     static void seedSpatial(SharedPreferences stereo, SharedPreferences spatial) {
@@ -51,7 +64,13 @@ final class PresetLibrary {
     static PresetLibrary load(SharedPreferences prefs) {
         String data = prefs.getString(FORMAT, null);
         try {
-            PresetLibrary library = data == null ? new PresetLibrary() : parse(new StringReader(data));
+            PresetLibrary library = new PresetLibrary();
+            if (data != null) {
+                Parsed latest = parsed;
+                if (latest == null || !latest.data.equals(data))
+                    parsed = latest = new Parsed(data, parse(new StringReader(data)).entries);
+                library.entries.putAll(latest.entries);
+            }
             library.revision = prefs.getLong(REVISION, 0L);
             return library;
         } catch (IOException e) {

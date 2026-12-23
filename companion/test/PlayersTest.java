@@ -116,6 +116,14 @@ public final class PlayersTest {
         if (!poll.due(7, null, 7600)) throw new AssertionError("Keep direct sessions fresh");
         poll.clear();
         if (!poll.name.isEmpty() || !poll.due(7, null, 6101)) throw new AssertionError("Clear on stop");
+        if (!poll.begin(7, "first", 0) || poll.begin(7, "first", 0) || poll.begin(8, "next", 0))
+            throw new AssertionError("Overlapping codec dumps");
+        poll.clear();
+        if (poll.begin(8, "next", 0)) throw new AssertionError("Clear must not start a second dump");
+        poll.finish(7, "first", "AAC", 100);
+        if (!poll.name(8, "next").isEmpty() || !poll.name(7, "next").isEmpty()
+                || !"AAC".equals(poll.name(7, "first")) || !poll.begin(8, "next", 101))
+            throw new AssertionError("Late codec labelled another track");
 
         String song = track(10157, 17);
         String clients = "Processes:\nPid: 2072\nClient:\nName: c2.dolby.eac3.decoder.eac3-joc\n"

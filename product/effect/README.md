@@ -43,6 +43,6 @@ bash product/effect/generate.sh "$EQ" "$COMMON"
 bash product/effect/build.sh "$EQ" "$COMMON" "$SYS" tx
 ```
 
-For the 0.24 build set `TXDOLBY_ROOT` to the absolute path of the local TxDolby checkout at `2d35615060f9986a2774dcaf17df19605c956d01`. The build verifies its source and seed header and expands the workspace in a private staged copy. The EQ-only target `dedicated` builds without that checkout.
+The generator checks its AOSP inputs against [pinned hashes](../aosp.sha256). For the 0.24 build set `TXDOLBY_ROOT` to the absolute path of the local TxDolby checkout at `2d35615060f9986a2774dcaf17df19605c956d01`. The build verifies its source and seed header and expands the workspace in a private staged copy. The EQ-only target `dedicated` builds without that checkout.
 
 The trial script pins the tested Dolby Mobile binary. Verify new builds with the isolated tests in LAB.md before changing the library and tree digests. Never distribute device libraries.

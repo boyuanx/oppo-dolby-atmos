@@ -44,7 +44,7 @@ restart() {
     old=$(pidof audioserver || true)
     hal=$(pidof audiohalservice.qti || true)
     setprop ctl.restart audioserver || return 1
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
         sleep 1
         if verify "$1"; then
             new=$(pidof audioserver)
@@ -62,7 +62,7 @@ pro=/data/adb/atmos-studio-trial
 lab=libatmoseqlab.so
 config=/odm/etc/audio_effects_config.xml
 cfgsha=52118a780a5cec614e1d806d6305d7fbceb6d45d723b14971437ad755251c290
-labsha=87fcd8f844e22ab4477ecfb476ef9aeb8008884f65739f73816e4f8c97d76fc5
+labsha=c88e5933d7f6ddf51d1e6dd892fa1b6717a4064f47866806d311d11d3f2ea42e
 protree=37d1d58e4d107d0b7d2bbcdd5a41ddd6fadfc21d97657fc05f20f495b31e9ac3
 procfg=a30de80e062998d4b25db6690800be173a28c3987a8d5604971f7469d7316282
 pro_rollback() {
@@ -157,7 +157,8 @@ pro_trial() {
     echo running
 }
 module=
-old= hal=
+old=''
+hal=''
 case "${1:-check}" in
     verify)
         pro_verify

@@ -15,6 +15,7 @@ import sys
 
 LIBRARY = "libswspatializeraidl.so"
 TUNING = "dax-default-spatializer.xml"
+MANIFEST = "SHA256SUMS"
 DEPENDENCIES = (
     "libdapparamstorage.so",
     "libspatializerparamstorage.so",
@@ -100,6 +101,11 @@ def prepare(stage, out):
         subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(out / name)],
                        check=True)
     patch_compatibility(out / LIBRARY)
+    # The trial script checks this manifest before use and again on its own copies.
+    # The bytes match the manifest build_zip.py pins for the tested kit.
+    (out / MANIFEST).write_text("".join(
+        f"{digest(out / name)}  {name}\n" for name in sorted((LIBRARY, TUNING, *DEPENDENCIES))),
+        encoding="utf-8")
     print("vendor:", KNOWN_LIBRARIES[library_digest])
     print("patched detail:", digest(out / LIBRARY))
     print("tuning:", digest(out / TUNING))

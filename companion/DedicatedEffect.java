@@ -190,6 +190,14 @@ final class DedicatedEffect implements AutoCloseable {
         enabled = false;
     }
 
+    boolean live() {
+        try {
+            return enabled && effect != null && effect.hasControl() && effect.getEnabled();
+        } catch (RuntimeException disconnected) {
+            return false;
+        }
+    }
+
     boolean readyToResume() {
         try {
             baseline = verify(false);

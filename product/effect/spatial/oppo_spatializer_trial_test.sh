@@ -1,10 +1,13 @@
 #!/bin/bash
+# Android's shell is mksh, so CI also runs this file with it.
+# shellcheck disable=SC2154 # lib and stock come from the generated functions file
 # Exercise the phone script's recovery logic with synthetic dumps and files.
 set -eu
 cd "$(dirname "$0")"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 sed '/^case "\${1:-check}"/,$d; /^export PATH=/d' oppo_spatializer_trial.sh > "$root/functions"
+# shellcheck source=/dev/null
 . "$root/functions"
 mountinfo=$root/mountinfo
 echo '1 2 3 / / rw' > "$mountinfo"
@@ -103,7 +106,8 @@ ticks=0
 trial_ready() { [ "$ticks" = "${healthy:-99}" ]; }
 sleep() {
     ticks=$((ticks + 1))
-    [ "$ticks" -lt 10 ] || exit 1
+    echo "$1" >> "$root/sleeps"
+    [ "$ticks" -lt "${limit:-10}" ] || exit 1
     if [ "$ticks" = "${stop:-99}" ]; then active=0; fi
     if [ "$ticks" = "${free:-99}" ]; then calls=mCallState=0; fi
 }
@@ -121,4 +125,33 @@ pro_rollback() { [ "$changed" = 1 ] || exit 1; echo "restore $ticks"; }
 [ "$(calls=mCallState=1 stop=3 guard)" = $'recovery-deferred-audio-busy-or-unknown\ntrial-ended' ]
 [ "$(dump_status=1 stop=3 guard)" = $'recovery-deferred-audio-busy-or-unknown\ntrial-ended' ]
 [ "$(stop=2 guard)" = 'trial-ended' ]
+
+# A failed route waits longer between retries while audio stays busy.
+: > "$root/sleeps"
+( calls=mCallState=1 stop=9 guard ) >/dev/null
+[ "$(tr '\n' ' ' < "$root/sleeps")" = '5 5 5 10 20 40 60 60 60 ' ]
+
+# Unchanged services need the full check on every tenth pass only.
+(
+    services() { echo "$pids"; }
+    trial_ready() { echo full >> "$root/checks"; }
+    bindings_ready() { echo quick >> "$root/checks"; [ "$bound" = yes ]; }
+    count() { grep -c "$1" "$root/checks" || true; }
+    # shellcheck disable=SC2034 # healthy reads and updates these
+    pids='10 11' bound=yes checked='' skipped=0
+    for _ in 1 2 3 4 5 6 7 8 9 10; do healthy; done
+    [ "$(count full) $(count quick)" = '1 9' ]
+    healthy
+    [ "$(count full) $(count quick)" = '2 9' ]
+    pids='12 11'
+    healthy
+    [ "$(count full) $(count quick)" = '3 9' ]
+    bound=no
+    reject healthy
+    # Unknown process IDs always need the full check.
+    pids=
+    healthy
+    healthy
+    [ "$(count full) $(count quick)" = '5 10' ]
+)
 echo 'Spatializer recovery tests passed'

@@ -14,7 +14,8 @@ src=/data/local/tmp/atmos-spatializer-trial-src
 pro=/data/adb/atmos-spatializer-trial
 lib=libswspatializeraidl.so
 stock=/odm/lib64/soundfx/libOplusSpatializerAidl.so
-before=/data/local/tmp/atmos-spatializer-trial.before
+# The ADB shell cannot write here, so it cannot redirect this root write.
+before=/data/adb/atmos-spatializer-trial.before
 needed="libswspatializeraidl.so libdapparamstorage.so libspatializerparamstorage.so libdlbpreg.so libdmshal.so vendor.dolby.dms-V1-ndk.so vendor.dolby.hardware.dms@2.0.so dax-default-spatializer.xml"
 digest() { sha256sum "$1" | cut -d' ' -f1; }
 tree_digest() (
@@ -27,7 +28,15 @@ mounted() { grep -q " $1 " "$mountinfo"; }
 lock_trial() {
     exec 9>>"$pro.lock"
     # Android mksh closes the saved descriptor across exec.
-    flock -n 0 <&9 || { echo trial-busy; exit 1; }
+    flock -n 0 <&9 || { echo trial-busy; return 1; }
+}
+# Every caller runs before the first mount. The module relies on this marker to
+# tell a harmless refusal from an attempt that needs recovery.
+refuse() {
+    if [ -n "${1:-}" ]; then echo "$1"; fi
+    # An overlay from an earlier attempt still needs rollback or a reboot.
+    if mounted "$pro"; then echo overlay-present; else echo refused-before-mount; fi
+    exit 1
 }
 platform() {
     [ "$(getprop ro.build.display.id)" = 'CPH2841_17.0.1.200(EX01)' ] &&
@@ -75,7 +84,7 @@ restart() {
     old=$(pidof audioserver || true)
     hal=$(pidof audiohalservice.qti || true)
     setprop ctl.restart audioserver || return 1
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
         sleep 1
         if verify "$1"; then
             new=$(pidof audioserver)
@@ -105,15 +114,30 @@ tuning_permissions() {
     done &&
     find "$pro/dolby" -type f -exec chmod 644 {} +
 }
-trial_ready() {
+bindings_ready() {
     [ "$config" -ef "$pro/config.xml" ] &&
     [ "$fx" -ef "$pro/fx" ] &&
     [ "$dolby" -ef "$pro/dolby" ] &&
     [ "$fx/$lib" -ef "$pro/fx/$lib" ] &&
     [ "$dolby/dax-default-spatializer.xml" -ef "$pro/dolby/dax-default-spatializer.xml" ] &&
     [ "$(stat -c %a "$dolby")" = 755 ] &&
-    [ "$(stat -c %a "$dolby/dax-default-spatializer.xml")" = 644 ] &&
-    effect_loaded ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
+    [ "$(stat -c %a "$dolby/dax-default-spatializer.xml")" = 644 ]
+}
+trial_ready() {
+    bindings_ready && effect_loaded ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
+}
+load_manifest() { manifest=$(cat "$src/SHA256SUMS") && [ -n "$manifest" ]; }
+listed() {
+    # Compare file $1 with the entry for $2 in the loaded manifest.
+    sum=$(digest "$1") && printf '%s\n' "$manifest" | grep -Fxq "$sum  $2"
+}
+overlay_current() {
+    for name in $needed; do
+        case "$name" in
+            *.so) listed "$pro/fx/$name" "$name" || return 1 ;;
+            *) listed "$pro/dolby/$name" "$name" || return 1 ;;
+        esac
+    done
 }
 pro_rollback() {
     trap - EXIT HUP INT TERM
@@ -128,22 +152,26 @@ pro_rollback() {
     echo stock-restored
 }
 source_ready() {
-    for name in $needed; do [ -f "$src/$name" ] || return 1; done
+    load_manifest || return 1
+    for name in $needed; do
+        [ -f "$src/$name" ] && listed "$src/$name" "$name" || return 1
+    done
     [ "$(digest "$src/dax-default-spatializer.xml")" = 0120f9815b86b764628b7d0f90d60e9bf95464c76bb55e7a37c6b4f26e6164b2 ]
 }
 activate() {
-    platform || exit 1
-    lock_trial
-    source_ready || { echo source-not-ready; exit 1; }
-    [ -f "$config" ] && [ -d "$fx" ] && [ -d "$dolby" ] || exit 1
-    idle || { echo audio-busy; exit 1; }
+    platform || refuse unexpected-platform
+    lock_trial || refuse
+    source_ready || refuse source-not-ready
+    [ -f "$config" ] && [ -d "$fx" ] && [ -d "$dolby" ] || refuse missing-stock-files
+    idle || refuse audio-busy
     # A reboot drops tmpfs but may leave its empty mount point.
     if [ -d "$pro" ] && [ ! -L "$pro" ] && ! mounted "$pro"; then
         rmdir "$pro" || exit 1
     fi
-    [ ! -e "$pro" ] && [ ! -L "$pro" ] || exit 1
-    baseline=$(snapshot)
-    stock_ready "$baseline" || { echo stock-unverified; exit 1; }
+    # An existing overlay is not a clean refusal. It needs rollback or a reboot.
+    [ ! -e "$pro" ] && [ ! -L "$pro" ] || { echo overlay-present; exit 1; }
+    baseline=$(snapshot) || refuse stock-unverified
+    stock_ready "$baseline" || refuse stock-unverified
     echo "$baseline" > "$before"
     changed=0
     mkdir -m 700 "$pro"
@@ -167,6 +195,8 @@ activate() {
         echo stock-spatializer-present
         exit 1
     fi
+    # Check the root-owned copies because the manual source stays shell-writable.
+    overlay_current || { echo copy-mismatch; exit 1; }
     chmod 644 "$pro/config.xml" "$pro/fx"/*.so
     tuning_permissions
     chcon -R u:object_r:vendor_configs_file:s0 "$pro/config.xml" "$pro/dolby"
@@ -191,28 +221,56 @@ activate() {
     trap - EXIT HUP INT TERM
     echo running
 }
+services() {
+    server=$(pidof audioserver 2>/dev/null) && halservice=$(pidof audiohalservice.qti 2>/dev/null) &&
+    [ -n "$server" ] && [ -n "$halservice" ] && echo "$server $halservice"
+}
+healthy() {
+    # Effects load when the services start, so skip the AudioFlinger dump while
+    # both processes are the ones last checked. Every tenth pass is a full check.
+    current=$(services) || current=
+    if [ -n "$current" ] && [ "$current" = "$checked" ] && [ "$skipped" -lt 9 ]; then
+        skipped=$((skipped + 1))
+        bindings_ready
+        return
+    fi
+    checked=
+    trial_ready || return 1
+    checked=$current
+    skipped=0
+}
 guard() {
     platform && mounted "$pro" || { echo no-trial; exit 1; }
     # Pin this tmpfs so an old monitor cannot follow a later activation.
     cd "$pro"
     [ -f ./before ] || { echo missing-baseline; exit 1; }
     failures=0
+    checked=
+    skipped=0
+    delay=5
     while [ . -ef "$pro" ] && mounted "$pro"; do
-        if trial_ready; then
+        if healthy; then
             failures=0
+            delay=5
         else
+            checked=
             failures=$((failures + 1))
             if [ "$failures" -ge 3 ]; then
                 if trial_ready; then
                     failures=0
                 elif idle; then
-                    lock_trial
+                    lock_trial || exit 1
                     platform && mounted "$pro" && [ . -ef "$pro" ] || exit 1
                     changed=1
                     pro_rollback
                     return
                 else
                     echo recovery-deferred-audio-busy-or-unknown
+                    sleep "$delay"
+                    # Each retry runs several dumps. Settle at one a minute.
+                    delay=$((delay * 2))
+                    if [ "$delay" -gt 60 ]; then delay=60; fi
+                    continue
                 fi
             fi
         fi
@@ -224,7 +282,7 @@ case "${1:-check}" in
     module-activate)
         module=${0%/*}
         src=$module/spatial
-        [ "$(getprop sys.boot_completed)" = 1 ] || exit 1
+        [ "$(getprop sys.boot_completed)" = 1 ] || refuse too-early
         activate module ;;
     module-guard) guard module ;;
     guard) guard ;;
@@ -233,6 +291,15 @@ case "${1:-check}" in
             echo stock-unverified
             exit 1
         } ;;
+    module-verify)
+        module=${0%/*}
+        src=$module/spatial
+        load_manifest || exit 1
+        if mounted "$pro" && ! overlay_current; then
+            echo stale-overlay
+            exit 1
+        fi
+        trial_ready && echo verified || exit 1 ;;
     verify)
         trial_ready && echo verified || exit 1 ;;
     check|activate)
@@ -246,7 +313,7 @@ case "${1:-check}" in
         fi ;;
     rollback)
         platform || exit 1
-        lock_trial
+        lock_trial || exit 1
         mounted "$pro" || { echo no-trial; exit 1; }
         idle || { echo audio-busy-or-unknown; exit 1; }
         changed=1

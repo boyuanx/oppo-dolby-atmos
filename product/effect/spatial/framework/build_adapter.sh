@@ -52,7 +52,7 @@ case ${4:-stock} in
             extra+=(-DROOMLAB_A2DP)
         fi
         source "$(dirname "$0")/build_worker.sh"
-        extra+=(-Wl,-z,nodelete)
+        extra+=("-Wl,-z,nodelete")
         ;;
     *) exit 2 ;;
 esac

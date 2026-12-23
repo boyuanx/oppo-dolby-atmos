@@ -23,6 +23,9 @@ public final class RootEngine implements AutoCloseable {
     private final Playback.CodecPoll codec = new Playback.CodecPoll();
     private DedicatedEffect dedicated;
     private boolean retriedAttachment;
+    private final ReadTolerance readTolerance = new ReadTolerance();
+    // The last scan could not read playback state, as opposed to reading a different session.
+    private boolean unreadable;
     private InsertIdentity activeInsert;
     private String activeTrack;
     private final PausedInsert paused = new PausedInsert();
@@ -40,6 +43,7 @@ public final class RootEngine implements AutoCloseable {
         try (RootEngine engine = new RootEngine()) {
             engine.serve(new DataInputStream(System.in), new DataOutputStream(System.out));
         } catch (Exception failure) {
+            android.util.Log.e("AtmosRoot", "Helper stopped", failure);
             exit = 1;
         }
         // Playback's timeout executor must never outlive the client pipe.
@@ -56,20 +60,13 @@ public final class RootEngine implements AutoCloseable {
                 return;
             }
             if (mode == READ_METERS || mode == READ_LIVE_EQ) {
-                int devType = in.readInt();
-                String devAddr = in.readUTF();
-                boolean requestLiveEq = mode == READ_LIVE_EQ;
-                boolean requestLevels = !requestLiveEq || in.readBoolean();
+                RootProtocol.Meters request = new RootProtocol.Meters(in, mode);
                 String hash = spatial.adapterHash();
-                boolean liveEqSupported = requestLiveEq && SpatialProfile.hasLiveEq(hash);
+                boolean liveEqSupported = request.liveEq && SpatialProfile.hasLiveEq(hash);
                 byte[] sample = liveEqSupported ? liveEqBuf : meterBuf;
-                boolean ok = spatial.readMeters(hash, requestLevels, sample);
-                if (requestLiveEq) out.writeBoolean(liveEqSupported);
-                out.writeBoolean(ok);
-                if (ok) {
-                    out.writeBoolean(requestLevels && spatial.isSoftwareVolume(devType, devAddr));
-                    out.write(sample);
-                }
+                boolean ok = spatial.readMeters(hash, request.levels, sample);
+                request.reply(out, liveEqSupported, ok ? sample : null,
+                        ok && request.levels && spatial.isSoftwareVolume(request.deviceType, request.address));
                 out.flush();
                 continue;
             }
@@ -89,35 +86,27 @@ public final class RootEngine implements AutoCloseable {
                 continue;
             }
             if (mode == PROFILE_ONLY) {
+                RootProtocol.Profile request = new RootProtocol.Profile(in);
                 waitingUid = waitingSession = 0;
                 closeEffect();
-                int profile = in.readByte();
-                if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
-                boolean lfe = in.readBoolean();
-                boolean manageSystem = in.readBoolean();
-                systemAudio.sync(manageSystem);
-                out.writeByte(spatial.apply(profile, lfe));
+                systemAudio.sync(request.manageSystem);
+                out.writeByte(spatial.apply(request.profile, request.lfe));
                 out.flush();
                 continue;
             }
-            int uid = in.readInt(), direct = in.readInt();
-            InsertIdentity previous = InsertIdentity.read(in);
-            int width = in.readByte(), wirelessWidth = in.readByte(), bass = in.readByte(), profile = in.readByte();
-            if (profile != SpatialProfile.UNSET && !SpatialProfile.valid(profile)) throw new IOException();
-            boolean lfe = in.readBoolean();
-            boolean manageSystem = in.readBoolean();
-            int stereoProfile = in.readByte();
-            if (stereoProfile != SpatialProfile.UNSET && !SpatialProfile.validStereo(stereoProfile)) throw new IOException();
-            if (uid < 10000 || direct < 0 || !DedicatedEffect.validTx(width, bass)
-                    || !DedicatedEffect.validTx(wirelessWidth, bass)) throw new IOException();
-            stereo = readCurve(in, mode, stereo);
-            atmos = readCurve(in, in.readUnsignedByte(), atmos);
+            RootProtocol.Sync request = new RootProtocol.Sync(in, mode, stereo, atmos);
+            int uid = request.uid, direct = request.direct;
+            int wirelessWidth = request.wirelessWidth, bass = request.bass, stereoProfile = request.stereoProfile;
+            boolean manageSystem = request.manageSystem;
+            stereo = request.stereo;
+            atmos = request.atmos;
             if (direct != 0) spatial.releaseRenderer();
             if (direct == 0 && manageSystem) systemAudio.adoptOReality(bypass.takeHeld());
             systemAudio.sync(direct == 0 && manageSystem);
             int result, blocks = 0;
+            unreadable = false;
             try {
-                result = sync(uid, direct, width, wirelessWidth, bass, stereoProfile, previous);
+                result = sync(uid, direct, request.width, wirelessWidth, bass, stereoProfile, request.previous);
                 if (result > 0 && dedicated != null) blocks = dedicated.blocks();
             } catch (DedicatedEffect.StartTimeout e) {
                 waitingUid = owner;
@@ -125,12 +114,19 @@ public final class RootEngine implements AutoCloseable {
                 android.util.Log.w("AtmosRoot", "Studio start timed out, checking mixer before retry");
                 result = Monitor.CHECKING;
             } catch (IOException e) {
+                android.util.Log.w("AtmosRoot", "Playback state unreadable: " + e.getMessage());
+                unreadable = true;
                 result = Players.UNAVAILABLE;
             } catch (Exception e) {
                 android.util.Log.w("AtmosRoot", "EQ update failed", e);
                 result = Monitor.FAILED;
             }
-            boolean headphones = result > 0 && count == 2 && bluetooth && direct == 0;
+            // A failed dump says nothing about the player. Keep a working insert briefly.
+            // Zero blocks tells the client this scan confirmed nothing, so it rescans soon.
+            boolean kept = readTolerance.keep(result == Players.UNAVAILABLE && unreadable,
+                    uid == owner && (direct == 0 || direct == session) && dedicated != null && dedicated.live());
+            if (kept) result = session;
+            boolean headphones = !kept && result > 0 && count == 2 && bluetooth && direct == 0;
             boolean needsRenderer = headphones && !routedStereo && systemAudio.isManaging()
                     && SpatialProfile.validStereo(stereoProfile)
                     && SpatialProfile.isStereoRenderer(SpatialProfile.bluetoothHint(
@@ -141,7 +137,7 @@ public final class RootEngine implements AutoCloseable {
                 blocks = 0;
             }
             if (result < 0) closeEffect();
-            int sent = direct == 0 ? spatial.apply(profile, lfe, bluetoothLayout) : SpatialProfile.UNSET;
+            int sent = direct == 0 ? spatial.apply(request.profile, request.lfe, bluetoothLayout) : SpatialProfile.UNSET;
             if (result > 0 && count == 2 && stereoProfile != SpatialProfile.UNSET && !SpatialProfile.isStereoRenderer(bluetoothLayout))
                 sent = SpatialProfile.UNAVAILABLE;
             // Keep the manual curve on a failed renderer. Continue probing without
@@ -161,34 +157,38 @@ public final class RootEngine implements AutoCloseable {
                     }
                 }
             }
-            // Codec discovery is informational and can block on a service dump.
-            if (result > 0 && count == ChannelMix.CHANNELS &&
-                    codec.due(pendingPid, activeTrack, android.os.SystemClock.elapsedRealtime())) {
-                codec.record(pendingPid, activeTrack, Playback.codec(pendingPid),
-                        android.os.SystemClock.elapsedRealtime());
-            }
-            out.writeInt(result);
-            out.writeInt(count);
-            out.writeInt(blocks);
             // IEQ fallback or restoration may have replaced the curve during this scan.
             boolean wasConfirmed = confirmedBands == bands;
             InsertIdentity recovery = confirmInsert(result, bands, blocks, activeInsert);
             if (!wasConfirmed && confirmedBands != 0)
                 android.util.Log.i("AtmosRoot", "Processing bands=" + bands + " channels=" + count + " blocks=" + blocks);
-            InsertIdentity.write(out, recovery);
-            out.writeBoolean(dedicated != null && (dedicated.txActive()
-                    || SpatialProfile.postMobileActive(bluetoothLayout, sent)));
-            out.writeBoolean(dedicated != null && dedicated.txAdjustable());
-            out.writeBoolean(bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0));
-            out.writeUTF(result > 0 ? codec.name : "");
+            boolean tx = dedicated != null && (dedicated.txActive()
+                    || SpatialProfile.postMobileActive(bluetoothLayout, sent));
             // The spatializer belongs to the output, independent of this player's insert.
-            out.writeByte(sent);
+            RootProtocol.writeReply(out, new RootBridge.Reply(result, count, blocks, recovery, tx,
+                    dedicated != null && dedicated.txAdjustable(),
+                    bluetooth && (!routedStereo && count == 2 || bluetoothLayout != 0),
+                    result > 0 ? codec.name(pendingPid, activeTrack) : "", sent));
             out.flush();
+            // Codec discovery is informational and can block on a service dump. The next reply carries it.
+            if (result > 0 && count == ChannelMix.CHANNELS) Playback.pollCodec(codec, pendingPid, activeTrack);
+        }
+    }
+
+    /** Keeps a live insert through two unreadable scans in a row. */
+    static final class ReadTolerance {
+        private int misses;
+
+        boolean keep(boolean unreadable, boolean live) {
+            misses = unreadable && live ? misses + 1 : 0;
+            if (misses <= 2) return misses > 0;
+            misses = 0;
+            return false;
         }
     }
 
     static RootCurve readCurve(DataInputStream in, int mode, RootCurve previous) throws IOException {
-        if (mode != 5 && mode != 10 && mode != 31) throw new IOException();
+        if (mode != 5 && mode != 10 && mode != 31) throw new IOException("Invalid band count or request");
         int[] values = new int[mode];
         for (int i = 0; i < mode; i++) values[i] = in.readShort();
         int preamp = in.readShort();
@@ -228,7 +228,12 @@ public final class RootEngine implements AutoCloseable {
         // pause. Keep its insert through the tail, then recheck for a quick skip.
         if (player.session == 0 && dedicated != null && bluetooth && uid == owner && direct == 0) {
             android.os.SystemClock.sleep(80);
-            player = Playback.find(uid);
+            try {
+                Players.Result recheck = Playback.find(uid);
+                if (recheck.session != Players.UNAVAILABLE) player = recheck;
+            } catch (IOException unread) {
+                // The first read already confirmed the pause.
+            }
         }
         int id = player.session;
         if (id > 0 && uid == waitingUid && id == waitingSession && (direct == 0 || direct == id)
@@ -247,14 +252,18 @@ public final class RootEngine implements AutoCloseable {
             clearActive();
             return 0;
         }
-        if (id < 0) return id;
+        if (id < 0) {
+            unreadable = id == Players.UNAVAILABLE;
+            return id;
+        }
         if (direct != 0 && direct != id) return Players.UNAVAILABLE;
         int n = player.nativeChannels();
         if (n == 0) {
-            if (player.unspatializedAtmos && direct == 0 && systemAudio.recoverStaleSpatializer())
+            if (player.unspatializedAtmos && direct == 0 && systemAudio.recoverAtmos())
                 return Monitor.CHECKING;
             return Monitor.FAILED;
         }
+        if (player.atmos || player.routedStereo) systemAudio.spatialized();
         if (session != id || owner != uid || count != n || routedStereo != player.routedStereo) {
             clearActive();
             dedicated = paused.take(track);
@@ -290,7 +299,7 @@ public final class RootEngine implements AutoCloseable {
             if (!bluetooth) throw new IllegalStateException("Cannot verify exclusive Studio client");
             dedicated.adopt(reclaim.policyEnabled);
         }
-        if (direct != 0 && probe != null) probe.result = Playback.oppoOnMixer(dedicated.id(), -1);
+        if (direct != 0 && probe != null) Playback.oppoOnMixer(probe);
         int layout = bluetooth && spatialized
                 ? SpatialProfile.bluetoothHint(n, spatial.adapterHash(), stereoProfile, wirelessWidth, bass) : 0;
         // Select on the detected session, before applying even the first block of settings.
@@ -298,9 +307,19 @@ public final class RootEngine implements AutoCloseable {
                 : SpatialProfile.isStereoRenderer(layout) && SpatialProfile.stereoIeq(stereoProfile) ? flat : stereo;
         if (n == 2 && !routedStereo) {
             if (systemAudio.isManaging()) bypass.close();
-            else if (probe != null) bypass.update(dedicated.id(), probe.result);
+            else if (probe != null) {
+                try {
+                    bypass.update(dedicated.id(), probe);
+                } catch (IOException blocked) {
+                    // OplusAudioX is already off and only its tail is draining.
+                    if (bypass.holding()) throw blocked;
+                    // It may still be processing. Release Studio now, unlike an unreadable dump.
+                    android.util.Log.w("AtmosRoot", "Stereo bypass failed: " + blocked.getMessage());
+                    return Players.UNAVAILABLE;
+                }
+            }
         }
-        // bt12 owns Mobile even on its IEQ fallback path. Clear the upstream
+        // bt12 and bt13 own Mobile even on its IEQ fallback path. Clear the upstream
         // processor before sending that lease, and release it before switching back.
         boolean postMobile = SpatialProfile.postMobile(layout);
         boolean mobile = !postMobile && n == 2

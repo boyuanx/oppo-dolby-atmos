@@ -23,9 +23,9 @@ trap 'rm -rf "$gen"' EXIT
     -I"$eq/android.media.audio.eraser.types" -I"$eq/effect" -I"$src" \
     -h"$gen" -o"$gen" "$src/local/audio/ISpatializer.aidl"
 args=(-I"$gen" "$gen/local/audio/ISpatializer.cpp" -std=c++20 -O2 -Wall -Werror -fno-rtti -fno-exceptions -nostdlib++ -fPIE -pie
-      -ffile-prefix-map="$eq"=effect -ffile-prefix-map="$common"=lab
+      "-ffile-prefix-map=$eq=effect" "-ffile-prefix-map=$common=lab"
       -isystem "$eq/include" -isystem "$common/include" -include "$common/include/__config_site"
-      -Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384)
+      "-Wl,--allow-shlib-undefined,-z,defs,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384")
 libs=("$out/android.hardware.audio.effect-V3-ndk.so" "$eq/sys/libc++.so"
       "$eq/sys/libbinder_ndk.so" "$common/libbinder_rpc_17.so" -ldl -llog)
 service_objects=()

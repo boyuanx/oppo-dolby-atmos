@@ -1,7 +1,6 @@
 """Read fresh Android 17 libvintf manifests and compare them to a Binder capture."""
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 

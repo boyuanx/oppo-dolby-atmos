@@ -39,7 +39,7 @@ class Effect final : public BnEffect {
     Result reopen(OpenEffectReturn*) override { return unsupported(); }
     Result close() override {
         std::lock_guard lock(mutex);
-        if (port && port->worker.joinable() && !port->stop) return wrong();
+        if (port && port->worker.joinable() && !port->failed) return wrong();
         port.reset();
         return Result::ok();
     }
@@ -59,7 +59,7 @@ class Effect final : public BnEffect {
     }
     Result getState(State* out) override {
         std::lock_guard lock(mutex);
-        if (port && port->stop) return wrong();
+        if (port && port->failed) return wrong();
         *out = !port ? State::INIT : spent ? State::PROCESSING : State::IDLE;
         return Result::ok();
     }

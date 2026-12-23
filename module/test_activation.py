@@ -4,11 +4,13 @@ import subprocess
 import tempfile
 import unittest
 
+from fake_phone import SHELL
+
 HOOKS = Path(__file__).parent / "hooks"
 
 
 class Activation(unittest.TestCase):
-    def simulate(self, codec="stock", visible="no", fail="", changed="no"):
+    def simulate(self, codec="stock", visible="no", fail="", changed="no", busy=0, mode="action"):
         with tempfile.TemporaryDirectory() as tmp:
             script = """
 MOD=$1
@@ -21,15 +23,21 @@ if [ "$3" = trial ]; then exe=$TRIAL; fi
 visible=$4
 fail=$5
 changed=$6
+busy=$7
 count=0
 snapshot() {
     count=$((count+1))
     if [ "$changed" = yes ] && [ "$count" = 2 ]; then media=42; fi
     [ "$fail" != checks ]
 }
-idle() { [ "$fail" != busy ]; }
+flock() { :; }
+idle() {
+    [ "$busy" = 0 ] && return
+    busy=$((busy-1))
+    return 1
+}
 discovery() { ready=$visible; [ "$fail" != probe ]; }
-sleep() { :; }
+sleep() { [ "$1" != 5 ] || echo wait; }
 restart_media() {
     set -- ctl.restart "$1"
     echo "$1 $2"
@@ -39,10 +47,10 @@ restart_media() {
     exe=$TRIAL
     if [ "$2" = media ]; then media=3; visible=yes; fi
 }
-activate
+activate "$8"
 """
-            result = subprocess.run(["sh", "-c", script, "test", tmp, str(HOOKS.resolve()),
-                                     codec, visible, fail, changed], capture_output=True, text=True)
+            result = subprocess.run([SHELL, "-c", script, "test", tmp, str(HOOKS.resolve()),
+                                     codec, visible, fail, changed, str(busy), mode], capture_output=True, text=True)
             self.assertFalse((Path(tmp) / ".refresh-lock").exists())
             self.assertEqual(result.stderr, "")
             self.assertEqual(result.returncode == 0, result.stdout.endswith("ready\n"))
@@ -56,9 +64,15 @@ activate
         self.assertEqual(self.simulate("trial"), ["ctl.restart media", "ready"])
 
     def test_refusals(self):
-        for fail, expected in (("busy", "busy"), ("probe", "probe-failed"), ("checks", "check-failed")):
+        self.assertEqual(self.simulate(busy=1), ["busy"])
+        for fail, expected in (("probe", "probe-failed"), ("checks", "check-failed")):
             self.assertEqual(self.simulate(fail=fail), [expected])
         self.assertEqual(self.simulate(changed="yes"), ["changed"])
+
+    def test_boot_waits_for_studio(self):
+        restarts = ["ctl.restart media.swcodec", "ctl.restart media", "ready"]
+        self.assertEqual(self.simulate(busy=8, mode="boot"), ["wait"] * 8 + restarts)
+        self.assertEqual(self.simulate(busy=9, mode="boot"), ["wait"] * 8 + ["busy"])
 
     def test_bounded_failure(self):
         for fail, expected in (("restart", "restart-failed"), ("unchanged", "service-failed")):
@@ -74,11 +88,11 @@ activate
                               ("0 Tracks\n- Input thread 2\n  0 Tracks", True),
                               ("1 Tracks", False), ("1 Tracks of which 1 are active", False),
                               ("0 Tracks\nRecord thread 1", False), ("", False)):
-            result = subprocess.run(["sh", "-c", '. "$1/refresh.sh"; idle_summary',
+            result = subprocess.run([SHELL, "-c", '. "$1/refresh.sh"; idle_summary',
                                      "test", str(HOOKS.resolve())],
                                     input="Output thread 1\n  " + summary + "\n", text=True)
             self.assertEqual(result.returncode == 0, idle)
 
     def test_shell_syntax(self):
         for script in HOOKS.glob("*.sh"):
-            subprocess.run(["sh", "-n", str(script)], check=True)
+            subprocess.run([SHELL, "-n", str(script)], check=True)

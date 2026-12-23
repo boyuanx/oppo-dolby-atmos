@@ -28,13 +28,16 @@ python3 -B -m unittest discover -s drm
 For a new app-context capture use a dedicated test device where the package does not exist. The app has no permissions. It targets only itself. An interactive launch also supports logcat on devices that expose app logs.
 
 ```sh
-bash drm/build.sh /tmp/atmos-drm-lab --app
-adb -s "$SERIAL" install --no-incremental /tmp/atmos-drm-lab/DrmCapabilityProbe.apk
-adb -s "$SERIAL" shell am instrument -w -r local.audio.atmosdrm/.ProbeInstrumentation > /tmp/atmos-drm-lab/run.txt
+LAB=$(mktemp -d)
+bash drm/build.sh "$LAB" --app
+adb -s "$SERIAL" install --no-incremental "$LAB/DrmCapabilityProbe.apk"
+adb -s "$SERIAL" shell am instrument -w -r local.audio.atmosdrm/.ProbeInstrumentation > "$LAB/run.txt"
 adb -s "$SERIAL" uninstall local.audio.atmosdrm
-grep '^{"kind":' /tmp/atmos-drm-lab/run.txt > /tmp/atmos-drm-lab/app.jsonl
-python3 -B drm/report.py /tmp/atmos-drm-lab/app.jsonl
+grep '^{"kind":' "$LAB/run.txt" > "$LAB/app.jsonl"
+python3 -B drm/report.py "$LAB/app.jsonl"
 ```
+
+The output directory holds the test signing key and the results. Use a private directory. Without an argument, `drm/build.sh` creates one and prints its path. Pass the built `drm-probe.jar` to `drm/collect.py` for a shell capture.
 
 ## Read the JSON lines
 

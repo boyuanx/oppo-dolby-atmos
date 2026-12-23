@@ -13,12 +13,13 @@ else:
     import speaker
 
 LIB = "libatmoseqlab.so"
-PIN = "87fcd8f844e22ab4477ecfb476ef9aeb8008884f65739f73816e4f8c97d76fc5"
+PIN = "c88e5933d7f6ddf51d1e6dd892fa1b6717a4064f47866806d311d11d3f2ea42e"
 FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.prop")
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
-LFE_PIN = "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee"
+LFE_PIN = "8475a8de2fadc9a3753663b302906bdbe62fcdef43ed5dd6d141915a02fa35a7"
+LFE_PIN_V12 = "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee"
 LFE_PIN_V11 = "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7"
 LFE_PIN_V10 = "fbb7fd6ff725c2cc2aafba3dc6e9ce8ebd946eec181eca89355ca4450cd23863"
 LFE_PIN_V9 = "2cf7bc8615d4536b6c0b4047b7aa41bf7b5787866db9a249c101d838ad3a6516"
@@ -60,7 +61,8 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
             script = repin(script, speaker.BASE, sha(files[name]))
             if lfe is not None:
                 files[LFE_LIB] = lfe.read_bytes()
-                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V11, LFE_PIN_V10, LFE_PIN_V9, LFE_PIN_V8, LFE_PIN_V7):
+                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V12, LFE_PIN_V11, LFE_PIN_V10, LFE_PIN_V9,
+                                            LFE_PIN_V8, LFE_PIN_V7):
                     raise ValueError("Unexpected speaker LFE library")
                 script = repin(script, "lib=libswspatializeraidl.so", "lib=" + LFE_LIB)
                 script = repin(script, 'needed="libswspatializeraidl.so',

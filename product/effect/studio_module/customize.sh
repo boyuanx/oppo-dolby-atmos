@@ -1,3 +1,4 @@
+# shellcheck shell=ksh
 MOD=$MODPATH
 . "$MOD/common.sh"
 [ "$KSU" = true ] && compatible || abort "Studio requires KernelSU and the pinned CPH2841 firmware with SELinux enforcing."

@@ -1,3 +1,4 @@
+# shellcheck shell=ksh
 # One bounded pass. Callers supply MOD and source common.sh before this file.
 snapshot() {
     [ "$(getprop sys.boot_completed)" = 1 ] &&
@@ -47,8 +48,16 @@ restart_media() {
     /system/bin/setprop ctl.restart "$1"
 }
 activate() (
-    mkdir "$MOD/.refresh-lock" 2>/dev/null || exit 1
-    trap 'rmdir "$MOD/.refresh-lock"' EXIT
+    # The kernel drops this lock when the pass ends for any reason.
+    # Android mksh closes the saved descriptor across exec, so pass it as stdin.
+    exec 9>>"$MOD/.activation-lock" || exit 1
+    flock -n 0 <&9 || { echo activation-in-progress; exit 1; }
+    # Version 1.1 used a directory that an interrupted pass left behind.
+    rmdir "$MOD/.refresh-lock" 2>/dev/null
+    # Studio may restart audio services during the same boot, so allow eight
+    # short waits there. Action reports a busy phone at once.
+    waits=0
+    if [ "${1:-}" = boot ]; then waits=8; fi
     snapshot || { status check-failed; exit 1; }
     discovery || { status probe-failed; exit 1; }
     for target in media.swcodec media; do
@@ -57,8 +66,14 @@ activate() (
         previous="$codec $media $exe"
         old_codec=$codec
         old_media=$media
-        snapshot && [ "$previous" = "$codec $media $exe" ] || { status changed; exit 1; }
-        idle || { status busy; exit 1; }
+        # Repeat the snapshot after a wait so it always precedes the restart.
+        while :; do
+            snapshot && [ "$previous" = "$codec $media $exe" ] || { status changed; exit 1; }
+            if idle; then break; fi
+            [ "$waits" -gt 0 ] || { status busy; exit 1; }
+            waits=$((waits - 1))
+            sleep 5
+        done
         restart_media "$target" || { status restart-failed; exit 1; }
         sleep 4
         snapshot && [ "$exe" = "$TRIAL" ] || { status service-failed; exit 1; }

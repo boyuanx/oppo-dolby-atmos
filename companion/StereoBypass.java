@@ -16,13 +16,38 @@ final class StereoBypass implements AutoCloseable {
     private static final Pattern EFFECT_ID = Pattern.compile("Effect ID [0-9]+:");
     // Session zero, IDLE, registered, external, disabled, unsuspended.
     private static final Pattern IDLE_EFFECT = Pattern.compile("00000\\s+000\\s+y\\s+n\\s+n\\s+n");
+    private static final int OFF_RECHECK_MS = 15000;
     private AudioEffect held;
     private long nextCheck;
+    private final ConfirmedOff off = new ConfirmedOff();
+
+    /** The insert pair last confirmed with OplusAudioX already off, before Studio touched it. */
+    static final class ConfirmedOff {
+        private int studio, oppo;
+        private long until;
+
+        void set(int studioId, int oppoId, long now) {
+            studio = studioId;
+            oppo = oppoId;
+            until = now + OFF_RECHECK_MS;
+        }
+
+        // The same mixer snapshot that found the pair must still show it idle.
+        boolean covers(int studioId, int oppoId, boolean idle, long now) {
+            return oppoId > 0 && idle && studioId == studio && oppoId == oppo && now < until;
+        }
+
+        void clear() { studio = oppo = 0; }
+    }
 
     static int find(BufferedReader lines, int studioId, int idleId) throws IOException {
         Probe probe = new Probe(studioId, idleId);
-        for (String line; probe.result < 0 && (line = lines.readLine()) != null;) probe.accept(line);
+        read(lines, probe);
         return probe.result;
+    }
+
+    static void read(BufferedReader lines, Probe probe) throws IOException {
+        for (String line; probe.result < 0 && (line = lines.readLine()) != null;) probe.accept(line);
     }
 
     // Feed the route and bypass checks from the same AudioFlinger snapshot.
@@ -31,14 +56,14 @@ final class StereoBypass implements AutoCloseable {
         private final int idleId;
         private final Matcher effectId = EFFECT_ID.matcher("");
         private final Matcher idleEffect;
-        private boolean mixer, single, studio, idle;
+        private boolean mixer, single, studio, idle, oppoIdle;
         private int id = -1, oppo = -1;
         int result = -1;
 
         Probe(int studioId, int idleId) {
             studioLine = "Effect ID " + studioId + ":";
             this.idleId = idleId;
-            idleEffect = idleId > 0 ? IDLE_EFFECT.matcher("") : null;
+            idleEffect = IDLE_EFFECT.matcher("");
         }
 
         void accept(String line) {
@@ -62,20 +87,32 @@ final class StereoBypass implements AutoCloseable {
                 else if (effectId.reset(line).matches())
                     id = Integer.parseInt(line, 10, line.length() - 1, 10);
             } else if (line.equals("- name: OplusAudioX")) {
-                if (idleId < 0 || (id == idleId && idle)) oppo = id;
-            } else if (idleEffect != null && id == idleId && line.startsWith("00000 ")) {
+                if (idleId < 0 || (id == idleId && idle)) {
+                    oppo = id;
+                    oppoIdle = idle;
+                }
+            } else if (id > 0 && (idleId < 0 || id == idleId) && line.startsWith("00000 ")) {
                 idle = idleEffect.reset(line).matches();
             }
             if (single && studio && oppo > 0) result = oppo;
         }
+
+        boolean idle() { return result > 0 && oppoIdle; }
     }
 
     Probe probe(int studioId) {
         return SystemClock.elapsedRealtime() < nextCheck ? null : new Probe(studioId, -1);
     }
 
-    void update(int studioId, int id) throws IOException {
-        nextCheck = SystemClock.elapsedRealtime() + 1000;
+    /** True once Studio has turned OplusAudioX off and still owns it. */
+    boolean holding() { return held != null; }
+
+    void update(int studioId, Probe probe) throws IOException {
+        int id = probe.result;
+        long now = SystemClock.elapsedRealtime();
+        nextCheck = now + 1000;
+        if (held == null && off.covers(studioId, id, probe.idle(), now)) return;
+        off.clear();
         try {
             if (held != null && held.getId() == id && held.hasControl() && !held.getEnabled()) return;
             release();
@@ -104,7 +141,10 @@ final class StereoBypass implements AutoCloseable {
         do {
             SystemClock.sleep(16);
             if (Playback.oppoOnMixer(studioId, id) == id
-                    && (held == null || (held.hasControl() && !held.getEnabled()))) return;
+                    && (held == null || (held.hasControl() && !held.getEnabled()))) {
+                if (held == null) off.set(studioId, id, SystemClock.elapsedRealtime());
+                return;
+            }
         } while (SystemClock.elapsedRealtime() < deadline);
         throw new IOException("OplusAudioX did not become idle");
     }
@@ -127,11 +167,13 @@ final class StereoBypass implements AutoCloseable {
         AudioEffect effect = held;
         held = null;
         nextCheck = 0;
+        off.clear();
         return effect;
     }
 
     @Override public void close() {
         nextCheck = 0;
+        off.clear();
         release();
     }
 }

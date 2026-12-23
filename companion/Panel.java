@@ -7,7 +7,6 @@ import android.view.animation.PathInterpolator;
 import android.content.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.graphics.*;
 import static local.audio.atmos.Studio.*;
 import android.media.AudioDeviceCallback;
@@ -16,10 +15,10 @@ import android.media.AudioManager;
 import android.media.audiofx.AudioEffect;
 import android.os.Bundle;
 import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -627,7 +626,7 @@ public final class Panel extends Activity {
         if (model.pro) {
             graphScroll = new HorizontalScrollView(this);
             graphScroll.setFillViewport(true);
-            graph.setMinimumWidth(live ? 0 : dp(44 * model.hz.length));
+            graph.setMinimumWidth(live ? 0 : graph.editingWidth());
             graphScroll.addView(graph, -2, -1);
             graphScroll.setScrollbarFadingEnabled(false);
             graphScroll.setHorizontalScrollBarEnabled(!live);
@@ -680,7 +679,7 @@ public final class Panel extends Activity {
         if (!live) graph.setAlpha(1f - 0.68f * lockBlend);
         if (graphScroll != null) {
             if (live) manualGraphScrollX = graphScroll.getScrollX();
-            graph.setMinimumWidth(live ? 0 : dp(44 * model.hz.length));
+            graph.setMinimumWidth(live ? 0 : graph.editingWidth());
             graphScroll.setHorizontalScrollBarEnabled(!live);
             scrollGraph(live);
         }
@@ -739,17 +738,15 @@ public final class Panel extends Activity {
     }
 
     private void presetControls() {
-        if (selected < 0) {
-            rebuildPresets();
-            select();
-        } else {
+        if (selected < 0) rebuildPresets();
+        else {
             try {
                 savedPresets = PresetLibrary.load(Monitor.prefs(this));
             } catch (RuntimeException error) {
                 savedPresets = null;
             }
-            updatePresetActions();
         }
+        select();
     }
 
     private void rebuildPresets() {
@@ -809,37 +806,16 @@ public final class Panel extends Activity {
         return b;
     }
 
-    private static boolean hasCustomEdits(CurveSettings c, boolean spatial) {
-        if (c.preamp != 0) return true;
-        for (int mb : c.levels) if (mb != 0) return true;
-        if (spatial)
-            return c.dolbySurround == 1 || c.dolbyLeveler == 1
-                    || !c.mix.encode().equals(new ChannelMix(c.hz.length).encode());
-        return c.surround > 0 || c.bass > 0;
-    }
-
-    private void updatePresetActions() {
-        if (updatePreset == null || revertPreset == null || saveNewPreset == null) return;
-        boolean canEdit = !manual && !isIntelligentActive();
-        CurveSettings current = snapshot();
-        String target = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), current.hz.length);
-        CurveSettings savedCurve = target == null ? null : savedPresets.entries.get(target);
-        boolean edited = savedCurve != null && !samePreset(current, savedCurve);
-        boolean upgrade = savedCurve != null && (
-                (current.surround >= 0 && savedCurve.surround < 0)
-                || (current.dolbySurround >= 0 && savedCurve.dolbySurround < 0));
-        boolean showUpdate = canEdit && target != null && (edited || upgrade);
-        boolean showRevert = canEdit && target != null && edited;
-        boolean showSave = canEdit && target == null && hasCustomEdits(current, surround);
-        updatePreset.setVisibility(showUpdate ? View.VISIBLE : View.GONE);
-        revertPreset.setVisibility(showRevert ? View.VISIBLE : View.GONE);
-        saveNewPreset.setVisibility(showSave ? View.VISIBLE : View.GONE);
+    private void showPresetActions(EditorState state) {
+        updatePreset.setVisibility(state.canUpdate ? View.VISIBLE : View.GONE);
+        revertPreset.setVisibility(state.canRevert ? View.VISIBLE : View.GONE);
+        saveNewPreset.setVisibility(state.canSave ? View.VISIBLE : View.GONE);
         if (inlineBar != null)
-            inlineBar.setVisibility((selected >= 0 || showUpdate || showRevert)
+            inlineBar.setVisibility((selected >= 0 || state.canUpdate || state.canRevert)
                     ? View.VISIBLE : View.GONE);
-        if (showUpdate) updatePreset.setContentDescription("Update " + target);
-        if (showRevert) revertPreset.setContentDescription("Revert to " + target);
-        if (showSave) saveNewPreset.setContentDescription("Save current settings as a new preset");
+        if (state.canUpdate) updatePreset.setContentDescription("Update " + state.preset);
+        if (state.canRevert) revertPreset.setContentDescription("Revert to " + state.preset);
+        if (state.canSave) saveNewPreset.setContentDescription("Save current settings as a new preset");
     }
 
     private void updateActivePreset() {
@@ -854,7 +830,7 @@ public final class Panel extends Activity {
         }
         CurveSettings current = snapshot();
         String target = latest.selected(prefs, current.hz.length);
-        if (target == null || !samePreset(current, snapshot()) || !latest.store(prefs, target, current, true))
+        if (target == null || !EditorState.same(current, snapshot()) || !latest.store(prefs, target, current, true))
             notice("Settings changed. Review the preset and try again.");
         else notice("Updated " + target);
         presetControls();
@@ -1089,7 +1065,7 @@ public final class Panel extends Activity {
         boolean intelligent = isIntelligentActive();
         CurveSettings current = snapshot();
         String target = saved.selected(prefs, current.hz.length);
-        boolean edited = !intelligent && target != null && !samePreset(current, saved.entries.get(target));
+        boolean edited = !intelligent && target != null && !EditorState.same(current, saved.entries.get(target));
         LinearLayout card = sheet(Monitor.spatial(this) ? "7.1.4 presets" : "Stereo presets");
         if (intelligent) {
             if (!saved.entries.isEmpty()) {
@@ -1157,13 +1133,6 @@ public final class Panel extends Activity {
         presetDialog.show();
     }
 
-    private static boolean samePreset(CurveSettings a, CurveSettings b) {
-        return a.preamp == b.preamp && Arrays.equals(a.levels, b.levels)
-                && (b.surround < 0 || (a.surround == b.surround && a.bass == b.bass))
-                && (b.dolbySurround < 0 || (a.dolbySurround == b.dolbySurround && a.dolbyLeveler == b.dolbyLeveler))
-                && a.mix.encode().equals(b.mix.encode());
-    }
-
     private void savePreset(CurveSettings current, Runnable finish) {
         LinearLayout card = sheet("Save preset");
         EditText input = new EditText(this);
@@ -1200,7 +1169,7 @@ public final class Panel extends Activity {
                 input.setError("Preset library is full");
                 return;
             }
-            if (!samePreset(current, snapshot())
+            if (!EditorState.same(current, snapshot())
                     || !latest.store(Monitor.prefs(this), name, current, false))
                 notice("Settings changed. Review the preset and try again.");
             presetControls();
@@ -1410,7 +1379,6 @@ public final class Panel extends Activity {
                     edit.putInt(bluetoothStereo() ? "txBluetoothWidth" : "txWidth", value);
                 else edit.putInt("txBass", value);
                 edit.apply();
-                select();
                 Monitor.update();
                 refresh();
             }
@@ -1454,6 +1422,9 @@ public final class Panel extends Activity {
         // Oppo's media island takes window focus while the panel stays resumed and visible.
         if (!resumed || roomClip.getWindowVisibility() != View.VISIBLE || !roomClip.isShown() || !roomClip.isLaidOut()
                 || stereoRoom.getAlpha() == target || (roomMotion != null && roomMotion.isRunning())) return;
+        // Decode before the first frame so the crossfade doesn't stall partway.
+        if (surround) room.loadArtwork();
+        else stereoRoom.loadArtwork();
         roomMotion = ValueAnimator.ofFloat(stereoRoom.getAlpha(), target);
         roomMotion.setDuration(340);
         roomMotion.setInterpolator(EASE);
@@ -1707,8 +1678,7 @@ public final class Panel extends Activity {
                 child.setAlpha(manual ? 0.38f : 1f);
             }
         }
-        if (presets != null && selected < 0) select();
-        else updatePresetActions();
+        select();
         int id = Monitor.state();
         boolean bluetooth = OutputSettings.bluetooth();
         profileToggle.setVisibility(spatial || headphones ? View.VISIBLE : View.GONE);
@@ -1771,46 +1741,44 @@ public final class Panel extends Activity {
         return (hz % 1000 == 0 ? Integer.toString(hz / 1000) : Float.toString(hz / 1000f)) + "k";
     }
 
-    private void load() {
-        load(false);
-    }
-
     private void load(boolean animate) {
         selectBand(activeBand, animate);
-        if (selected < 0) select();
-        else {
+        if (selected >= 0) {
             mute.setSelected(model.mix.muted(selected));
             String action = mute.isSelected() ? "Unmute channel" : "Mute channel";
             mute.setContentDescription(action);
             mute.setTooltipText(action);
-            updatePresetActions();
         }
+        select();
         if (animate) graph.animateToModel();
         else graph.syncToModel();
     }
 
+    // Reads the settings once for both the chips and the actions beside them.
     private void select() {
-        if (presets == null) {
-            updatePresetActions();
-            return;
-        }
+        if (updatePreset == null) return;
         boolean intelligent = isIntelligentActive();
         CurveSettings current = snapshot();
         String name = savedPresets == null ? null : savedPresets.selected(Monitor.prefs(this), current.hz.length);
-        boolean flat = !intelligent && name == null && model.preset == 0;
-        boolean edited = !intelligent && name != null && !samePreset(current, savedPresets.entries.get(name));
+        EditorState state = EditorState.of(current, name,
+                name == null ? null : savedPresets.entries.get(name), manual, intelligent);
+        if (presets != null) showPresetChips(state, intelligent);
+        showPresetActions(state);
+    }
+
+    private void showPresetChips(EditorState state, boolean intelligent) {
         for (int i = 0; i < presets.getChildCount(); i++) {
             Button b = (Button) presets.getChildAt(i);
             Object tag = b.getTag();
             boolean active = tag == PRESET_INTELLIGENT ? intelligent
-                    : tag == PRESET_FLAT ? flat
-                    : tag instanceof String && !intelligent && tag.equals(name);
+                    : tag == PRESET_FLAT ? state.flat
+                    : tag instanceof String && !intelligent && tag.equals(state.preset);
             if (tag instanceof String) {
                 String title = (String) tag;
-                String display = active && edited ? "• " + title : title;
+                String display = active && state.edited ? "• " + title : title;
                 if (!display.contentEquals(b.getText())) {
                     b.setText(display);
-                    b.setStateDescription(active && edited ? "Edited" : null);
+                    b.setStateDescription(active && state.edited ? "Edited" : null);
                 }
             }
             if (b.isSelected() == active) continue;
@@ -1822,7 +1790,6 @@ public final class Panel extends Activity {
                 });
             }
         }
-        updatePresetActions();
     }
 
     private void revealPreset(View chip) {
@@ -1838,11 +1805,8 @@ public final class Panel extends Activity {
         if (eqLocked() || (selected < 0 && i < 0)) return;
         model.edit(i, mb);
         Monitor.update();
-        if (selected < 0) select();
-        if (selected >= 0) {
-            room.updateChannel(model, selected);
-            updatePresetActions();
-        }
+        if (selected >= 0) room.updateChannel(model, selected);
+        select();
         if (i != activeBand) selectBand(i, animate);
         else showGain(animate);
         if (animate) graph.animateToModel();
@@ -1873,17 +1837,20 @@ public final class Panel extends Activity {
         slider.setMin(minimum(i) / 10);
         slider.setMax(i < 0 ? 0 : model.pro && selected >= 0
                 ? Math.min(1500, 1500 - shared.levels[i]) / 10 : 150);
+        // Changing the range raises the key step to 1/20 of it. Keep 0.1 dB.
+        slider.setKeyProgressIncrement(1);
         showGain(animate && sameAxis);
     }
 
-    private void showGain() {
-        showGain(false);
+    private int activeGain() {
+        int i = activeBand;
+        int value = i < 0 ? model.preamp : model.levels[i];
+        return model.pro && selected >= 0
+                ? Math.max(minimum(i), Math.min(value, slider.getMax() * 10)) : value;
     }
 
     private void showGain(boolean animate) {
-        int i = activeBand;
-        int value = i < 0 ? model.preamp : model.levels[i];
-        if (model.pro && selected >= 0) value = Math.max(minimum(i), Math.min(value, slider.getMax() * 10));
+        int value = activeGain();
         String text = String.format(Locale.US, "%+.1f dB", value / 100f);
         gain.setText(text);
         int target = value / 10;
@@ -1893,7 +1860,7 @@ public final class Panel extends Activity {
             slider.setProgress(target);
         }
         slider.setStateDescription(text);
-        boolean canReset = !eqLocked() && i >= 0 && value != 0;
+        boolean canReset = !eqLocked() && activeBand >= 0 && value != 0;
         gain.setClickable(canReset);
         gain.setTooltipText(canReset ? "Reset this band" : null);
         gain.setContentDescription(canReset ? text + ", reset " + band.getText() : text);
@@ -1906,11 +1873,7 @@ public final class Panel extends Activity {
         gainPanel.setVisibility(live ? View.GONE : View.VISIBLE);
         if (live) return;
         headroom.setAlpha(manual ? 0.38f : 1f);
-        int trim = model.trim();
-        if (Monitor.channels() == ChannelMix.CHANNELS) {
-            ChannelMix.Effective mix = model.mix.effective(model.levels, model.preamp);
-            trim = mix.sharedTrim();
-        }
+        int trim = EditorState.headroom(model);
         if (trim < 0) {
             headroom.setText(String.format(Locale.US, "Headroom %+.1f dB", trim / 100f));
             headroom.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -1974,6 +1937,22 @@ public final class Panel extends Activity {
         slider.setProgressDrawable(new Studio.Track(getResources().getDisplayMetrics().density));
         slider.setPadding(dp(11), 0, dp(11), 0);
         gainPanel.addView(slider, -1, dp(48));
+        slider.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (!eqLocked()) GainActions.add(info, activeGain(), slider.getMin() * 10, slider.getMax() * 10);
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                if (!GainActions.handles(action)) return super.performAccessibilityAction(host, action, args);
+                if (eqLocked()) return false;
+                int value = activeGain();
+                int next = GainActions.step(action, value, slider.getMin() * 10, slider.getMax() * 10);
+                if (next == value) return false;
+                edit(activeBand, next, false);
+                return true;
+            }
+        });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar s) {
                 stopSliderMotion();

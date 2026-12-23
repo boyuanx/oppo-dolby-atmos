@@ -4,6 +4,7 @@
 #include <fmq/AidlMessageQueue.h>
 #include <mutex>
 #include <thread>
+#include "audio_thread.h"
 #include "controls.h"
 #ifdef ROOMLAB_SESSION
 #include <android/log.h>
@@ -68,6 +69,7 @@ struct Stream {
         mq.inputDataMQ = input.dupeDesc();
         mq.outputDataMQ = output.dupeDesc();
         worker = std::thread([this] {
+            studio::enterThread("StudioEQ", studio::kUrgentAudio);
             while (!exit.load()) {
                 uint32_t bits = 0;
                 auto rc = event->wait(ready, &bits, 0, true);
@@ -102,6 +104,8 @@ struct Stream {
                 // A malformed request can be retried once its input was consumed. A
                 // blocked reply or leftover output requires a fresh queue pair.
                 const bool dirty = result.status && (output.availableToRead() || input.availableToRead());
+                // Retire before replying. The client checks getState before its next block.
+                if (dirty) exit = true;
                 if (!status.writeBlocking(&result, 1, 100000000) || dirty) break;
             }
             exit = true;

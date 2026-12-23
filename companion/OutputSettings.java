@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.os.SystemClock;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 /** Main-thread snapshot of the selected media output, including while paused. */
 final class OutputSettings {
@@ -14,6 +16,27 @@ final class OutputSettings {
     private static int outputPort;
     private static int deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     private static String deviceAddress = "";
+
+    private static final Reading volume = new Reading();
+
+    /** Meter samples arrive every 40 ms and each volume query costs several binder calls. */
+    static final class Reading {
+        static final int MAX_AGE_MS = 250;
+        private float value;
+        private long readAt;
+        private boolean valid;
+
+        float get(long now, DoubleSupplier source) {
+            if (!valid || now - readAt >= MAX_AGE_MS) {
+                value = (float) source.getAsDouble();
+                readAt = now;
+                valid = true;
+            }
+            return value;
+        }
+
+        void invalidate() { valid = false; }
+    }
 
     static boolean refresh(Context context) {
         if (!initialized) {
@@ -25,13 +48,17 @@ final class OutputSettings {
                 .getAudioDevicesForAttributes(new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA).build());
         // A route can briefly disappear during a handoff. Keep the previous editor.
-        outputPort = devices.size() == 1 ? devices.get(0).getId() : 0;
+        int port = devices.size() == 1 ? devices.get(0).getId() : 0;
+        if (port != outputPort) volume.invalidate();
+        outputPort = port;
         if (devices.isEmpty()) return false;
         int type = devices.size() == 1 ? devices.get(0).getType() : -1;
         if (devices.size() == 1) {
-            deviceType = type;
             String addr = devices.get(0).getAddress();
-            deviceAddress = addr != null ? addr : "";
+            if (addr == null) addr = "";
+            if (type != deviceType || !addr.equals(deviceAddress)) volume.invalidate();
+            deviceType = type;
+            deviceAddress = addr;
         }
         String next;
         switch (type) {
@@ -66,6 +93,10 @@ final class OutputSettings {
     static String deviceAddress() { return deviceAddress; }
 
     static float volumeDb(Context context) {
+        return volume.get(SystemClock.uptimeMillis(), () -> readVolumeDb(context));
+    }
+
+    private static float readVolumeDb(Context context) {
         AudioManager am = context.getSystemService(AudioManager.class);
         if (am == null || am.isStreamMute(AudioManager.STREAM_MUSIC)) return Float.NEGATIVE_INFINITY;
         int vol = am.getStreamVolume(AudioManager.STREAM_MUSIC);

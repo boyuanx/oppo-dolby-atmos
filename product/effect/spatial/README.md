@@ -114,9 +114,15 @@ Prepare the local inputs from a staged HyperOS 3 or 4 vendor tree with its
 matched ODM tuning. `patch_vendor.py` copies the Xiaomi-only dependency
 libraries, sets `RUNPATH=$ORIGIN` so the audio HAL can resolve them from the
 effect directory, and makes `DlbGenClass2::propIsMatched` return true in the
-local library copy. It does not edit the vendor vendor partition, ODM
+local library copy. It does not edit the vendor partition, ODM
 partition, device properties, or any persisted file. The generated files
 remain outside Git.
+
+It also writes `SHA256SUMS`. The trial script requires that manifest, checks
+the pushed files against it and checks its own copies again before mounting
+them. The ADB shell can write to the push directory, so this catches damaged
+or mixed files. It does not authenticate them. For a kit made before the
+manifest existed, run `patch_vendor.py` again into a new directory.
 
 ```sh
 python3 -B product/effect/dap/stage.py "$VENDOR" "$STAGE"
@@ -181,8 +187,11 @@ adb -s "$OPPO" shell "su -c 'sh -s -- stock'" < "$trial"
 ```
 
 The monitor checks the three overlay bindings and registered effect UUID
-every five seconds. Three consecutive misses trigger a recheck. If the
-failure persists and the phone is idle, it rolls back and restarts audio.
+every five seconds. It reads the UUID from AudioFlinger again when either
+audio service has restarted and on every tenth healthy check. Three
+consecutive misses trigger a recheck. If the failure persists and the phone
+is idle, it rolls back and restarts audio. While audio stays busy the wait
+between retries doubles up to one minute.
 Activation and rollback use the same file lock. A monitor exits when its
 original trial ends. A registered effect can still produce bad audio or
 silence. This monitor cannot detect either condition or switch effects
@@ -194,7 +203,10 @@ unresponsive, reboot when safe to discard the overlays. `stock-verified`
 requires the Oplus effect UUID, no trial or separate tuning mount, and
 matching pre-trial config and effect-library hashes. A missing saved
 baseline or a change to the underlying Studio overlay can prevent
-verification. The hashes cover the config and libraries only.
+verification. The hashes cover the config and libraries only. The baseline
+is kept in `/data/adb/atmos-spatializer-trial.before`, out of reach of the
+ADB shell. A baseline saved by an older script under `/data/local/tmp` is
+ignored.
 
 Run `bash product/effect/spatial/oppo_spatializer_trial_test.sh` for
 synthetic recovery tests. On the Oppo, detaching the trial tuning bind triggered rollback.
