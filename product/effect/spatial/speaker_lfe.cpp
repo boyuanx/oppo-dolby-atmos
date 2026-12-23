@@ -20,6 +20,16 @@ extern "C" binder_exception_t queryEffect(const AudioUuid*, Descriptor*);
 extern "C" binder_exception_t createEffect(const AudioUuid*, Effect*);
 extern "C" binder_exception_t destroyEffect(const Effect&);
 
+// Studio adapter ABI version and capability bits, read from PT_NOTE by SpatialProfile.
+// Bits 0–5: speaker switches, multichannel routing, meters, live EQ, stereo profiles, post-Mobile.
+asm(".pushsection .note.studio.adapter,\"a\",@note\n"
+    ".balign 4\n"
+    ".long 7, 8, 0x53545544\n"
+    ".asciz \"Studio\"\n"
+    ".balign 4\n"
+    ".long 1, 0x3f\n"
+    ".popsection\n");
+
 namespace {
 struct Backend {
     void* handle = dlopen("libswspatializeraidl.so", RTLD_NOW | RTLD_LOCAL);

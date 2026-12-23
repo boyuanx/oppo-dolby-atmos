@@ -6,7 +6,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "module"))
 
-from package import archive, sha
+from package import archive, compat_binary, sha
 if __package__:
     from . import speaker
 else:
@@ -18,7 +18,8 @@ FILES = ("action.sh", "boot-completed.sh", "common.sh", "customize.sh", "module.
 
 
 SPATIAL_PIN = "cfc59907fa8a7f0e239784acc59de17f9cc11785cb14ff74054896ca61a190d5"
-LFE_PIN = "8475a8de2fadc9a3753663b302906bdbe62fcdef43ed5dd6d141915a02fa35a7"
+LFE_PIN = "b7111ebc83306f574d9f66c81ab3879c1529c23494f2fead07a15e24dad1ce1e"
+LFE_PIN_V13 = "8475a8de2fadc9a3753663b302906bdbe62fcdef43ed5dd6d141915a02fa35a7"
 LFE_PIN_V12 = "c4bc35a666b3c11458ee7fe667ac5c936ec387183fcc882d3aad7e144eb7feee"
 LFE_PIN_V11 = "c95deff5f41961a428a96c08d34f03c1ef30b47886321906c90c6202965fd7c7"
 LFE_PIN_V10 = "fbb7fd6ff725c2cc2aafba3dc6e9ce8ebd946eec181eca89355ca4450cd23863"
@@ -35,7 +36,10 @@ def repin(script, old, new):
 
 
 def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=False, lfe=None):
-    archive(studio_entries(library, spatial, speaker_dap, keep_virtualizer, lfe), output)
+    entries = studio_entries(library, spatial, speaker_dap, keep_virtualizer, lfe)
+    entries["compat"] = compat_binary(library.parent)
+    entries["common.sh"] = repin(entries["common.sh"], "@COMPAT@", sha(entries["compat"]))
+    archive(entries, output)
 
 
 def studio_entries(library, spatial=None, speaker_dap=None, keep_virtualizer=False, lfe=None):
@@ -65,7 +69,7 @@ def studio_entries(library, spatial=None, speaker_dap=None, keep_virtualizer=Fal
             script = repin(script, speaker.BASE, sha(files[name]))
             if lfe is not None:
                 files[LFE_LIB] = lfe.read_bytes()
-                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V12, LFE_PIN_V11, LFE_PIN_V10, LFE_PIN_V9,
+                if sha(files[LFE_LIB]) not in (LFE_PIN, LFE_PIN_V13, LFE_PIN_V12, LFE_PIN_V11, LFE_PIN_V10, LFE_PIN_V9,
                                             LFE_PIN_V8, LFE_PIN_V7):
                     raise ValueError("Unexpected speaker LFE library")
                 script = repin(script, "lib=libswspatializeraidl.so", "lib=" + LFE_LIB)

@@ -5,14 +5,12 @@ snapshot() {
     [ "$(getprop init.svc.media.swcodec)" = running ] &&
     [ "$(getprop init.svc.media)" = running ] &&
     [ ! -e "$MOD/disable" ] && [ ! -e "$MOD/remove" ] && [ ! -e "$MOD/update" ] &&
-    compatible && metadata "$VIEW" &&
-    [ "$(tree "$VIEW")" = fa2180b7ea194e1b757bbd137b988c438e307d79e263e2877a35b672ceb00bfd ] &&
-    [ "$(digest "$MOD/probe.jar")" = '@PROBE@' ] || return 1
+    compatible && mounted_payload || return 1
     codec=$(getprop init.svc_debug_pid.media.swcodec)
     media=$(getprop init.svc_debug_pid.media)
     [ -n "$media" ] && [ -n "$codec" ] && [ "$codec" = "$(/system/bin/pidof media.swcodec)" ] || return 1
     exe=$(digest "/proc/$codec/exe") || return 1
-    [ "$exe" = "$STOCK" ] || [ "$exe" = "$TRIAL" ]
+    [ "$exe" = "$TRIAL" ] || [ "/proc/$codec/exe" -ef "$BASE_APEX/bin/mediaswcodec" ]
 }
 discovery() {
     result=$(CLASSPATH="$MOD/probe.jar" /system/bin/timeout 12 /system/bin/app_process /system/bin Probe) || return 1

@@ -2,6 +2,8 @@ package local.audio.atmos;
 
 import android.media.audiofx.AudioEffect;
 import android.os.IBinder;
+import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -29,6 +31,11 @@ final class SpatialProfile {
     private static final int LIVE_EQ = 0x53544c47;
     private static final int LIVE_EQ_BANDS = 20;
     static final int LIVE_EQ_METER_BYTES = METER_BYTES + Integer.BYTES + LIVE_EQ_BANDS * Short.BYTES;
+    // Studio ABI v1 capability bits in the adapter's ELF note (speaker_lfe.cpp).
+    private static final int SPEAKER_SWITCHES = 1, NATIVE_ROUTE = 2, LEVEL_METERS = 4;
+    private static final int LIVE_EQ_GAINS = 8, STEREO_PROFILES = 16, POST_MOBILE = 32;
+    private static final int ALL_CAPABILITIES = 63;
+    private static final int NO_NOTE = -1;
     static final String NATIVE_ROUTE_HASH_V13 =
             "8475a8de2fadc9a3753663b302906bdbe62fcdef43ed5dd6d141915a02fa35a7";
     static final String NATIVE_ROUTE_HASH_V12 =
@@ -57,11 +64,11 @@ final class SpatialProfile {
             "e116257619de566f0119de1e6bcfaa54df4ad0676375b872a104426f35c5c829";
     private int layout;
     private boolean included;
-    private int sent = UNSET, output;
+    private int sent = UNSET, output, sentCapabilities;
     private IBinder audio, flinger, meterAudio;
     private final Path library;
-    private Map<String, Object> hashedFile;
-    private String digest;
+    private Map<String, Object> adapterFile;
+    private int capabilities;
     private Object meterProxy;
     private java.lang.reflect.Method meterGet, checkService;
     private int volCachedType = -1;
@@ -77,34 +84,79 @@ final class SpatialProfile {
         this.library = library;
     }
 
-    // Recheck identity on each use so a module hot-swap invalidates both capabilities.
-    String adapterHash() {
+    // Recheck identity on each use so a module hot-swap invalidates the cached capabilities.
+    int adapterCapabilities() {
         try {
             Map<String, Object> file = adapterVersion();
-            if (file != null && file.equals(hashedFile)) return digest;
-            hashedFile = null;
-            String hash = hashLibrary();
-            // Do not publish a digest across a replacement or concurrent in-place write.
-            if (file != null && !file.equals(adapterVersion())) return "";
-            digest = hash;
-            hashedFile = file;
-            return digest;
-        } catch (java.io.IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
-            hashedFile = null;
-            return "";
+            if (file != null && file.equals(adapterFile)) return capabilities;
+            adapterFile = null;
+            int detected = readAdapterNote();
+            if (detected == NO_NOTE) detected = legacyCapabilities(hashLibrary());
+            // Check for a replacement or concurrent in-place write during detection.
+            if (file != null && !file.equals(adapterVersion())) return 0;
+            capabilities = detected;
+            adapterFile = file;
+            return capabilities;
+        } catch (IOException | java.security.NoSuchAlgorithmException | SecurityException ignored) {
+            adapterFile = null;
+            return 0;
         }
     }
 
-    private Map<String, Object> adapterVersion() throws java.io.IOException {
+    private Map<String, Object> adapterVersion() throws IOException {
         try {
             // ctime also changes when an in-place update preserves size and mtime.
             return Files.readAttributes(library, "unix:dev,ino,size,lastModifiedTime,ctime");
         } catch (UnsupportedOperationException | IllegalArgumentException ignored) {
-            return null; // No reliable version available. Hash on every use.
+            return null; // No reliable file identity available. Inspect on every use.
         }
     }
 
-    private String hashLibrary() throws java.io.IOException, java.security.NoSuchAlgorithmException {
+    private int readAdapterNote() throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(library.toFile(), "r")) {
+            long size = file.length();
+            if (size < 64) return NO_NOTE;
+            ByteBuffer elf = readAt(file, 0, 64);
+            // ELF64, little-endian, current version, AArch64 shared object.
+            if (elf.getInt(0) != 0x464c457f || elf.get(4) != 2 || elf.get(5) != 1 || elf.get(6) != 1
+                    || elf.getShort(16) != 3 || elf.getShort(18) != 183 || elf.getInt(20) != 1
+                    || elf.getShort(52) != 64 || elf.getShort(54) != 56) return NO_NOTE;
+            long table = elf.getLong(32);
+            int count = Short.toUnsignedInt(elf.getShort(56));
+            if (count > 128 || table < 64 || table > size - count * 56L) return NO_NOTE;
+            int found = NO_NOTE;
+            for (int i = 0; i < count; i++) {
+                ByteBuffer header = readAt(file, table + i * 56L, 56);
+                if (header.getInt(0) != 4) continue; // PT_NOTE
+                long offset = header.getLong(8), length = header.getLong(32);
+                if (length < 0 || length > 16384 || offset < 0 || offset > size - length) return NO_NOTE;
+                ByteBuffer notes = readAt(file, offset, (int) length);
+                while (notes.hasRemaining()) {
+                    if (notes.remaining() < 12) return NO_NOTE;
+                    int name = notes.getInt(), desc = notes.getInt(), type = notes.getInt();
+                    long nameAligned = (name + 3L) & ~3L, descAligned = (desc + 3L) & ~3L;
+                    if (name < 0 || desc < 0 || nameAligned + descAligned > notes.remaining()) return NO_NOTE;
+                    int start = notes.position();
+                    if (type == 0x53545544 && name == 7 && notes.getLong(start) == 0x00006f6964757453L) {
+                        // Owner is "Studio\0". The descriptor is { ABI version, capabilities }.
+                        if (found != NO_NOTE || desc != 8 || notes.getInt(start + 8) != 1) return NO_NOTE;
+                        found = notes.getInt(start + 12) & ALL_CAPABILITIES;
+                    }
+                    notes.position(start + (int) (nameAligned + descAligned));
+                }
+            }
+            return found;
+        }
+    }
+
+    private static ByteBuffer readAt(RandomAccessFile file, long offset, int length) throws IOException {
+        byte[] data = new byte[length];
+        file.seek(offset);
+        file.readFully(data);
+        return ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+    }
+
+    private String hashLibrary() throws IOException, java.security.NoSuchAlgorithmException {
         try (java.io.InputStream input = Files.newInputStream(library)) {
             java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[16384];
@@ -113,23 +165,45 @@ final class SpatialProfile {
         }
     }
 
-    static boolean hasMeter(String hash) {
-        return hasLiveEq(hash) || NATIVE_ROUTE_HASH_V9.equals(hash)
-                || NATIVE_ROUTE_HASH_V8.equals(hash) || NATIVE_ROUTE_HASH_V7.equals(hash);
+    static int legacyCapabilities(String hash) {
+        int nativeRoute = SPEAKER_SWITCHES | NATIVE_ROUTE;
+        int meters = nativeRoute | LEVEL_METERS;
+        int liveEq = meters | LIVE_EQ_GAINS;
+        switch (hash) {
+            case NATIVE_ROUTE_HASH_V13:
+            case NATIVE_ROUTE_HASH_V12:
+                return liveEq | STEREO_PROFILES | POST_MOBILE;
+            case NATIVE_ROUTE_HASH:
+                return liveEq | STEREO_PROFILES;
+            case NATIVE_ROUTE_HASH_V10:
+                return liveEq;
+            case NATIVE_ROUTE_HASH_V9:
+            case NATIVE_ROUTE_HASH_V8:
+            case NATIVE_ROUTE_HASH_V7:
+                return meters;
+            case NATIVE_ROUTE_HASH_V6:
+            case NATIVE_ROUTE_HASH_V5:
+            case NATIVE_ROUTE_HASH_V4:
+            case NATIVE_ROUTE_HASH_V3:
+                return nativeRoute;
+            case LEGACY_HASH_1:
+            case LEGACY_HASH_2:
+                return SPEAKER_SWITCHES;
+            default:
+                return 0;
+        }
+    }
+
+    static boolean hasMeter(int capabilities) {
+        return (capabilities & LEVEL_METERS) != 0;
     }
 
     boolean hasMeter() {
-        return hasMeter(adapterHash());
+        return hasMeter(adapterCapabilities());
     }
 
-    /** Adapters that run Mobile after Intelligent EQ. */
-    private static boolean hasPostMobile(String hash) {
-        return NATIVE_ROUTE_HASH_V13.equals(hash) || NATIVE_ROUTE_HASH_V12.equals(hash);
-    }
-
-    static boolean hasLiveEq(String hash) {
-        return hasPostMobile(hash) || NATIVE_ROUTE_HASH.equals(hash)
-                || NATIVE_ROUTE_HASH_V10.equals(hash);
+    static boolean hasLiveEq(int capabilities) {
+        return (capabilities & LIVE_EQ_GAINS) != 0;
     }
 
     private IBinder serviceBinder(String name) throws ReflectiveOperationException {
@@ -139,11 +213,11 @@ final class SpatialProfile {
         return (IBinder) checkService.invoke(null, name);
     }
 
-    boolean readMeters(String hash, boolean levels, byte[] out) {
+    boolean readMeters(int capabilities, boolean levels, byte[] out) {
         if (out == null) return false;
         int key;
-        if (out.length == LIVE_EQ_METER_BYTES && hasLiveEq(hash)) key = levels ? LIVE_EQ_METER : LIVE_EQ;
-        else if (out.length == METER_BYTES && levels && hasMeter(hash)) key = METER;
+        if (out.length == LIVE_EQ_METER_BYTES && hasLiveEq(capabilities)) key = levels ? LIVE_EQ_METER : LIVE_EQ;
+        else if (out.length == METER_BYTES && levels && hasMeter(capabilities)) key = METER;
         else return false;
         try {
             IBinder binder = serviceBinder("audio");
@@ -223,26 +297,12 @@ final class SpatialProfile {
     }
 
     boolean hasNativeRoute() {
-        return hasNativeRoute(adapterHash());
-    }
-
-    private static boolean hasNativeRoute(String hash) {
-        return hasLiveEq(hash)
-                || NATIVE_ROUTE_HASH_V9.equals(hash)
-                || NATIVE_ROUTE_HASH_V8.equals(hash)
-                || NATIVE_ROUTE_HASH_V7.equals(hash)
-                || NATIVE_ROUTE_HASH_V6.equals(hash)
-                || NATIVE_ROUTE_HASH_V5.equals(hash)
-                || NATIVE_ROUTE_HASH_V4.equals(hash)
-                || NATIVE_ROUTE_HASH_V3.equals(hash);
+        return (adapterCapabilities() & NATIVE_ROUTE) != 0;
     }
 
     // Older speaker-only adapters forward unknown vendor parameters to Dolby.
     boolean hasRenderer() {
-        String hash = adapterHash();
-        return hasNativeRoute(hash)
-                || LEGACY_HASH_1.equals(hash)
-                || LEGACY_HASH_2.equals(hash);
+        return (adapterCapabilities() & SPEAKER_SWITCHES) != 0;
     }
 
     static int rendererLayout(int channels, boolean nativeRoute) {
@@ -252,7 +312,7 @@ final class SpatialProfile {
     }
 
     int bluetoothHint(int channels) {
-        return bluetoothHint(channels, adapterHash());
+        return bluetoothHint(channels, adapterCapabilities());
     }
 
     static boolean validStereo(int value) {
@@ -264,20 +324,19 @@ final class SpatialProfile {
     }
 
     // The upper flag separates confirmed stereo from a plain 2 / 12 channel hint.
-    static int bluetoothHint(int channels, String hash, int stereoProfile) {
-        return bluetoothHint(channels, hash, stereoProfile, 0, 0);
+    static int bluetoothHint(int channels, int capabilities, int stereoProfile) {
+        return bluetoothHint(channels, capabilities, stereoProfile, 0, 0);
     }
 
-    static int bluetoothHint(int channels, String hash, int stereoProfile, int width, int bass) {
-        if (channels == 2 && stereoProfile == MOBILE_IEQ && hasPostMobile(hash)) {
+    static int bluetoothHint(int channels, int capabilities, int stereoProfile, int width, int bass) {
+        if (channels == 2 && stereoProfile == MOBILE_IEQ && (capabilities & POST_MOBILE) != 0) {
             // The private lease carries both controls, never a vendor profile ID.
             if (!DedicatedEffect.validTx(width, bass)) return 2;
             return POST_MOBILE_BASE | (width << 2) | bass;
         }
-        if (channels == 2 && validStereo(stereoProfile)
-                && (NATIVE_ROUTE_HASH.equals(hash) || hasPostMobile(hash)))
+        if (channels == 2 && validStereo(stereoProfile) && (capabilities & STEREO_PROFILES) != 0)
             return STEREO_BASE | stereoProfile;
-        return bluetoothHint(channels, hash);
+        return bluetoothHint(channels, capabilities);
     }
 
     /** The adapter answers 0 while it builds the renderer and -1 when none is running. */
@@ -301,10 +360,16 @@ final class SpatialProfile {
         return (hint >= STEREO_BASE && hint <= STEREO_BASE + MOBILE_IEQ) || postMobile(hint);
     }
 
-    static int bluetoothHint(int channels, String hash) {
-        if (hasNativeRoute(hash)) return rendererLayout(channels, true);
-        if (LEGACY_HASH_1.equals(hash) || LEGACY_HASH_2.equals(hash)) return rendererLayout(channels, false);
+    static int bluetoothHint(int channels, int capabilities) {
+        if ((capabilities & NATIVE_ROUTE) != 0) return rendererLayout(channels, true);
+        if ((capabilities & SPEAKER_SWITCHES) != 0) return rendererLayout(channels, false);
         return 0;
+    }
+
+    private static boolean supportsLayout(int hint, int capabilities) {
+        if (postMobile(hint)) return (capabilities & POST_MOBILE) != 0;
+        if (isStereoRenderer(hint)) return (capabilities & STEREO_PROFILES) != 0;
+        return bluetoothHint(hint, capabilities) == hint;
     }
 
     boolean prepareMobile(int nextLayout) {
@@ -327,7 +392,7 @@ final class SpatialProfile {
 
     static String label(int value) {
         if (!valid(value)) return null;
-        if (value == 0) return "pure";
+        if (value == 0) return "standard";
         StringBuilder out = new StringBuilder();
         if ((value & SURROUND) != 0) out.append("surround");
         if ((value & LEVELER) != 0) {
@@ -345,7 +410,7 @@ final class SpatialProfile {
         if (surround && leveler) return "Surround + Level";
         if (surround) return "Surround";
         if (leveler) return "Leveler";
-        return "Pure";
+        return "Standard";
     }
 
     static boolean valid(int value) { return value >= 0 && value < COUNT; }
@@ -385,17 +450,20 @@ final class SpatialProfile {
                     .getMethod("asInterface", IBinder.class).invoke(null, binder);
             int port = (int) service.getMethod("getSpatializerOutput").invoke(proxy);
             if (port <= 0) return sent = UNAVAILABLE;
+            int supported = adapterCapabilities();
+            if (!supportsLayout(channels, supported)) channels = 0;
             boolean repeated = sameRenderer(layout, channels) && sent >= UNSET;
-            boolean changed = output != port || audio != binder || flinger != mixer || sent < UNSET;
+            boolean changed = output != port || audio != binder || flinger != mixer || sent < UNSET
+                    || sentCapabilities != supported;
             if (changed || included != lfe || sent != value || layout != 0 || channels != 0) {
                 java.lang.reflect.Method set = service.getMethod("setSpatializerParameter", int.class, byte[].class);
                 ByteBuffer data = ByteBuffer.allocate(4).order(ByteOrder.nativeOrder());
                 if (value != UNSET && (changed || sent != value))
                     set.invoke(proxy, 0x100, data.putInt(0, value).array());
-                if (changed || included != lfe)
+                if ((supported & SPEAKER_SWITCHES) != 0 && (changed || included != lfe))
                     set.invoke(proxy, INCLUDE_LFE, data.putInt(0, lfe ? 1 : 0).array());
                 // Renew only during confirmed playback. The adapter expires stale hints.
-                if (channels != 0 || (layout != 0 && hasRenderer()))
+                if (channels != 0 || (layout != 0 && supportsLayout(layout, supported)))
                     set.invoke(proxy, BLUETOOTH, data.putInt(0, channels).array());
                 layout = channels;
                 included = lfe;
@@ -403,6 +471,7 @@ final class SpatialProfile {
                 flinger = mixer;
                 output = port;
                 sent = value;
+                sentCapabilities = supported;
             }
             if (isStereoRenderer(channels)) {
                 // A successful setter does not prove that stereo reached the second renderer.

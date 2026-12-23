@@ -61,10 +61,10 @@ public final class RootEngine implements AutoCloseable {
             }
             if (mode == READ_METERS || mode == READ_LIVE_EQ) {
                 RootProtocol.Meters request = new RootProtocol.Meters(in, mode);
-                String hash = spatial.adapterHash();
-                boolean liveEqSupported = request.liveEq && SpatialProfile.hasLiveEq(hash);
+                int capabilities = spatial.adapterCapabilities();
+                boolean liveEqSupported = request.liveEq && SpatialProfile.hasLiveEq(capabilities);
                 byte[] sample = liveEqSupported ? liveEqBuf : meterBuf;
-                boolean ok = spatial.readMeters(hash, request.levels, sample);
+                boolean ok = spatial.readMeters(capabilities, request.levels, sample);
                 request.reply(out, liveEqSupported, ok ? sample : null,
                         ok && request.levels && spatial.isSoftwareVolume(request.deviceType, request.address));
                 out.flush();
@@ -130,7 +130,7 @@ public final class RootEngine implements AutoCloseable {
             boolean needsRenderer = headphones && !routedStereo && systemAudio.isManaging()
                     && SpatialProfile.validStereo(stereoProfile)
                     && SpatialProfile.isStereoRenderer(SpatialProfile.bluetoothHint(
-                            2, spatial.adapterHash(), stereoProfile, wirelessWidth, bass));
+                            2, spatial.adapterCapabilities(), stereoProfile, wirelessWidth, bass));
             if (systemAudio.recoverStereo(needsRenderer ? activeTrack : null,
                     headphones && routedStereo, android.os.SystemClock.elapsedRealtime())) {
                 result = Monitor.CHECKING;
@@ -301,7 +301,7 @@ public final class RootEngine implements AutoCloseable {
         }
         if (direct != 0 && probe != null) Playback.oppoOnMixer(probe);
         int layout = bluetooth && spatialized
-                ? SpatialProfile.bluetoothHint(n, spatial.adapterHash(), stereoProfile, wirelessWidth, bass) : 0;
+                ? SpatialProfile.bluetoothHint(n, spatial.adapterCapabilities(), stereoProfile, wirelessWidth, bass) : 0;
         // Select on the detected session, before applying even the first block of settings.
         RootCurve curve = n == ChannelMix.CHANNELS ? atmos
                 : SpatialProfile.isStereoRenderer(layout) && SpatialProfile.stereoIeq(stereoProfile) ? flat : stereo;

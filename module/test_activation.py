@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from fake_phone import SHELL
+from fake_phone import Phone, SHELL
 
 HOOKS = Path(__file__).parent / "hooks"
 
@@ -18,7 +18,7 @@ MOD=$1
 . "$2/refresh.sh"
 codec=1
 media=2
-exe=$STOCK
+exe=stock-digest
 if [ "$3" = trial ]; then exe=$TRIAL; fi
 visible=$4
 fail=$5
@@ -58,6 +58,51 @@ activate "$8"
 
     def test_already_loaded(self):
         self.assertEqual(self.simulate("trial", "yes"), ["ready"])
+
+    def test_snapshot_requires_mounted_payload_and_original_stock_executable(self):
+        phone = Phone(self)
+        for key, value in (("sys.boot_completed", "1"), ("init.svc.media.swcodec", "running"),
+                           ("init.svc.media", "running"), ("init.svc_debug_pid.media.swcodec", "21"),
+                           ("init.svc_debug_pid.media", "22")):
+            phone.prop(key, value)
+        phone.stub("pidof", "echo 21")
+        scripts = {name: (HOOKS / name).read_text() for name in ("common.sh", "refresh.sh")}
+        scripts["check.sh"] = """
+MOD=${0%/*}
+. "$MOD/common.sh"
+. "$MOD/refresh.sh"
+compatible() { BASE_APEX=$VIEW@123; }
+payload() { :; }
+metadata() { :; }
+snapshot
+"""
+        module = phone.module("decoder", scripts)
+        view = phone.root / "proc/1/root/apex/com.android.media.swcodec"
+        stock = view.with_name(view.name + "@123") / "bin/mediaswcodec"
+        stock.parent.mkdir(parents=True)
+        stock.write_bytes(b"stock")
+        exe = phone.root / "proc/21/exe"
+        exe.parent.mkdir()
+        exe.symlink_to(stock)
+        for name in ("bin/mediaswcodec", "etc/media_codecs.xml", "lib64/test.so"):
+            file = module / "system/apex/com.android.media.swcodec" / name
+            file.parent.mkdir(parents=True)
+            file.write_bytes(b"module")
+            mounted = view / name
+            mounted.parent.mkdir(parents=True)
+            mounted.symlink_to(file)
+        check = module / "check.sh"
+        self.assertEqual(phone.run(check).returncode, 0)
+        # A same-content copy at a different inode is not the stock service.
+        exe.unlink()
+        exe.write_bytes(stock.read_bytes())
+        self.assertNotEqual(phone.run(check).returncode, 0)
+        exe.unlink()
+        exe.symlink_to(stock)
+        mounted = view / "lib64/test.so"
+        mounted.unlink()
+        mounted.write_bytes(b"module")
+        self.assertNotEqual(phone.run(check).returncode, 0)
 
     def test_stale(self):
         self.assertEqual(self.simulate(), ["ctl.restart media.swcodec", "ctl.restart media", "ready"])

@@ -2,30 +2,50 @@
 from pathlib import Path
 import unittest
 
+import package
 from fake_phone import Phone, lock
+from test_builder import STOCK
 
 HOOKS = Path(__file__).parent / "hooks"
 ID = "atmos_swcodec_trial"
-STOCK_TREE = "6ff2c7ae69c227a6b225ce43ddb5f9955cb9338495dfce3ac3e1a47cada1a1d1"
-# Firmware facts come from files so each test can change them.
-FACTS = """
-compatible() { [ ! -e /data/incompatible ]; }
-payload() { [ ! -e /data/bad-payload ]; }
-tree() { [ "$1" = "$VIEW" ] && echo %s; }
-""" % STOCK_TREE
+CHECKER = """#!/bin/sh
+[ "$1" = decoder ] && [ "$2/compat" -ef "$0" ] && [ -x "$3/bin/mediaswcodec" ] || exit 1
+case "$3" in */com.android.media.swcodec) ;; *) exit 1 ;; esac
+[ ! -e "$2/incompatible" ]
+"""
 REFRESH = """
 activate() { echo "activate ${1:-action}"; status ready; }
 """
 
 
+def decoder_module(phone, name, scripts, common="common.sh"):
+    phone.codec_platform(STOCK)
+    # The native checker has its own arm64 fixtures. Exercise the digest,
+    # argument passing, mount/config/policy decisions and XML rendering here.
+    scripts["compat"] = CHECKER
+    scripts["decoder.fragment"] = package.decoder_fragment().decode()
+    for marker, key in (("COMPAT", "compat"), ("FRAGMENT", "decoder.fragment")):
+        scripts[common] = scripts[common].replace(f"@{marker}@", package.sha(scripts[key].encode()))
+    scripts[common] += """
+payload() { [ ! -e /data/bad-payload ] && [ -s "$1/etc/media_codecs.xml" ]; }
+"""
+    module = phone.module(name, scripts)
+    (module / "skip_mount").touch()
+    base = module / package.PREFIX
+    for folder in ("bin", "lib64", "etc"):
+        (base / folder).mkdir(parents=True)
+    (base / "bin/mediaswcodec").write_bytes(b"trial")
+    (base / "lib64/sample.so").touch()
+    (base / "etc/media_codecs.xml").write_bytes(package.codec_xml(STOCK))
+    return module
+
+
 class BootHooks(unittest.TestCase):
     def setUp(self):
         self.phone = Phone(self)
-        scripts = {path.name: path.read_text() for path in HOOKS.glob("*.sh")}
-        scripts["common.sh"] += FACTS
+        scripts = {name: (HOOKS / name).read_text() for name in package.HOOKS}
         scripts["refresh.sh"] = REFRESH
-        self.module = self.phone.module(ID, scripts)
-        (self.module / "skip_mount").touch()
+        self.module = decoder_module(self.phone, ID, scripts)
         self.uptime(20)
 
     def uptime(self, seconds):
@@ -61,16 +81,17 @@ class BootHooks(unittest.TestCase):
     def test_refused_boot_does_not_look_interrupted(self):
         for fact, expected in (("incompatible", "incompatible"), ("bad-payload", "unexpected-files")):
             with self.subTest(fact=fact):
-                (self.phone.root / "data" / fact).touch()
+                flag = self.module / fact if fact == "incompatible" else self.phone.root / "data" / fact
+                flag.touch()
                 mounted, last = self.boot()
                 self.assertFalse(mounted)
                 self.assertEqual((last.returncode, self.status()), (0, expected))
-                (self.phone.root / "data" / fact).unlink()
+                flag.unlink()
                 self.assertTrue(self.boot()[0])
                 self.assertEqual(self.status(), "ready")
 
     def test_interrupting_a_refused_boot_changes_nothing(self):
-        fact = self.phone.root / "data/incompatible"
+        fact = self.module / "incompatible"
         fact.touch()
         self.assertFalse(self.boot(complete=False)[0])
         fact.unlink()
@@ -129,14 +150,9 @@ class Lock(unittest.TestCase):
 class Installer(unittest.TestCase):
     def install(self, *facts, failing="none"):
         phone = Phone(self)
-        module = phone.module(ID, {"common.sh": (HOOKS / "common.sh").read_text() + FACTS,
-                                   "customize.sh": (HOOKS / "customize.sh").read_text()})
-        # The payload path contains the original APEX name below the module.
-        libraries = Path(f"{module}/system{phone.root}/apex/com.android.media.swcodec/lib64")
-        libraries.mkdir(parents=True)
-        (libraries / "sample.so").touch()
+        module = decoder_module(phone, ID, {name: (HOOKS / name).read_text() for name in package.HOOKS})
         for fact in facts:
-            (phone.root / "data" / fact).touch()
+            (module / fact if fact == "incompatible" else phone.root / "data" / fact).touch()
         phone.write(phone.root / "installer", f"""
             MODPATH={module}
             set_perm() {{ echo "$1 $2 $3 $4 $5" >> {phone.root}/perms; case "$1" in *{failing}*) return 1 ;; esac; }}
@@ -152,6 +168,7 @@ class Installer(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, staged), (0, "staged\n", True))
         modes = {Path(line.split()[0]).name: line.split(" ", 1)[1] for line in perms}
         self.assertEqual(modes, {
+            "compat": "0 0 0755 ",
             "mediaswcodec": "0 2000 0755 u:object_r:mediaswcodec_exec:s0",
             "media_codecs.xml": "1000 1000 0644 u:object_r:system_file:s0",
             "sample.so": "1000 1000 0644 u:object_r:system_lib_file:s0", "probe.jar": "0 0 0444 "})
@@ -159,6 +176,7 @@ class Installer(unittest.TestCase):
     def test_refusals(self):
         for facts, failing, message in ((("incompatible",), "none", "Check firmware"),
                                         (("bad-payload",), "none", "Unexpected codec files"),
+                                        ((), "compat", "Compatibility checker permissions failed"),
                                         ((), "probe.jar", "Probe permissions failed")):
             with self.subTest(message=message):
                 result, staged, _ = self.install(*facts, failing=failing)

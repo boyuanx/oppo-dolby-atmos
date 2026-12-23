@@ -206,12 +206,14 @@ class Installer(unittest.TestCase):
 
     def test_staged(self):
         self.assertEqual(self.install(), (0, ["action.sh 0 0 0755", "boot-completed.sh 0 0 0755",
-                                              "trial.sh 0 0 0755", "libatmoseqlab.so 0 0 0444", "staged"], True))
+                                              "trial.sh 0 0 0755", "compat 0 0 0755",
+                                              "libatmoseqlab.so 0 0 0444", "staged"], True))
 
     def test_refusals(self):
         for options, message in (({"fact": "incompatible"}, "Studio requires"), ({"ksu": "false"}, "Studio requires"),
                                  ({"fact": "bad-payload"}, "Studio library digest"),
-                                 ({"failing": "trial.sh"}, "Studio hook permissions")):
+                                 ({"failing": "trial.sh"}, "Studio hook permissions"),
+                                 ({"failing": "compat"}, "Studio hook permissions")):
             with self.subTest(options=options):
                 code, output, staged = self.install(**options)
                 self.assertEqual((code, staged), (1, False))

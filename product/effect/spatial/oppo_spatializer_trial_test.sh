@@ -81,6 +81,7 @@ idle
     fx=$pro/fx
     dolby=$pro/dolby
     config=$pro/config.xml
+    snapshot > "$pro/after"
     reject trial_ready
     uuid='- UUID: ccd4cf09-a79d-46c2-9aae-06a1698d6c8f'
     mkdir "$dolby/display"
@@ -94,6 +95,7 @@ idle
     chmod 600 "$dolby/dax-default-spatializer.xml"
     reject trial_ready
     tuning_permissions
+    snapshot > "$pro/after"
     trial_ready
     ( fx=$root/fx; reject trial_ready )
     ( config=$root/config; reject trial_ready )

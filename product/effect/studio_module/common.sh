@@ -5,6 +5,8 @@ compatible() {
     [ "$(/system/bin/getenforce)" = Enforcing ]
 }
 payload() {
+    checker=$(/system/bin/sha256sum "$MOD/compat") || return 1
+    [ "${checker%% *}" = '@COMPAT@' ] || return 1
     lib=$MOD/libatmoseqlab.so
     [ -f "$lib" ] && [ ! -L "$lib" ] || return 1
     hash=$(/system/bin/sha256sum "$lib") || return 1

@@ -1,13 +1,24 @@
 #!/system/bin/sh
-# One boot only. Run from the KernelSU master mount namespace on the pinned test phone.
+# One boot only. Run from the KernelSU master mount namespace on a compatible test phone.
 set -eu
 export PATH=/system/bin
 fx=/vendor/lib64/soundfx
 stock=libdynamicsprocessingaidl.so
-tree=1463c14ee6de949dfab824d15455da6ed43c53e3147a4c253c27529f1b07a6e3
-original=a4f149f9086e8af7407746d2317f187ab77952465d8805ad9c9e3083ab4875a4
-digest() { sha256sum "$1" | cut -d' ' -f1; }
-tree_digest() { (cd "$1"; sha256sum *.so | sha256sum | cut -d' ' -f1); }
+digest() {
+    sum=$(sha256sum "$1") || return 1
+    sum=${sum%% *}
+    [ "${#sum}" = 64 ] && echo "$sum"
+}
+# Include unrelated files in the snapshot and copy. Never follow links or
+# special files while building the root-owned overlay.
+tree_digest() (
+    cd "$1" || exit 1
+    unsafe=$(find . ! -type d ! -type f) || exit 1
+    [ -z "$unsafe" ] || exit 1
+    hashes=$(find . -type f ! -path "./${2:-.}" -exec sha256sum {} +) || exit 1
+    sorted=$(printf '%s\n' "$hashes" | sort) || exit 1
+    printf '%s\n' "$sorted" | digest -
+)
 mounted() { grep -q " $1 " /proc/self/mountinfo; }
 idle() {
     registry=$(timeout 5 dumpsys telephony.registry) || return 1
@@ -61,12 +72,80 @@ namespace=$(readlink /proc/self/ns/mnt)
 pro=/data/adb/atmos-studio-trial
 lab=libatmoseqlab.so
 config=/odm/etc/audio_effects_config.xml
-cfgsha=52118a780a5cec614e1d806d6305d7fbceb6d45d723b14971437ad755251c290
 labsha=c88e5933d7f6ddf51d1e6dd892fa1b6717a4064f47866806d311d11d3f2ea42e
-protree=d8d7a2bbd447e07265161a9636eeb31ace2380ceb0d43be331d1eb525b97d680
-procfg=a30de80e062998d4b25db6690800be173a28c3987a8d5604971f7469d7316282
+snapshot() {
+    tree=$(tree_digest "$1") && xml=$(digest "$2") && echo "$tree $xml"
+}
+# Edit only the two section headers of the supported, line-oriented v2 XML.
+# Keep comments out of the match and reject ambiguous registrations.
+patched_config() {
+    awk '
+        {
+            print
+            line=$0
+            while (comment || index(line,"<!--")) {
+                if (comment) {
+                    end=index(line,"-->")
+                    if (!end) { line=""; break }
+                    line=substr(line,end+3)
+                    comment=0
+                } else {
+                    start=index(line,"<!--")
+                    rest=substr(line,start+4)
+                    end=index(rest,"-->")
+                    line=substr(line,1,start-1)
+                    if (!end) { comment=1; break }
+                    line=line substr(rest,end+3)
+                }
+            }
+            if (line ~ /<!/) exit 1
+            gsub(/[[:space:]]+/, " ", line)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+            gsub(/[[:space:]]*=[[:space:]]*/, "=", line)
+            gsub(/\047/, "\"", line)
+            if (tolower(line) ~ /"atmos_eq"|libatmoseqlab[.]so|779c2e0[01]-befa-4cd6-aa01-41efab51c931/) exit 1
+            if (line ~ /^<audio_effects_conf /) {
+                if (line !~ / version="2[.]0"/ || root++) exit 1
+            }
+            if (line == "</audio_effects_conf>" && (section || endroot++)) exit 1
+            if (line == "<libraries>") {
+                if (!root || endroot || section || comment) exit 1
+                section="libraries"
+                libs++
+                print "        <library name=\"atmos_eq\" path=\"libatmoseqlab.so\"/>"
+            } else if (line == "<effects>") {
+                if (!root || endroot || section || comment) exit 1
+                section="effects"
+                effects++
+                print "        <effect name=\"atmos_eq\" library=\"atmos_eq\" uuid=\"779c2e01-befa-4cd6-aa01-41efab51c931\" type=\"779c2e00-befa-4cd6-aa01-41efab51c931\"/>"
+            } else if (line == "</libraries>" || line == "</effects>") {
+                if (line != "</" section ">") exit 1
+                section=""
+            } else if (line ~ /<\/?(libraries|effects)[[:space:]>]/) exit 1
+            if (line ~ / name="dynamics_processing"/) {
+                if (line ~ /<.*</ || line !~ /\/>$/) exit 1
+                if (section == "libraries" && line ~ /^<library / && line ~ / path="libdynamicsprocessingaidl[.]so"/) dpLib++
+                else if (section == "effects" && line ~ /^<effect / && line ~ / library="dynamics_processing"/) dpEffect++
+                else exit 1
+            }
+        }
+        END {if (comment || section || root!=1 || endroot!=1 || libs!=1 || effects!=1 || dpLib!=1 || dpEffect!=1) exit 1}
+    ' "$config"
+}
 pro_rollback() {
     trap - EXIT HUP INT TERM
+    if [ -z "${baseline:-}" ]; then
+        if [ -f "$pro/before" ]; then
+            baseline=$(cat "$pro/before") || return 1
+        elif [ ! -e "$pro/after" ]; then
+            # Pre-snapshot releases copied stock verbatim and inserted two lines.
+            tree=$(tree_digest "$pro/fx" "$lab") || return 1
+            xml=$(sed '/<library name="atmos_eq"/d; /<effect name="atmos_eq"/d' "$pro/config.xml" | digest -) || return 1
+            baseline="$tree $xml"
+        else
+            return 1
+        fi
+    fi
     if mounted "$config"; then
         [ "$config" -ef "$pro/config.xml" ] || return 1
         umount -l "$config" || return 1
@@ -75,8 +154,7 @@ pro_rollback() {
         [ "$fx/$lab" -ef "$pro/fx/$lab" ] || return 1
         umount -l "$fx" || return 1
     fi
-    [ "$(tree_digest "$fx")" = "$tree" ] || return 1
-    [ "$(digest "$config")" = "$cfgsha" ] || return 1
+    [ -n "$baseline" ] && [ "$(snapshot "$fx" "$config")" = "$baseline" ] || return 1
     if mounted "$pro"; then umount -l "$pro" || return 1; fi
     rmdir "$pro" 2>/dev/null || true
     if [ "$changed" = 1 ]; then restart "$stock" || return 1; fi
@@ -87,9 +165,9 @@ pro_verify() {
     [ "$config" -ef "$pro/config.xml" ] &&
     [ "$fx/$lab" -ef "$pro/fx/$lab" ] &&
     [ "$(digest "$fx/$lab")" = "$labsha" ] &&
-    [ "$(digest "$fx/$stock")" = "$original" ] &&
-    [ "$(tree_digest "$fx")" = "$protree" ] &&
-    [ "$(digest "$config")" = "$procfg" ] &&
+    [ "$fx" -ef "$pro/fx" ] &&
+    [ -s "$pro/before" ] && expected=$(cat "$pro/after") && [ -n "$expected" ] &&
+    [ "$(snapshot "$fx" "$config")" = "$expected" ] &&
     verify "$lab" && verify "$stock"
 }
 module_ready() {
@@ -102,7 +180,12 @@ module_ready() {
 hal_ready() {
     audiohal=$(pidof audiohalservice.qti) &&
     [ "$namespace" = "$(readlink /proc/"$audiohal"/ns/mnt)" ] &&
-    [ "$(digest /vendor/lib64/android.hardware.audio.effect-V3-ndk.so)" = f1544cb682f98cb1944379004038f891a7a27000e23bd23838d69016c9dffa8a ]
+    [ -s "$fx/$stock" ] &&
+    awk -v dp="$fx/$stock" -v aidl=/vendor/lib64/android.hardware.audio.effect-V3-ndk.so '
+        $NF == dp { stock=1 }
+        $NF == aidl { api=1 }
+        END { exit (!stock || !api) }' "/proc/$audiohal/maps" &&
+    { [ -z "$module" ] || "$module/compat" eq "$module" /vendor/lib64; }
 }
 workspace_ready() {
     # A full reboot clears the tmpfs but can leave its empty mount directory.
@@ -113,9 +196,9 @@ workspace_ready() {
 }
 pro_trial() {
     src=${module:-/data/local/tmp/atmos-studio-024}
-    hal_ready
-    [ "$(tree_digest "$fx")" = "$tree" ]
-    [ "$(digest "$config")" = "$cfgsha" ]
+    [ ! -e "$fx/$lab" ] && [ ! -L "$fx/$lab" ] || exit 1
+    baseline=$(snapshot "$fx" "$config")
+    edited=$(patched_config) || { echo incompatible-effects-config; exit 1; }
     [ "$(digest "$src/$lab")" = "$labsha" ]
     ! mounted "$fx" || exit 1
     ! mounted "$config" || exit 1
@@ -128,31 +211,32 @@ pro_trial() {
     trap 'pro_rollback || echo rollback-failed' EXIT
     trap 'exit 1' HUP INT TERM
     mount -t tmpfs -o size=16m,mode=0700,nosuid,nodev tmpfs "$pro"
+    echo "$baseline" > "$pro/before"
     mkdir -m 755 "$pro/fx"
-    cp "$fx"/*.so "$pro/fx/"
-    [ "$(tree_digest "$pro/fx")" = "$tree" ]
+    cp -R "$fx"/. "$pro/fx/"
+    [ "$(snapshot "$pro/fx" "$config")" = "$baseline" ]
     cp "$src/$lab" "$pro/fx/"
     [ "$(digest "$pro/fx/$lab")" = "$labsha" ]
-    sed '/<libraries>/a\
-        <library name="atmos_eq" path="libatmoseqlab.so"/>
-        /<effects>/a\
-        <effect name="atmos_eq" library="atmos_eq" uuid="779c2e01-befa-4cd6-aa01-41efab51c931" type="779c2e00-befa-4cd6-aa01-41efab51c931"/>
-    ' "$config" > "$pro/config.xml"
-    [ "$(digest "$pro/config.xml")" = "$procfg" ]
-    [ "$(tree_digest "$pro/fx")" = "$protree" ]
-    chmod 644 "$pro/config.xml" "$pro/fx"/*.so
+    printf '%s\n' "$edited" > "$pro/config.xml"
+    config_sha=$(printf '%s\n' "$edited" | digest -)
+    [ "$(digest "$pro/config.xml")" = "$config_sha" ]
+    snapshot "$pro/fx" "$pro/config.xml" > "$pro/after"
+    chmod 644 "$pro/config.xml"
+    find "$pro/fx" -type d -exec chmod 755 {} +
+    find "$pro/fx" -type f -exec chmod 644 {} +
     chcon u:object_r:vendor_configs_file:s0 "$pro/config.xml"
-    chcon u:object_r:vendor_file:s0 "$pro/fx" "$pro/fx"/*.so
+    chcon -R u:object_r:vendor_file:s0 "$pro/fx"
     mount -o remount,ro,nosuid,nodev "$pro"
     idle || { echo audio-busy; exit 1; }
     module_ready || { echo module-gate-closed; exit 1; }
+    [ "$(snapshot "$fx" "$config")" = "$baseline" ]
     mount --bind "$pro/fx" "$fx"
     mount --bind "$pro/config.xml" "$config"
     [ "$config" -ef "$pro/config.xml" ]
     [ "$fx/$lab" -ef "$pro/fx/$lab" ]
     changed=1
     restart "$lab"
-    verify "$stock"
+    pro_verify
     trap - EXIT HUP INT TERM
     echo running
 }
@@ -172,7 +256,7 @@ case "${1:-check}" in
         if pro_verify; then echo already-active; exit 0; fi
         pro_trial activate
         exit 0 ;;
-    check|activate) pro_trial "${1:-check}"; exit 0 ;;
+    check|activate) hal_ready; pro_trial "${1:-check}"; exit 0 ;;
     rollback)
         mounted "$pro"
         if pidof audioserver >/dev/null && pidof audiohalservice.qti >/dev/null; then

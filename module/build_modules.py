@@ -32,6 +32,7 @@ def combine(decoder, studio, root):
             raise ValueError("Unexpected module file collision or mount marker")
         entries.update(files)
     entries["skip_mount"] = b""
+    entries["common.sh"] = build_zip.repin(entries["common.sh"], "@COMPAT@", package.sha(entries["compat"]))
     return entries
 
 
@@ -43,7 +44,7 @@ def build(source, xml, output, root=package.HERE):
         raise ValueError("Install patchelf 0.19.3 to prepare the spatializer")
     eq, adapter = root / build_zip.LIB, root / build_zip.LFE_LIB
     if package.sha(eq.read_bytes()) != build_zip.PIN or package.sha(adapter.read_bytes()) != build_zip.LFE_PIN:
-        raise ValueError("Expected the Studio 0.26 EQ and bt13 adapter from the release kit")
+        raise ValueError("Expected the Studio 0.26 EQ and bt14 adapter from the release kit")
     output.parent.mkdir(parents=True, exist_ok=True)
     # Only publish the output directory after verifying the complete archive.
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:

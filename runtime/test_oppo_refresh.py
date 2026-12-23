@@ -1,37 +1,27 @@
 """Replay the live device transitions without issuing ADB commands."""
-import hashlib
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
-from oppo_refresh import JOC, TREE, TRIAL, decide, refresh
+from module.fake_phone import Phone, lock
+from oppo_refresh import CHECK, JOC, decide, parse_snapshot, refresh, restart_script
 
-LAB = Path(__file__).resolve().parents[1] / "evidence/oppo-live"
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "evidence/oppo-live"
 
 
 def state(phase):
     lines = (LAB / (phase + ".log")).read_text().splitlines()
-    return int(lines[6].split()[1]), int(lines[5].split()[1]), TRIAL if phase != "mounted" else lines[7].split()[0]
+    return int(lines[6].split()[1]), int(lines[5].split()[1]), "stock" if phase == "mounted" else "module"
 
 
 def report(snapshot, joc=None):
-    return {"build": "CPH2841_17.0.1.200(EX01)", "stores": {"software": {"declared": True, "live": True}},
+    return {"stores": {"software": {"declared": True, "live": True}},
             "processes": {"media.swcodec": {"pid": snapshot[0]}, "mediaserver": {"pid": snapshot[1]}},
             "decoders": {"audio/mp4a-latm": "c2.android.aac.decoder", "audio/eac3-joc": joc}}
 
 
 class RefreshTests(unittest.TestCase):
-    def test_digest(self):
-        for phase in ("mounted", "live", "refreshed", "final"):
-            lines = (LAB / (phase + ".log")).read_bytes().splitlines(True)
-            content = sorted(line for line in lines if line[64:68] in (b"  bi", b"  et", b"  li"))
-            self.assertEqual(len(content), 104)
-            # Replay with the new service and all 103 other mounted files unchanged.
-            content = [TRIAL.encode() + line[64:] if line.endswith(b"  bin/mediaswcodec\n")
-                       else line for line in content]
-            self.assertEqual(hashlib.sha256(b"".join(sorted(content))).hexdigest(), TREE)
-            self.assertIn(TREE, (LAB.parents[1] / "module/hooks/refresh.sh").read_text())
-
     def test_replay(self):
         a, b, c = map(state, ("mounted", "live", "refreshed"))
         restart = Mock()
@@ -57,7 +47,12 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decide(a, report(a, JOC))
         with self.assertRaises(ValueError):
-            decide(a, dict(report(a), build="changed"))
+            decide(a, report(a, "different decoder"))
+
+    def test_invalid_snapshot(self):
+        for value in ("1 2 other", "1 2 stock extra", "0 2 stock", "1 -2 stock", "1 word module"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_snapshot(value)
 
     def test_unconfirmed_restart_stops(self):
         a = state("live")
@@ -65,3 +60,73 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             refresh(lambda: a, lambda: report(a), restart, True)
         restart.assert_called_once_with("media", a)
+
+
+class InstalledHookTests(unittest.TestCase):
+    def setUp(self):
+        self.phone = Phone(self)
+        self.module = self.phone.module("atmos_studio_eq", {
+            "module.prop": "id=atmos_studio_eq\nversionCode=123\n",
+            "decoder-common.sh": """
+TRIAL=any-module-digest
+BASE_APEX="/apex/com.android.media.swcodec"
+compatible() { [ ! -e /data/incompatible ]; }
+mounted_payload() { [ ! -e /data/unmounted ]; }
+digest() { /system/bin/cat /data/running-digest; }
+""",
+            "refresh.sh": (ROOT / "module/hooks/refresh.sh").read_text(),
+        })
+        (self.module / "skip_mount").touch()
+        for name, value in {"sys.boot_completed": "1", "init.svc.media.swcodec": "running",
+                            "init.svc.media": "running", "init.svc_debug_pid.media.swcodec": "10",
+                            "init.svc_debug_pid.media": "20"}.items():
+            self.phone.prop(name, value)
+        self.phone.stub("pidof", 'cat "$ROOT/props/init.svc_debug_pid.media.swcodec"')
+        self.phone.stub("dumpsys", 'cat "$ROOT/data/audio"')
+        self.phone.stub("setprop", 'printf "%s %s\\n" "$1" "$2" >> "$ROOT/data/restarts"')
+        self.data = self.phone.root / "data"
+        (self.data / "running-digest").write_text("any-module-digest\n")
+        (self.data / "audio").write_text("Output thread 1\n  0 Tracks\n")
+
+    def run_script(self, script):
+        path = self.phone.root / "host-script.sh"
+        self.phone.write(path, self.phone.rewrite(script))
+        return self.phone.run(path)
+
+    def test_installed_checks_and_origin(self):
+        self.assertEqual(self.run_script(CHECK).stdout, "10 20 module\n")
+        (self.data / "running-digest").write_text("some-stock-digest\n")
+        self.assertNotEqual(self.run_script(CHECK).returncode, 0)
+        stock = self.phone.root / "apex/com.android.media.swcodec/bin/mediaswcodec"
+        stock.parent.mkdir(parents=True)
+        stock.touch()
+        executable = self.phone.root / "proc/10/exe"
+        executable.parent.mkdir()
+        executable.symlink_to(stock)
+        self.assertEqual(self.run_script(CHECK).stdout, "10 20 stock\n")
+        for marker in (self.data / "unmounted", self.data / "incompatible", self.module / "disable",
+                       self.data / "adb/modules_update/atmos_studio_eq"):
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+            self.assertNotEqual(self.run_script(CHECK).returncode, 0)
+            marker.unlink()
+
+    def test_legacy_probe_refused(self):
+        common = self.module / "decoder-common.sh"
+        common.write_text("".join(line for line in common.read_text().splitlines(keepends=True)
+                                  if not line.startswith("mounted_payload()")))
+        self.assertNotEqual(self.run_script(CHECK).returncode, 0)
+
+    def test_restart_requires_matching_state_idle_and_lock(self):
+        calls = self.data / "restarts"
+        script = restart_script("media", (10, 20, "module"))
+        for state in ((11, 20, "module"), (10, 21, "module"), (10, 20, "stock")):
+            self.assertNotEqual(self.run_script(restart_script("media", state)).returncode, 0)
+        (self.data / "audio").write_text("Output thread 1\n  0 Tracks\nRecord thread 2\n")
+        self.assertNotEqual(self.run_script(script).returncode, 0)
+        (self.data / "audio").write_text("Output thread 1\n  0 Tracks\n")
+        with lock(self.module / ".activation-lock"):
+            self.assertNotEqual(self.run_script(script).returncode, 0)
+        self.assertFalse(calls.exists())
+        self.assertEqual(self.run_script(script).returncode, 0)
+        self.assertEqual(calls.read_text(), "ctl.restart media\n")

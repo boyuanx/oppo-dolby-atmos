@@ -17,11 +17,20 @@ stock=/odm/lib64/soundfx/libOplusSpatializerAidl.so
 # The ADB shell cannot write here, so it cannot redirect this root write.
 before=/data/adb/atmos-spatializer-trial.before
 needed="libswspatializeraidl.so libdapparamstorage.so libspatializerparamstorage.so libdlbpreg.so libdmshal.so vendor.dolby.dms-V1-ndk.so vendor.dolby.hardware.dms@2.0.so dax-default-spatializer.xml"
-digest() { sha256sum "$1" | cut -d' ' -f1; }
+digest() {
+    sum=$(sha256sum "$1") || return 1
+    sum=${sum%% *}
+    [ "${#sum}" = 64 ] && echo "$sum"
+}
+# Include unrelated files in the snapshot and copy. Never follow links or
+# special files while building the root-owned overlay.
 tree_digest() (
     cd "$1" || exit 1
-    hashes=$(sha256sum *.so) || exit 1
-    printf '%s\n' "$hashes" | sha256sum | cut -d' ' -f1
+    unsafe=$(find . ! -type d ! -type f) || exit 1
+    [ -z "$unsafe" ] || exit 1
+    hashes=$(find . -type f -exec sha256sum {} +) || exit 1
+    sorted=$(printf '%s\n' "$hashes" | sort) || exit 1
+    printf '%s\n' "$sorted" | digest -
 )
 mountinfo=/proc/self/mountinfo
 mounted() { grep -q " $1 " "$mountinfo"; }
@@ -45,10 +54,78 @@ platform() {
     [ "$(getenforce)" = Enforcing ]
 }
 snapshot() {
-    tree=$(tree_digest "$fx") || return 1
-    xml=$(digest "$config") || return 1
-    [ "${#tree}" = 64 ] && [ "${#xml}" = 64 ] || return 1
-    echo "$tree $xml"
+    tree=$(tree_digest "${1:-$fx}") && xml=$(digest "${2:-$config}") &&
+    tuning=$(tree_digest "${3:-$dolby}") && echo "$tree $xml $tuning"
+}
+# Replace just the active stock registration. Refuse duplicates, competing
+# names/UUIDs and XML layouts we cannot edit unambiguously.
+patched_config() {
+    awk -v lib="$lib" '
+        BEGIN {
+            old="de4d6aaf-4e9d-473d-8168-4ce92d50a637"
+            new="ccd4cf09-a79d-46c2-9aae-06a1698d6c8f"
+        }
+        {
+            line=$0
+            while (comment || index(line,"<!--")) {
+                if (comment) {
+                    end=index(line,"-->")
+                    if (!end) { line=""; break }
+                    line=substr(line,end+3)
+                    comment=0
+                } else {
+                    start=index(line,"<!--")
+                    rest=substr(line,start+4)
+                    end=index(rest,"-->")
+                    line=substr(line,1,start-1)
+                    if (!end) { comment=1; break }
+                    line=line substr(rest,end+3)
+                }
+            }
+            if (line ~ /<!/) exit 1
+            gsub(/[[:space:]]+/, " ", line)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+            gsub(/[[:space:]]*=[[:space:]]*/, "=", line)
+            gsub(/\047/, "\"", line)
+            if (index(tolower(line),new) || index(line,lib)) exit 1
+            if (line ~ /^<audio_effects_conf /) {
+                if (line !~ / version="2[.]0"/ || root++) exit 1
+            }
+            if (line == "</audio_effects_conf>" && (section || endroot++)) exit 1
+            if (line == "<libraries>" || line == "<effects>") {
+                if (!root || endroot || section || seen[line]++) exit 1
+                section=line
+            } else if (line == "</libraries>" || line == "</effects>") {
+                if (line != "</" substr(section,2)) exit 1
+                section=""
+            } else if (line ~ /<\/?(libraries|effects)[[:space:]>]/) exit 1
+            if (line ~ /"spatializersw"|"spatializer"|libOplusSpatializerAidl[.]so/ || index(tolower(line),old)) {
+                if ($0 ~ /<!--|-->/ || line ~ /<.*</ || line !~ /\/>$/) exit 1
+                if (section == "<libraries>" && line ~ /^<library / && line ~ / name="spatializersw"/ &&
+                        line ~ / path="libOplusSpatializerAidl[.]so"/) {
+                    if (++libs != 1 || sub(/libOplusSpatializerAidl[.]so/,lib) != 1) exit 1
+                } else if (section == "<effects>" && line ~ /^<effect / && line ~ / name="spatializer"/ &&
+                        line ~ / library="spatializersw"/ && index(line," uuid=\"" old "\"")) {
+                    if (++effects != 1 || sub(old,new) != 1) exit 1
+                } else exit 1
+            }
+            print
+        }
+        END {if (comment || section || root!=1 || endroot!=1 || libs!=1 || effects!=1) exit 1}
+    ' "$config"
+}
+host_ready() {
+    audiohal=$(pidof audiohalservice.qti) &&
+    [ "$namespace" = "$(readlink /proc/"$audiohal"/ns/mnt)" ] &&
+    [ -s "$stock" ] &&
+    awk -v lib="$stock" '$NF == lib { found=1 } END { exit !found }' "/proc/$audiohal/maps" || return 1
+    for name in $needed; do
+        case "$name" in
+            *.so) [ ! -e "$fx/$name" ] && [ ! -L "$fx/$name" ] || return 1 ;;
+        esac
+    done
+    edited=$(patched_config) || return 1
+    [ -z "${module:-}" ] || "$module/compat" effects "$module" /vendor/lib64
 }
 idle() {
     registry=$(timeout 5 dumpsys telephony.registry) || return 1
@@ -98,12 +175,24 @@ effect_loaded() {
     dump=$(timeout 5 dumpsys media.audio_flinger) || return 1
     echo "$dump" | grep -Fq -- "- UUID: $1"
 }
+baseline_matches() (
+    [ -n "$1" ] || exit 1
+    if [ "${#1}" = 129 ]; then
+        # A still-mounted trial from the previous release recorded two sums.
+        cd "$fx" || exit 1
+        files=$(sha256sum *.so) || exit 1
+        tree=$(printf '%s\n' "$files" | digest -) && xml=$(digest "$config") &&
+        [ "$tree $xml" = "$1" ]
+    else
+        [ "$(snapshot)" = "$1" ]
+    fi
+)
 stock_ready() {
     # The tested firmware has no separate ODM tuning mount.
     awk -v pro="$pro" -v tuning="$dolby" '
         $5 == pro || $5 == tuning { bad=1 }
         END { exit (!NR || bad) }' "$mountinfo" &&
-    [ -n "$1" ] && [ "$(snapshot)" = "$1" ] &&
+    baseline_matches "$1" &&
     effect_loaded de4d6aaf-4e9d-473d-8168-4ce92d50a637
 }
 tuning_permissions() {
@@ -124,7 +213,8 @@ bindings_ready() {
     [ "$(stat -c %a "$dolby/dax-default-spatializer.xml")" = 644 ]
 }
 trial_ready() {
-    bindings_ready && effect_loaded ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
+    bindings_ready && [ -s "$pro/after" ] && expected=$(cat "$pro/after") && [ -n "$expected" ] &&
+    [ "$(snapshot)" = "$expected" ] && effect_loaded ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
 }
 load_manifest() { manifest=$(cat "$src/SHA256SUMS") && [ -n "$manifest" ]; }
 listed() {
@@ -171,6 +261,7 @@ activate() {
     # An existing overlay is not a clean refusal. It needs rollback or a reboot.
     [ ! -e "$pro" ] && [ ! -L "$pro" ] || { echo overlay-present; exit 1; }
     baseline=$(snapshot) || refuse stock-unverified
+    host_ready || refuse incompatible-effects
     stock_ready "$baseline" || refuse stock-unverified
     echo "$baseline" > "$before"
     changed=0
@@ -180,27 +271,27 @@ activate() {
     mount -t tmpfs -o size=32m,mode=0700,nosuid,nodev tmpfs "$pro"
     echo "$baseline" > "$pro/before"
     mkdir -m 755 "$pro/fx" "$pro/dolby"
-    cp "$fx"/*.so "$pro/fx/"
+    cp -R "$fx"/. "$pro/fx/"
+    cp -R "$dolby"/. "$pro/dolby/"
+    [ "$(snapshot "$pro/fx" "$config" "$pro/dolby")" = "$baseline" ]
     for name in $needed; do
         case "$name" in *.so) cp "$src/$name" "$pro/fx/" ;; esac
     done
-    cp -R "$dolby"/. "$pro/dolby/"
     cp "$src/dax-default-spatializer.xml" "$pro/dolby/"
-    sed -e 's#<library name="spatializersw" path="libOplusSpatializerAidl.so"/>#<library name="spatializersw" path="'"$lib"'"/>#' \
-        -e 's#<effect name="spatializer" library="spatializersw" uuid="de4d6aaf-4e9d-473d-8168-4ce92d50a637"/>#<effect name="spatializer" library="spatializersw" uuid="ccd4cf09-a79d-46c2-9aae-06a1698d6c8f"/>#' \
-        "$config" > "$pro/config.xml"
-    grep -Fq "path=\"$lib\"" "$pro/config.xml"
-    grep -q 'ccd4cf09-a79d-46c2-9aae-06a1698d6c8f' "$pro/config.xml"
-    if grep -q 'de4d6aaf-4e9d-473d-8168-4ce92d50a637' "$pro/config.xml"; then
-        echo stock-spatializer-present
-        exit 1
-    fi
+    printf '%s\n' "$edited" > "$pro/config.xml"
+    config_sha=$(printf '%s\n' "$edited" | digest -)
+    [ "$(digest "$pro/config.xml")" = "$config_sha" ]
     # Check the root-owned copies because the manual source stays shell-writable.
     overlay_current || { echo copy-mismatch; exit 1; }
-    chmod 644 "$pro/config.xml" "$pro/fx"/*.so
+    snapshot "$pro/fx" "$pro/config.xml" "$pro/dolby" > "$pro/after"
+    chmod 644 "$pro/config.xml"
+    find "$pro/fx" -type d -exec chmod 755 {} +
+    find "$pro/fx" -type f -exec chmod 644 {} +
     tuning_permissions
     chcon -R u:object_r:vendor_configs_file:s0 "$pro/config.xml" "$pro/dolby"
-    chcon u:object_r:vendor_file:s0 "$pro/fx" "$pro/fx"/*.so
+    chcon -R u:object_r:vendor_file:s0 "$pro/fx"
+    mount -o remount,ro,nosuid,nodev "$pro"
+    [ "$(snapshot)" = "$baseline" ]
     idle || { echo audio-busy; exit 1; }
     if [ "${1:-}" = module ]; then
         [ ! -e "$module/disable" ] && [ ! -e "$module/remove" ] &&
@@ -278,6 +369,7 @@ guard() {
     done
     echo trial-ended
 }
+module=
 case "${1:-check}" in
     module-activate)
         module=${0%/*}
@@ -295,7 +387,7 @@ case "${1:-check}" in
         module=${0%/*}
         src=$module/spatial
         load_manifest || exit 1
-        if mounted "$pro" && ! overlay_current; then
+        if mounted "$pro" && { [ ! -s "$pro/after" ] || ! overlay_current; }; then
             echo stale-overlay
             exit 1
         fi
@@ -306,6 +398,7 @@ case "${1:-check}" in
         if [ "${1:-check}" = check ]; then
             platform || exit 1
             source_ready || { echo source-not-ready; exit 1; }
+            host_ready && stock_ready "$(snapshot)" || { echo incompatible-effects; exit 1; }
             idle || { echo audio-busy; exit 1; }
             echo checks-passed
         else

@@ -12,9 +12,13 @@ import rom
 from product.effect.studio_module import build_zip
 
 
+STOCK = (b'<MediaCodecs><Decoders><MediaCodec name="c2.android.aac.decoder" '
+         b'type="audio/mp4a-latm"/></Decoders></MediaCodecs>\n')
+
+
 def decoder_files():
     files = {name: (package.HERE / "hooks" / name).read_bytes() for name in package.HOOKS}
-    return {**files, "module.prop": package.PROPS, "skip_mount": b"", "probe.jar": b"probe",
+    return {**files, "compat": b"compat", "module.prop": package.PROPS, "skip_mount": b"", "probe.jar": b"probe",
             package.PREFIX + "bin/mediaswcodec": b"service"}
 
 
@@ -29,13 +33,13 @@ class CombinedBuilder(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.xml = self.root / "stock.xml"
-        self.xml.write_bytes(b"sample")
+        self.xml.write_bytes(STOCK)
         self.output = self.root / "out"
         for name in (build_zip.LIB, build_zip.LFE_LIB):
             (self.root / name).write_bytes(name.encode())
         for override in (
             patch.object(builder.shutil, "which", return_value="patchelf"),
-            patch.object(package, "STOCK_XML", package.sha(b"sample")),
+            patch.object(package, "COMPAT", package.sha(b"compat")),
             patch.object(build_zip, "PIN", package.sha(build_zip.LIB.encode())),
             patch.object(build_zip, "LFE_PIN", package.sha(build_zip.LFE_LIB.encode())),
         ):
@@ -50,9 +54,9 @@ class CombinedBuilder(unittest.TestCase):
             self.xml.write_bytes(b"overlaid")
             with self.assertRaisesRegex(ValueError, "original"):
                 self.build()
-            self.xml.write_bytes(b"sample")
+            self.xml.write_bytes(STOCK)
             (self.root / build_zip.LFE_LIB).write_bytes(b"older adapter")
-            with self.assertRaisesRegex(ValueError, "bt13"):
+            with self.assertRaisesRegex(ValueError, "bt14"):
                 self.build()
             self.assertFalse(self.output.exists())
             self.output.mkdir()
@@ -86,7 +90,7 @@ class CombinedBuilder(unittest.TestCase):
                 self.assertEqual(module.read(package.PREFIX + "bin/mediaswcodec"), b"service")
                 self.assertEqual(module.read(build_zip.LIB), b"effect")
                 self.assertFalse(any(name.endswith(".zip") for name in module.namelist()))
-                for hook in ("action.sh", "boot-completed.sh", "post-fs-data.sh", "post-mount.sh"):
+                for hook in ("compat", "action.sh", "boot-completed.sh", "post-fs-data.sh", "post-mount.sh"):
                     self.assertTrue(module.getinfo(hook).external_attr >> 16 & 0o111)
 
     def test_reject_unexpected_collision(self):
@@ -100,7 +104,7 @@ class CombinedBuilder(unittest.TestCase):
         manifest = package.HERE / "files.sha256"
         pins = {Path(name).name: digest for digest, name in
                 (line.split() for line in manifest.read_text().splitlines())}
-        for name in ("mediaswcodec", "libdmshal.so", "probe.jar", "libswspatializeraidl.so", "donor.zip"):
+        for name in ("compat", "mediaswcodec", "libdmshal.so", "probe.jar", "libswspatializeraidl.so", "donor.zip"):
             (self.root / name).write_bytes(name.encode())
         with patch.object(make_kit, "sha", side_effect=lambda data: pins.get(data.decode(), package.sha(data))), \
                 patch.object(make_kit, "PROBE", package.sha(b"probe.jar")):

@@ -2,33 +2,21 @@
 import unittest
 
 import build_modules
+import package
 from fake_phone import Phone, lock
 from test_builder import decoder_files, studio_files
-from test_hooks import STOCK_TREE
+from test_hooks import CHECKER, decoder_module
 
 
 class CombinedHooks(unittest.TestCase):
     def setUp(self):
         self.phone = Phone(self)
-        files = build_modules.combine(decoder_files(), studio_files(), build_modules.package.HERE)
-        scripts = {name: data.decode() for name, data in files.items() if name.endswith(".sh")}
+        decoder = decoder_files()
+        decoder["compat"] = CHECKER.encode()
+        files = build_modules.combine(decoder, studio_files(), build_modules.package.HERE)
+        scripts = {name: data.decode() for name, data in files.items() if name.endswith((".sh", ".awk"))}
         # Keep the actual installers, state transitions, flags and locks. Only
         # replace device facts and the operations that would touch audio.
-        scripts["decoder-common.sh"] += """
-payload() { [ ! -e /data/bad-payload ]; }
-tree() { echo %s; }
-digest() {
-    case "$1" in
-        */meta-mm) echo d3efcaf6235306452e515938b24437b6f96212601e58dffd49b2116a6faa7711 ;;
-        */config.toml) echo 7190add45c08a9cf83be46bf04ade88a8ba28901e01fef06b04080b524e8fb97 ;;
-        */mediaswcodec.policy) echo 225ba0ffd80d701ae61447f51a54367ee4a2a5108348bd659dc327491d204633 ;;
-    esac
-}
-""" % STOCK_TREE
-        apex = self.phone.root / "apex"
-        apex.mkdir()
-        (apex / "apex-info-list.xml").write_text(
-            '<apex-info moduleName="com.android.media.swcodec" versionCode="372042380" isActive="true"/>')
         scripts["refresh.sh"] += """
 snapshot() { echo decoder >> /data/calls; exe=$TRIAL; [ ! -e /data/fail-decoder ]; }
 discovery() { ready=yes; }
@@ -39,11 +27,9 @@ payload() { [ ! -e /data/fail-studio ]; }
         scripts["route.sh"] = """
 activate_route() { echo "studio $1" >> /data/calls; status spatial-active; }
 """
-        self.mod = self.phone.module("atmos_studio_eq", scripts)
-        (self.mod / "skip_mount").touch()
+        self.mod = decoder_module(self.phone, "atmos_studio_eq", scripts, "decoder-common.sh")
         (self.mod / "spatial").mkdir()
         self.data = self.phone.root / "data"
-        self.phone.prop("ro.build.display.id", "CPH2841_17.3.9.999(EX01)")
         (self.phone.root / "proc/uptime").write_text("20.1 1\n")
 
     def run_hook(self, name):
@@ -65,7 +51,7 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.statuses(), ("staged", "staged"))
         perms = (self.data / "perms").read_text()
-        for name in ("mediaswcodec", "probe.jar", "libatmoseqlab.so", "post-fs-data.sh", "post-mount.sh"):
+        for name in ("mediaswcodec", "compat", "probe.jar", "libatmoseqlab.so", "post-fs-data.sh", "post-mount.sh"):
             self.assertIn("/" + name + "\n", perms)
         for flag in ("bad-payload", "fail-studio"):
             (self.data / flag).touch()
@@ -117,12 +103,78 @@ set_perm() {{ echo "$1" >> {self.data}/perms; }}
             self.assertIn("activation-in-progress", self.run_hook("action").stdout)
         self.assertFalse((self.data / "calls").exists())
 
-    def test_newer_coloros_still_requires_pinned_apex(self):
-        info = self.phone.root / "apex/apex-info-list.xml"
-        info.write_text(info.read_text().replace("372042380", "372042381"))
-        self.assertNotEqual(self.run_hook("post-fs-data").returncode, 0)
+    def assert_refusal(self, expected="incompatible"):
+        result = self.run_hook("post-fs-data")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertTrue((self.mod / "skip_mount").exists())
-        self.assertEqual((self.mod / "decoder.status").read_text().strip(), "incompatible")
+        self.assertEqual((self.mod / "decoder.status").read_text().strip(), expected)
+
+    def test_changed_apex_keeps_its_own_stock_definitions(self):
+        info = self.phone.info
+        updated = self.phone.stock.with_name("com.android.media.swcodec@372042381")
+        self.phone.stock.rename(updated)
+        self.phone.view.unlink()
+        self.phone.view.symlink_to(updated)
+        info.write_text(info.read_text().replace("372042380", "372042381"))
+        stock = updated / "etc/media_codecs.xml"
+        new = stock.read_bytes().replace(b"<Decoders>", b"<Decoders><!-- updated -->")
+        stock.write_bytes(new)
+        self.phone.config.write_text("# Magic Mount RS\n" + self.phone.config.read_text())
+        result = self.run_hook("post-fs-data")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.mod / "skip_mount").exists())
+        self.assertEqual((self.mod / package.PREFIX / "etc/media_codecs.xml").read_bytes(), package.codec_xml(new))
+        self.assertEqual(stock.read_bytes(), new)
+
+    def test_missing_ambiguous_or_mismatched_active_mount(self):
+        original = self.phone.info.read_text()
+        for info in (original.replace("372042380", "372042381"), original * 2,
+                     original.replace("true", "false"), original.replace("372042380", "invalid")):
+            with self.subTest(info=info):
+                self.phone.info.write_text(info)
+                self.assert_refusal()
+        self.phone.info.write_text(original)
+        self.phone.view.unlink()
+        self.phone.view.mkdir()
+        self.assert_refusal()
+
+    def test_mount_config_and_flags(self):
+        config = self.phone.config.read_text()
+        for invalid in (config.replace("KSU", "other"), config.replace("false", "true"),
+                        config.replace('"apex"', '"apex", "vendor"'), config + "umount=false\n",
+                        config.replace("[]", '["extra"]'), config + "unknown=true\n"):
+            with self.subTest(config=invalid):
+                self.phone.config.write_text(invalid)
+                self.assert_refusal()
+        self.phone.config.write_text(config)
+        for flag in ("disable", "remove", "update"):
+            (self.phone.mount / flag).touch()
+            self.assert_refusal()
+            (self.phone.mount / flag).unlink()
+        (self.phone.mount / "meta-mm").chmod(0o644)
+        self.assert_refusal()
+
+    def test_policy_requires_worker_calls_and_wx_restrictions(self):
+        policy = self.phone.policy.read_text()
+        for invalid in (policy.replace("clone: 1", "# clone: 1"), policy + "openat: 1\n",
+                        policy.replace("futex: 1", "futex: 0"), policy.replace("~PROT_EXEC", "PROT_EXEC"),
+                        policy.replace("mprotect: arg2 in ~PROT_EXEC || arg2 in ~PROT_WRITE", "mprotect: 1")):
+            self.phone.policy.write_text(invalid)
+            self.assert_refusal()
+
+    def test_checker_payload_and_stock_collisions(self):
+        collision = self.phone.stock / "lib64/sample.so"
+        collision.touch()
+        self.assert_refusal("unexpected-files")
+        collision.unlink()
+        xml = self.mod / package.PREFIX / "etc/media_codecs.xml"
+        original = xml.read_bytes()
+        (self.phone.stock / "etc/media_codecs.xml").write_bytes(original)
+        self.assert_refusal("unexpected-files")
+        self.assertEqual(xml.read_bytes(), original)
+        self.assertFalse(list(self.mod.glob(".codec.*")))
+        (self.mod / "compat").write_text("#!/bin/sh\nexit 0\n")
+        self.assert_refusal()
 
     def test_major_release(self):
         for build in ("CPH2841_16.0", "CPH2841_18.0", "CPH2841_170.0", "CPH9999_17.1", ""):

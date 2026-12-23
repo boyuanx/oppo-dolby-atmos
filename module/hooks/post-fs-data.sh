@@ -19,7 +19,7 @@ for entry in /data/adb/modules/*/system/apex; do
     [ ! -e "$entry" ] || [ "$entry" = "$MOD/system/apex" ] || { status conflict; exit 1; }
 done
 [ ! -e disable ] && [ ! -e remove ] && [ ! -e update ] && [ ! -e "/data/adb/modules_update/${MOD##*/}" ] &&
-    [ "$(tree "$VIEW")" = 6ff2c7ae69c227a6b225ce43ddb5f9955cb9338495dfce3ac3e1a47cada1a1d1 ] &&
+    stock_ready && prepare_xml &&
     payload "$MOD/system$APEX" || { status unexpected-files; exit 1; }
 now=$(uptime_seconds) || exit 1
 [ "$((now-started))" -lt 4 ] && [ -f "$MOD/window" ] || { status late; exit 1; }

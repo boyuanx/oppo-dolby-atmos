@@ -19,13 +19,14 @@ if SHELL is None:
     raise RuntimeError("HOOK_SHELL is not installed")
 # Leave paths alone when they follow a variable, a glob or another component.
 ANDROID = re.compile(r"(?<![\w}*.])/(system|data|vendor|odm|proc|apex)(?=/)")
-TOOLS = ("awk", "cat", "chmod", "cp", "cut", "date", "env", "find", "grep", "head", "ln", "mkdir", "mv",
+TOOLS = ("awk", "cat", "chmod", "cmp", "cp", "cut", "date", "env", "find", "grep", "head", "ln", "mkdir", "mktemp", "mv",
          "printf", "readlink", "rm", "rmdir", "sed", "sort", "touch")
 STUBS = {
     "getprop": 'cat "$ROOT/props/$1" 2>/dev/null || echo',
     "getenforce": "echo Enforcing",
     "pgrep": "exit 1",
     "chcon": ":",
+    "chown": ":",
     "sleep": 'echo "$1" >> "$ROOT/sleeps"; exec %s "$PAUSE"' % shutil.which("sleep"),
     "timeout": 'shift; exec "$@"',
     # Follow links because the tests use them in place of bind mounts.
@@ -67,7 +68,40 @@ class Phone:
     def rewrite(self, text):
         # Name the stub because sleep is a builtin in mksh.
         text = re.sub(r'\bsleep (?=["\d])', "/system/bin/sleep ", text)
-        return ANDROID.sub(lambda match: f"{self.root}/{match[1]}", text)
+        text = ANDROID.sub(lambda match: f"{self.root}/{match[1]}", text)
+        # APEX is a suffix of both the module's system tree and /proc/1/root.
+        return text.replace(f"APEX={self.root}/apex/", "APEX=/apex/")
+
+    def codec_platform(self, xml):
+        """Model the stock bind mount with a symlink to the active version."""
+        self.prop("ro.build.display.id", "CPH2841_17.3.9.999(EX01)")
+        apex = self.root / "apex"
+        apex.mkdir()
+        namespace = self.root / "proc/1/root"
+        namespace.mkdir(parents=True)
+        (namespace / "apex").symlink_to(apex)
+        self.info = apex / "apex-info-list.xml"
+        self.info.write_text('<apex-info moduleName="com.android.media.swcodec" '
+                             'versionCode="372042380" isActive="true"/>\n')
+        self.view = apex / "com.android.media.swcodec"
+        self.stock = apex / "com.android.media.swcodec@372042380"
+        self.view.symlink_to(self.stock)
+        for folder in ("bin", "lib64", "etc/seccomp_policy"):
+            (self.stock / folder).mkdir(parents=True)
+        self.write(self.stock / "bin/mediaswcodec", "stock")
+        (self.stock / "etc/media_codecs.xml").write_bytes(xml)
+        self.policy = self.stock / "etc/seccomp_policy/mediaswcodec.policy"
+        calls = ("futex ioctl close dup ppoll fstat newfstatat munmap prctl clone exit lseek "
+                 "rt_sigprocmask openat write read pread64 exit_group rt_sigreturn")
+        self.policy.write_text("".join(f"{call}: 1\n" for call in calls.split()) +
+                               "mmap: arg2 in ~PROT_EXEC || arg2 in ~PROT_WRITE\n"
+                               "mprotect: arg2 in ~PROT_EXEC || arg2 in ~PROT_WRITE\n")
+        self.mount = self.root / "data/adb/modules/magic_mount_rs"
+        self.mount.mkdir()
+        self.write(self.mount / "meta-mm", "#!/bin/sh\nexit 1\n")
+        self.config = self.root / "data/adb/magic_mount/config.toml"
+        self.config.parent.mkdir()
+        self.config.write_text('mountsource = "KSU"\numount = false\npartitions = ["apex"]\nextra_mount = []\n')
 
     def module(self, name, scripts):
         """Install {file name: text} as a module and return its directory."""

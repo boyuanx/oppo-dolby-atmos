@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from package import HERE, HOOKS, PROBE, archive, sha
+from package import HERE, HOOKS, PROBE, archive, compat_binary, sha
 
 sys.path.insert(0, str(HERE.parent))
 from build_modules import COMBINED, build_zip
@@ -18,6 +18,7 @@ def make(project, output):
     for name in ("LICENSE", "NOTICE.md"):
         entries[name] = (HERE.parent / name).read_bytes()
     entries["files.sha256"] = pins
+    entries["compat"] = compat_binary(project)
     for name in ("mediaswcodec", "libdmshal.so"):
         data = (project / name).read_bytes()
         if not any(line.split() == [sha(data), "bin/mediaswcodec" if name == "mediaswcodec"

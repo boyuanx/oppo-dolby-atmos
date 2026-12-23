@@ -1,35 +1,21 @@
 """Offline package and shell checks with no device or audio service access."""
-import hashlib
-from os import link
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from module.fake_phone import SHELL
+from module.fake_phone import Phone, SHELL
 from product.effect.studio_module import build_zip
 
 
 HERE = Path(__file__).resolve().parent
 TRIAL = HERE.parent / "trial.sh"
+CHECKER = b"synthetic checker"
 
 
 class Package(unittest.TestCase):
-    def test_overlay_digests_match_the_pinned_library(self):
-        # trial.sh pins the stock effects folder with and without the EQ library.
-        script = TRIAL.read_text()
-        pins = dict(re.findall(r"^(tree|labsha|protree)=([0-9a-f]{64})$", script, re.M))
-        stock = (HERE / "soundfx.sha256").read_text().splitlines()
-        def tree(lines):
-            ordered = sorted(lines, key=lambda line: line.split()[1])
-            return hashlib.sha256("".join(line + "\n" for line in ordered).encode()).hexdigest()
-        self.assertEqual(pins["labsha"], build_zip.PIN)
-        self.assertEqual(tree(stock), pins["tree"])
-        self.assertEqual(tree(stock + [f"{pins['labsha']}  libatmoseqlab.so"]), pins["protree"])
-
     def test_rejects_wrong_library(self):
         with tempfile.TemporaryDirectory() as tmp:
             library, output = Path(tmp) / "lib.so", Path(tmp) / "studio.zip"
@@ -43,7 +29,15 @@ class Package(unittest.TestCase):
             library, output, second = (Path(tmp) / name for name in ("lib.so", "studio.zip", "second.zip"))
             data = b"synthetic pinned library"
             library.write_bytes(data)
-            with patch.object(build_zip, "PIN", build_zip.sha(data)):
+            checker = library.parent / "compat"
+            with patch.object(build_zip, "PIN", build_zip.sha(data)), patch("package.COMPAT", build_zip.sha(CHECKER)):
+                with self.assertRaises(FileNotFoundError):
+                    build_zip.build(library, output)
+                checker.write_bytes(b"wrong binary")
+                with self.assertRaisesRegex(ValueError, "Unexpected compatibility checker"):
+                    build_zip.build(library, output)
+                self.assertFalse(output.exists())
+                checker.write_bytes(CHECKER)
                 build_zip.build(library, output)
                 build_zip.build(library, second)
                 with self.assertRaises(FileExistsError):
@@ -51,15 +45,33 @@ class Package(unittest.TestCase):
             self.assertEqual(output.read_bytes(), second.read_bytes())
             with ZipFile(output) as zipfile:
                 self.assertEqual(zipfile.namelist(), [
-                    "action.sh", "boot-completed.sh", "common.sh", "customize.sh",
+                    "action.sh", "boot-completed.sh", "common.sh", "compat", "customize.sh",
                     "libatmoseqlab.so", "module.prop", "skip_mount", "trial.sh",
                 ])
                 self.assertEqual(zipfile.read("libatmoseqlab.so"), data)
                 self.assertEqual(zipfile.read("trial.sh"), TRIAL.read_bytes())
+                self.assertEqual(zipfile.read("compat"), CHECKER)
+                self.assertIn(build_zip.sha(CHECKER).encode(), zipfile.read("common.sh"))
+                self.assertNotIn(b"@COMPAT@", zipfile.read("common.sh"))
                 self.assertIn(b"id=atmos_studio_eq\n", zipfile.read("module.prop"))
                 self.assertEqual(zipfile.read("skip_mount"), b"")
-                for hook in ("action.sh", "boot-completed.sh", "trial.sh"):
+                for hook in ("action.sh", "boot-completed.sh", "trial.sh", "compat"):
                     self.assertEqual(zipfile.getinfo(hook).external_attr >> 16, 0o100755)
+
+    def test_payload_rejects_replaced_checker(self):
+        phone = Phone(self)
+        common = (HERE / "common.sh").read_bytes()
+        common = build_zip.repin(common, "@COMPAT@", build_zip.sha(CHECKER))
+        common = build_zip.repin(common, build_zip.PIN, build_zip.sha(b"test library"))
+        module = phone.module("atmos_studio_eq", {
+            "common.sh": common.decode(),
+            "check.sh": 'MOD=${0%/*}; . "$MOD/common.sh"; payload',
+        })
+        (module / build_zip.LIB).write_bytes(b"test library")
+        (module / "compat").write_bytes(CHECKER)
+        self.assertEqual(phone.run(module / "check.sh").returncode, 0)
+        (module / "compat").write_bytes(b"tampered")
+        self.assertNotEqual(phone.run(module / "check.sh").returncode, 0)
 
     def test_payload_pin_is_shared(self):
         self.assertIn(build_zip.PIN, TRIAL.read_text())
@@ -113,40 +125,6 @@ class Activation(unittest.TestCase):
     def test_rollback_status(self):
         self.assertEqual(self.run_module("rollback"), (1, "stock-restored", True))
         self.assertEqual(self.run_module("failed"), (1, "reboot-required", True))
-
-    def test_existing_trial_requires_owned_mounts_and_both_effects(self):
-        verify = TRIAL.read_text().split("pro_verify() {", 1)[1].split("\nmodule_ready() {", 1)[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "fx").mkdir()
-            (root / "trial" / "fx").mkdir(parents=True)
-            for target in ("effect", "config"):
-                (root / target).touch()
-            link(root / "effect", root / "fx" / "effect")
-            link(root / "effect", root / "trial" / "fx" / "effect")
-            link(root / "config", root / "trial" / "config.xml")
-            for scenario in ("active", "unmounted", "unowned", "bad-config", "no-stock-map", "no-effect-map"):
-                with self.subTest(scenario=scenario):
-                    result = subprocess.run([SHELL, "-c", "pro_verify() {" + verify + """
-                        pro=$1/trial
-                        fx=$1/fx
-                        config=$1/config
-                        lab=effect stock=stock labsha=lab original=original protree=tree procfg=config
-                        scenario=$2
-                        mounted() { [ "$scenario" != unmounted ] || [ "$1" != "$config" ]; }
-                        digest() {
-                            case "$1" in
-                                "$fx/$lab") echo lab ;;
-                                "$fx/$stock") echo original ;;
-                                "$config") if [ "$scenario" != bad-config ]; then echo config; fi ;;
-                            esac
-                        }
-                        tree_digest() { echo tree; }
-                        verify() { [ "$scenario" != "no-$1-map" ]; }
-                        if [ "$scenario" = unowned ]; then config=$1/other; touch "$config"; fi
-                        pro_verify
-                    """, "test", tmp, scenario], capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 0 if scenario == "active" else 1)
 
     def test_workspace_only_removes_a_stale_empty_unmounted_directory(self):
         workspace = TRIAL.read_text().split("workspace_ready() {", 1)[1].split("\npro_trial() {", 1)[0]
@@ -333,7 +311,8 @@ class Combined(unittest.TestCase):
                 (root / name).write_bytes(name.encode())
             (root / "extra.so").touch()
             manifest = "".join(f"{build_zip.sha(name.encode())}  {name}\n" for name in names).encode()
-            with patch.object(build_zip, "PIN", build_zip.sha(b"studio")):
+            (root / "compat").write_bytes(CHECKER)
+            with patch.object(build_zip, "PIN", build_zip.sha(b"studio")), patch("package.COMPAT", build_zip.sha(CHECKER)):
                 with self.assertRaises(ValueError):
                     build_zip.build(library, root / "bad.zip", root)
                 original_sha = build_zip.sha
@@ -353,6 +332,7 @@ class Combined(unittest.TestCase):
                         self.assertIn(b"lib=libstudiolfe.so", archive.read("spatial.sh"))
                         digest = build_zip.sha(archive.read("spatial/SHA256SUMS"))
                         self.assertIn(digest.encode(), archive.read("common.sh"))
+                        self.assertIn(build_zip.sha(CHECKER).encode(), archive.read("common.sh"))
                 with ZipFile(root / "ok.zip") as archive:
                     self.assertEqual(archive.read("spatial/SHA256SUMS"), manifest)
                     self.assertNotIn("spatial/extra.so", archive.namelist())

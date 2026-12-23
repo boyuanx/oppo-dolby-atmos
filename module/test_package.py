@@ -22,16 +22,33 @@ class Packager(unittest.TestCase):
                 package.archive({}, a)
             self.assertEqual(a.read_bytes(), b.read_bytes())
 
+    STOCK = (b'<MediaCodecs><!-- audio/ac3 --><Decoders>\n'
+             b'<MediaCodec type="audio/mp4a-latm"\n name="c2.android.aac.decoder" />\n'
+             b'</Decoders><Encoders/></MediaCodecs>\n')
+
+    def test_codec_updates(self):
+        for settings in (b'', b'<Settings><Setting name="future" value="true"/></Settings>'):
+            stock = self.STOCK.replace(b'<Decoders>', settings + b'<Decoders>')
+            patched = package.codec_xml(stock)
+            self.assertEqual(patched.replace(package.decoder_fragment() + b'    ', b''), stock)
+            with self.assertRaises(ValueError):
+                package.codec_xml(patched)
+
     def test_wrong_xml(self):
-        with self.assertRaises(ValueError):
-            package.codec_xml(b"<MediaCodecs/>")
+        for stock in (b"<MediaCodecs/>", self.STOCK[:-5],
+                      self.STOCK.replace(b'aac.decoder', b'other.decoder'),
+                      self.STOCK.replace(b'Encoders', b'Decoders'),
+                      self.STOCK.replace(b'</Decoders>', b'<MediaCodec type="audio/eac3"/></Decoders>'),
+                      self.STOCK.replace(b'</Decoders>', b'<Alias name="OMX.dolby.ac3.decoder"/></Decoders>')):
+            with self.subTest(stock=stock), self.assertRaises(ValueError):
+                package.codec_xml(stock)
 
     def test_pins(self):
         root = Path(__file__).resolve().parents[1] / "evidence"
         pins = (package.HERE / "files.sha256").read_bytes().splitlines(True)
-        # The service changed. All donor, adapter and XML pins remain identical.
+        # The service changed. Only the supplied binaries retain fixed pins.
         original = (root / "oppo-live/files.sha256").read_bytes().splitlines(True)
-        self.assertEqual(pins[1:], original[1:])
+        self.assertEqual(pins[1:], original[2:])
         self.assertIn("TRIAL=" + pins[0][:64].decode(), (package.HERE / "hooks/common.sh").read_text())
         digest = hashlib.sha256(b"".join(sorted(pins))).hexdigest()
         self.assertIn(digest, (package.HERE / "hooks/common.sh").read_text())
