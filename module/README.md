@@ -7,7 +7,7 @@ Extract `AtmosBuilder-Find-X9-Ultra-1.5.1.zip` on your computer. It generates on
 Use **CPH2841** or **PMA110** on **ColorOS 17.x** with SELinux enforcing. Run `adb shell getprop ro.build.display.id` and look for `CPH2841_17.` or `PMA110_17.` at the start of the result. The module uses the active software codec APEX version to locate the stock files, then checks the interfaces below.
 
 > [!WARNING]
-> **Disable the module before updating your firmware or software codec APEX.** See [Recovery](#recovery).
+> **Disable the module before system updates.** After updating, confirm compatibility, re-enable the module and [check for `ready` and `spatial-active`](#activate).
 
 | Check | What must be available |
 | --- | --- |
@@ -68,4 +68,6 @@ Once the decoder reports `ready`, enable Spatial Audio in Apple Music and play a
 
 ## Recovery
 
-Turn off Studio if enabled and disable **Dolby Atmos for OPPO Find X9 Ultra** in KernelSU. Remove the `apex` partition setting you added to MMRS. Fully reboot when safe to clear temporary mounts. Confirm ordinary playback before removing the disabled module.
+Turn off Studio if enabled and disable **Dolby Atmos for OPPO Find X9 Ultra** in KernelSU. Fully reboot when safe to clear temporary mounts. Confirm ordinary playback before removing the disabled module.
+
+**Optional cleanup during recovery or uninstall.** If you added `"apex"` solely for this module, you can remove it from `partitions` in `/data/adb/magic_mount/config.toml` to restore your previous settings. Leave it in place if another module uses it.

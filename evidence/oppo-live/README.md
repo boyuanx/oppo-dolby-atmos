@@ -6,9 +6,9 @@ KernelSU installed **atmos_swcodec_trial** on CPH2841_17.0.1.200(EX01). The modu
 
 Magic Mount RS now has apex in its global partitions list. No other system/apex module contributions were found before activation. The original config is saved at `/data/adb/magic_mount/config.atmos-backup` with SHA-256 `7a7941a788a3fb6d5ae6f3a8c19e72c8738c81b06f0b5766acb48edabf90ab6b`. The active config hash is `7190add45c08a9cf83be46bf04ade88a8ba28901e01fef06b04080b524e8fb97`. Future modules that use system/apex may also be affected.
 
-**Disable the trial in KernelSU before firmware or software codec APEX updates.** A changed firmware fingerprint will cause this executable to exit. The module contains no automatic restart hook. Activation after a future temporary root cycle is unverified. In this trial, a KernelSU soft reboot alone did not refresh the running service or public codec list.
+**Disable the trial before system updates.** Re-enable it only if the firmware fingerprint still matches. The module contains no automatic restart hook. Activation after a future temporary root cycle is unverified. In this trial, a KernelSU soft reboot alone did not refresh the running service or public codec list.
 
-For rollback, disable the trial, remove only the added apex partition setting in MMRS, then perform a full reboot to clear mounts and running service state. Preserve later unrelated configuration edits. Check that the stock service and AAC work before removing the disabled trial. The actual decoder was left active, so a live phone rollback of this package has not been performed.
+For rollback, disable the trial and perform a full reboot to clear mounts and running service state. Optionally remove `"apex"` from MMRS if you added it solely for this trial. Check that the stock service and AAC work before removing the disabled trial. The actual decoder was left active, so a live phone rollback of this package has not been performed.
 
 ## Observations
 

@@ -41,10 +41,10 @@ Use the same builder for the **OPPO Find X9 Ultra** global (**CPH2841**) and Chi
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
 | Apple Music | 7.0.3 |
 
-[Module 0.29 phone tests](product/effect/LAB.md#combined-module-029) · [Apple Music tests with module 0.28](product/effect/LAB.md#combined-module-028)
+[Recovery and uninstall](module/README.md#recovery) · [Module 0.29 phone tests](product/effect/LAB.md#combined-module-029) · [Apple Music tests with module 0.28](product/effect/LAB.md#combined-module-028)
 
 > [!WARNING]
-> **Disable the module before updating your firmware or software codec APEX.** See the [recovery guide](module/README.md#recovery).
+> **Disable the module before system updates.** After updating, [check compatibility](module/README.md#check-compatibility), re-enable the module and verify that the decoder and spatializer are active.
 
 ## Get started
 
