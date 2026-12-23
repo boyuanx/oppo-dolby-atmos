@@ -48,15 +48,16 @@ Use the same builder for the **OPPO Find X9 Ultra** global (**CPH2841**) and Chi
 
 ## Get started
 
-1. If you want Studio controls, install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk), grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
-2. Extract the [1.5.1 builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/AtmosBuilder-Find-X9-Ultra-1.5.1.zip) on macOS or Linux. [Install the build tools](module/README.md#build-the-module-zip) and run the command below with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM. The module reads your phone’s codec XML during installation.
+1. Extract the [1.5.1 builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/AtmosBuilder-Find-X9-Ultra-1.5.1.zip) on macOS or Linux. [Install the build tools](module/README.md#build-the-module-zip) and run the command below with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM. The module reads your phone’s codec XML during installation.
 
 ```sh
 python3 build_modules.py /path/to/rom.zip
 ```
 
-3. Install the ZIP in `modules/` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra**. Keep the ZIP private because it contains donor files.
-4. [Activate the module](module/README.md#activate) and check for `ready` and `spatial-active`, then enable Spatial Audio in Apple Music. Studio labels native Atmos **7.1.4** and stereo upmix **Upmixed to 5.1.2**.
+2. Follow the [activation guide](module/README.md#activate) to configure Magic Mount RS and install `modules/Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. Pause playback, calls and recording before activation.
+3. Tap **Action** in KernelSU and look for `Decoder: ready` and `Studio: spatial-active`. Enable Spatial Audio in Apple Music.
+
+**Optional controls.** Install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk) and grant Studio KernelSU access. For more reliable processing with the screen off, see [battery settings](companion/README.md#battery-settings).
 
 <details>
 <summary>Developer guides and offline tests</summary>

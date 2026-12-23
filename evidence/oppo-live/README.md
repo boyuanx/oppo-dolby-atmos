@@ -8,7 +8,7 @@ Magic Mount RS now has apex in its global partitions list. No other system/apex 
 
 **Disable the trial before system updates.** Re-enable it only if the firmware fingerprint still matches. The module contains no automatic restart hook. Activation after a future temporary root cycle is unverified. In this trial, a KernelSU soft reboot alone did not refresh the running service or public codec list.
 
-For rollback, disable the trial and perform a full reboot to clear mounts and running service state. Optionally remove `"apex"` from MMRS if you added it solely for this trial. Check that the stock service and AAC work before removing the disabled trial. The actual decoder was left active, so a live phone rollback of this package has not been performed.
+For rollback, disable the trial and perform a full reboot to clear mounts and running service state. Optionally remove `"apex"` from MMRS if you added it solely for this trial. For recovery, check that the stock service and AAC work after rebooting. The actual decoder was left active, so a live phone rollback of this package has not been performed.
 
 ## Observations
 

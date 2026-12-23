@@ -18,7 +18,7 @@ on the next playback or route change, or after 30 seconds. If the helper fails t
 
 ## Battery settings
 
-Open **Studio → Settings → Battery optimization** for shortcuts to both settings, or use the phone’s Settings app.
+These changes are optional. They help Studio restore effects with the screen off. Open **Studio → Settings → Battery optimization** for shortcuts to both settings, or use the phone’s Settings app.
 
 1. Open **Battery optimization** or **App battery usage**. Find **Studio** under **All apps**. Choose **Don’t optimize**. If you see **Allow background usage**, tap the label and select **Unrestricted**.
 2. On ColorOS, long press Studio’s icon and open **App info → Battery usage**. Enable **Allow background activity** so Studio can restore effects while the app is closed.
@@ -37,7 +37,7 @@ bash companion/build.sh --release /absolute/path/to/keystore alias
 
 The signer prompts for passwords or reads `ATMOS_STORE_PASS` and `ATMOS_KEY_PASS` from the environment. Check the printed certificate fingerprint against the intended signer. The script verifies the signature and alignment before writing `build/release/AtmosEQ.apk`.
 
-New adapters advertise their supported features in a versioned ELF note. Studio uses known file hashes for older adapters that predate the note. Install Studio 1.5.0 before activating bt14.
+New adapters advertise their supported features in a versioned ELF note. Studio uses known file hashes for older adapters that predate the note. The module runs independently. Use Studio 1.5.0 for bt14 controls.
 
 ## Dolby Live EQ
 

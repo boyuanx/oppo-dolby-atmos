@@ -4,7 +4,7 @@ Extract `AtmosBuilder-Find-X9-Ultra-1.5.1.zip` on your computer. It generates on
 
 ## Check compatibility
 
-Use **CPH2841** or **PMA110** on **ColorOS 17.x** with SELinux enforcing. Run `adb shell getprop ro.build.display.id` and look for `CPH2841_17.` or `PMA110_17.` at the start of the result. The module uses the active software codec APEX version to locate the stock files, then checks the interfaces below.
+The installer checks for **CPH2841** or **PMA110** on **ColorOS 17.x** with SELinux enforcing. The module locates the active software codec APEX and checks the interfaces below.
 
 > [!WARNING]
 > **Disable the module before system updates.** After updating, confirm compatibility, re-enable the module and [check for `ready` and `spatial-active`](#activate).
@@ -23,18 +23,18 @@ The decoder inserts its entry into the active stock XML. Studio verifies copied 
 
 ## Build the module ZIP
 
-Use macOS or Linux with Python 3.9+, `patchelf` and erofs-utils with `dump.erofs --cat`. The reference build uses patchelf 0.19.3 and erofs-utils 1.9.4. Allow 6 GB of temporary space in addition to the ROM. On macOS you can install the tools with `brew install erofs-utils patchelf`.
+Use macOS or Linux with Python 3.9+ and `patchelf`. For a ROM ZIP or split images, allow 6 GB of temporary space and install erofs-utils with `dump.erofs --cat`. A fully extracted `vendor/` and `odm/` tree skips partition reconstruction and erofs-utils. The reference build uses patchelf 0.19.3 and erofs-utils 1.9.4. On macOS, run `brew install erofs-utils patchelf`.
 
-1. Obtain the Xiaomi.eu 17 Ultra **NEZHA OS3.0.312.0.WPACNXM** ROM. Keep the original ZIP on your computer. The builder extracts the required files locally. **Do not flash the ROM.**
+1. Use the Xiaomi.eu 17 Ultra **NEZHA OS3.0.312.0.WPACNXM** ROM ZIP, a directory containing `images/super.img.N` splits or the extracted tree. You only need the ROM when building.
 2. Open a terminal in the extracted builder folder and run the following command. You can build offline with the phone disconnected.
 
 ```sh
 python3 build_modules.py /path/to/rom.zip
 ```
 
-The builder checks both donor partitions, verifies the extracted libraries and tuning, then writes `modules/Dolby-Atmos-Find-X9-Ultra.zip`. If `modules/` already exists, add `--output new-directory` to choose another destination. The ZIP contains donor files. **Keep it private.**
+The builder verifies the donor libraries and tuning, then writes `modules/Dolby-Atmos-Find-X9-Ultra.zip`. If `modules/` already exists, add `--output new-directory` to choose another destination.
 
-You can also pass a directory containing `images/super.img.N` splits, or a fully extracted ROM tree containing both `vendor/` and `odm/`. The latter skips erofs-utils. The decoder-only command creates `decoder.zip` with `python3 package.py /path/to/rom.zip`.
+The decoder-only command creates `decoder.zip` with `python3 package.py /path/to/rom.zip`.
 
 At installation, the module generates the codec XML from the phone’s active, versioned software codec APEX. It checks for stock AAC and rejects conflicting Dolby entries. It repeats these checks at boot.
 
@@ -42,12 +42,20 @@ A spatializer digest mismatch can indicate a different patchelf build. Use patch
 
 ## Activate
 
-1. For the optional Studio controls, install [Studio 1.5.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk) before activating bt14. Studio 1.4.0 cannot detect the new adapter. Open Studio and grant KernelSU access. Release-signed 1.x users can update in place. For a differently signed debug build, export your presets before switching signatures.
-   In phone settings, find **Studio** under **Battery optimization** and choose **Don’t optimize** or **Allow background usage → Unrestricted**. On ColorOS, also open **Studio → App info → Battery usage** and turn on **Allow background activity** so effects can recover with the screen off.
-2. Configure Magic Mount RS with only `apex` added to the default KernelSU partitions list. Check for conflicting system/apex overlays. Set `mountsource = "KSU"`, `umount = false`, `partitions = ["apex"]` and `extra_mount = []`. Comments, key order and spacing can vary.
-3. Use only one decoder overlay. The combined module shares its ID with the standalone Studio module and does not migrate an existing two-module setup. Install `Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra**, version `0.29`, with ID `atmos_studio_eq`. Pause playback, calls and recording before activation because audio services restart.
-4. For a fresh temporary-root installation, restore temporary root and use the KernelSU soft reboot workflow. Allow boot to complete.
-5. Check for `ready` in `decoder.status` and `spatial-active` in `status`. To retry, use the module’s **Action** while audio is idle. It runs decoder activation first and Studio activation second.
+1. Configure Magic Mount RS in `/data/adb/magic_mount/config.toml` with `mountsource = "KSU"`, `umount = false`, `partitions = ["apex"]` and `extra_mount = []`.
+2. Install `Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra** (0.29). Use only one decoder overlay. The combined module shares the standalone Studio module ID and does not migrate an existing two-module setup.
+3. **Pause playback, calls and recording before activation.** Audio services may restart. For a fresh temporary-root installation, restore temporary root, use the KernelSU soft reboot workflow and wait for startup to finish.
+4. Tap **Action** in KernelSU while audio is idle. Look for `Decoder: ready` and `Studio: spatial-active`. Enable Spatial Audio in Apple Music and play an Atmos track.
+
+### Optional Studio controls
+
+The module runs independently. For bt14 controls, install [Studio 1.5.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk) and grant it KernelSU access. Release-signed 1.x users can update in place. Export presets before switching from a differently signed debug build. For more reliable background processing, you can adjust [battery settings](https://github.com/boyuanx/oppo-dolby-atmos/blob/main/companion/README.md#battery-settings).
+
+Studio shows **7.1.4** during native Atmos playback. For stereo on compatible headphones, choose **Dolby Atmos** beside **STEREO** and look for **Upmixed to 5.1.2**. Dolby Mobile and the stereo upmixer share an IEQ setting. Native Atmos has its own.
+
+## Troubleshooting
+
+**Optional ADB check.** Read the last status without retrying activation.
 
 ```sh
 adb shell 'su -c "cat /data/adb/modules/atmos_studio_eq/decoder.status /data/adb/modules/atmos_studio_eq/status"'
@@ -60,14 +68,17 @@ If the decoder reports anything other than `ready`, check this table.
 | `busy` | Audio was active. Use Action when idle |
 | `previous-boot-incomplete` | The previous boot stopped after the decoder files were mounted. They now stay unmounted. Use Action, then reboot to try again |
 | `retry-next-boot` | Action cleared that marker. The next boot mounts the files |
-| `incompatible`, `conflict`, `unexpected-files` | A firmware, MMRS, overlay or file check failed. Nothing was mounted |
+| `conflict` | Another module has a `system/apex` directory. Check for an older decoder or another APEX overlay. |
+| `incompatible`, `unexpected-files` | The decoder stayed unmounted. Check firmware compatibility, Magic Mount RS settings and module files. |
 
 An interrupted or forced reboot during startup also counts as incomplete. A boot that completes clears its own marker. Action prints `activation-in-progress` while another activation is running. See the [Studio status guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.1/product/effect/studio_module/README.md#installation-and-status) for the Studio side.
 
-Once the decoder reports `ready`, enable Spatial Audio in Apple Music and play a native Atmos track. Studio should show **7.1.4**. For a stereo track on compatible headphones, choose **Dolby Atmos** beside **STEREO** and look for **Upmixed to 5.1.2**. Dolby Mobile and the stereo upmixer share an IEQ setting. Native Atmos has its own.
-
 ## Recovery
 
-Turn off Studio if enabled and disable **Dolby Atmos for OPPO Find X9 Ultra** in KernelSU. Fully reboot when safe to clear temporary mounts. Confirm ordinary playback before removing the disabled module.
+Turn off Studio if enabled, disable **Dolby Atmos for OPPO Find X9 Ultra** in KernelSU and fully reboot when safe to clear temporary mounts. If you’re troubleshooting audio, check whether ordinary playback works again.
+
+### Uninstall
+
+Turn off Studio if enabled, remove the module in KernelSU and fully reboot when safe to clear temporary mounts.
 
 **Optional cleanup during recovery or uninstall.** If you added `"apex"` solely for this module, you can remove it from `partitions` in `/data/adb/magic_mount/config.toml` to restore your previous settings. Leave it in place if another module uses it.

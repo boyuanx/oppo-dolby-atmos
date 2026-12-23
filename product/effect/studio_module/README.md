@@ -89,7 +89,7 @@ without the upstream TxDolby insert or a physical output.
 
 ## Installation and status
 
-**Update Studio before activating bt14.** Studio 1.5.0 reads the adapter’s
+**Optional bt14 controls.** Studio 1.5.0 reads the adapter’s
 ELF note. Studio 1.4.0 recognizes bt13 by digest and
 cannot enable explicit headphone routing hints on bt14. The updated app
 also recognizes bt10 for native Atmos Live EQ and bt7 through bt9 for
@@ -161,8 +161,8 @@ is a snapshot. It cannot certify audible output.
 
 ## Disable or remove
 
-Turn off Studio, disable the module in KernelSU and fully reboot when safe
-to clear its temporary mounts. Then remove it from KernelSU if desired.
+Turn off Studio if enabled, disable or remove the module in KernelSU and fully reboot when safe
+to clear its temporary mounts.
 Disable it before changing firmware. No firmware partition is written.
 
 ## Checks
