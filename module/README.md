@@ -1,6 +1,6 @@
 # Dolby Atmos for OPPO Find X9 Ultra
 
-Extract `AtmosBuilder-Find-X9-Ultra-1.5.1.zip` on your computer. It generates one KernelSU module (0.29) with decoder 1.4, Studio EQ 0.26 and the bt14 adapter.
+Extract `AtmosBuilder-Find-X9-Ultra-1.5.2.zip` on your computer. It generates one KernelSU module (0.30) with decoder 1.5, Studio EQ 0.26 and the bt14 adapter.
 
 ## Check compatibility
 
@@ -19,7 +19,7 @@ The installer checks for **CPH2841** or **PMA110** on **ColorOS 17.x** with SELi
 
 The decoder inserts its entry into the active stock XML. Studio verifies copied effects and tuning against snapshots taken during activation. The builder verifies the supplied binaries and donor files because the spatializer patch depends on the exact donor build.
 
-[View CPH2841 phone results for module 0.29](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.1/product/effect/LAB.md#combined-module-029).
+[View CPH2841 recovery tests for the 0.30 startup fix](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.2/product/effect/LAB.md#combined-module-030).
 
 ## Build the module ZIP
 
@@ -43,17 +43,19 @@ A spatializer digest mismatch can indicate a different patchelf build. Use patch
 ## Activate
 
 1. Configure Magic Mount RS in `/data/adb/magic_mount/config.toml` with `mountsource = "KSU"`, `umount = false`, `partitions = ["apex"]` and `extra_mount = []`.
-2. Install `Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra** (0.29). Use only one decoder overlay. The combined module shares the standalone Studio module ID and does not migrate an existing two-module setup.
+2. Install `Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. It appears as **Dolby Atmos for OPPO Find X9 Ultra** (0.30). Use only one decoder overlay. The combined module shares the standalone Studio module ID and does not migrate an existing two-module setup.
 3. **Pause playback, calls and recording before activation.** Audio services may restart. For a fresh temporary-root installation, restore temporary root, use the KernelSU soft reboot workflow and wait for startup to finish.
 4. Tap **Action** in KernelSU while audio is idle. Look for `Decoder: ready` and `Studio: spatial-active`. Enable Spatial Audio in Apple Music and play an Atmos track.
 
 ### Optional Studio controls
 
-The module runs independently. For bt14 controls, install [Studio 1.5.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk) and grant it KernelSU access. Release-signed 1.x users can update in place. Export presets before switching from a differently signed debug build. For more reliable background processing, you can adjust [battery settings](https://github.com/boyuanx/oppo-dolby-atmos/blob/main/companion/README.md#battery-settings).
+The module runs independently. For bt14 controls, install [Studio 1.5.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.2/Studio-1.5.0.apk) and grant it KernelSU access. Release-signed 1.x users can update in place. Export presets before switching from a differently signed debug build. For more reliable background processing, you can adjust [battery settings](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.2/companion/README.md#battery-settings).
 
 Studio shows **7.1.4** during native Atmos playback. For stereo on compatible headphones, choose **Dolby Atmos** beside **STEREO** and look for **Upmixed to 5.1.2**. Dolby Mobile and the stereo upmixer share an IEQ setting. Native Atmos has its own.
 
 ## Troubleshooting
+
+If Studio reports `spatial-active` but Apple Music has no Spatial Audio option, check the decoder status as well. Older modules can report `incompatible` when KernelSU’s BusyBox parses the Magic Mount RS configuration. Rebuild with the 1.5.2 kit and install module 0.30 using the [activation steps](#activate). The fix keeps the firmware and mount checks in place.
 
 **Optional ADB check.** Read the last status without retrying activation.
 
@@ -71,7 +73,7 @@ If the decoder reports anything other than `ready`, check this table.
 | `conflict` | Another module has a `system/apex` directory. Check for an older decoder or another APEX overlay. |
 | `incompatible`, `unexpected-files` | The decoder stayed unmounted. Check firmware compatibility, Magic Mount RS settings and module files. |
 
-An interrupted or forced reboot during startup also counts as incomplete. A boot that completes clears its own marker. Action prints `activation-in-progress` while another activation is running. See the [Studio status guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.1/product/effect/studio_module/README.md#installation-and-status) for the Studio side.
+An interrupted or forced reboot during startup also counts as incomplete. A boot that completes clears its own marker. Action prints `activation-in-progress` while another activation is running. See the [Studio status guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.5.2/product/effect/studio_module/README.md#installation-and-status) for the Studio side.
 
 ## Recovery
 

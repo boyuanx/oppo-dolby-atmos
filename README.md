@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4) with live IEQ</strong> &nbsp;·&nbsp; <strong>Settings</strong></sub>
 </p>
 
-[Release 1.5.1 changelog](CHANGELOG.md)
+[Release 1.5.2 changelog](CHANGELOG.md)
 
 ## Tune your music with Studio
 
@@ -36,19 +36,19 @@ Use the same builder for the **OPPO Find X9 Ultra** global (**CPH2841**) and Chi
 
 | Component | Tested version |
 | --- | --- |
-| Firmware | `CPH2841_17.0.1.200(EX01)` |
+| Firmware | `CPH2841_17.0.1.200(EX01)`, `CPH2841_17.0.2.300(EX01)` |
 | Software codec APEX | `372042380` |
 | Root | KernelSU 3.3.2 (temporary root) with Magic Mount RS 4.2.1-999 |
-| Apple Music | 7.0.3 |
+| Apple Music | 7.0.3 (playback), 7.1.0 (Spatial Audio setting) |
 
-[Recovery and uninstall](module/README.md#recovery) · [Module 0.29 phone tests](product/effect/LAB.md#combined-module-029) · [Apple Music tests with module 0.28](product/effect/LAB.md#combined-module-028)
+[Recovery and uninstall](module/README.md#recovery) · [ColorOS 17.0.2 recovery](product/effect/LAB.md#combined-module-030) · [Apple Music tests with module 0.28](product/effect/LAB.md#combined-module-028)
 
 > [!WARNING]
 > **Disable the module before system updates.** After updating, [check compatibility](module/README.md#check-compatibility), re-enable the module and verify that the decoder and spatializer are active.
 
 ## Get started
 
-1. Extract the [1.5.1 builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/AtmosBuilder-Find-X9-Ultra-1.5.1.zip) on macOS or Linux. [Install the build tools](module/README.md#build-the-module-zip) and run the command below with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM. The module reads your phone’s codec XML during installation.
+1. Extract the [1.5.2 builder kit](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.2/AtmosBuilder-Find-X9-Ultra-1.5.2.zip) on macOS or Linux. [Install the build tools](module/README.md#build-the-module-zip) and run the command below with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM. The module reads your phone’s codec XML during installation.
 
 ```sh
 python3 build_modules.py /path/to/rom.zip
@@ -57,7 +57,7 @@ python3 build_modules.py /path/to/rom.zip
 2. Follow the [activation guide](module/README.md#activate) to configure Magic Mount RS and install `modules/Dolby-Atmos-Find-X9-Ultra.zip` in KernelSU. Pause playback, calls and recording before activation.
 3. Tap **Action** in KernelSU and look for `Decoder: ready` and `Studio: spatial-active`. Enable Spatial Audio in Apple Music.
 
-**Optional controls.** Install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.1/Studio-1.5.0.apk) and grant Studio KernelSU access. For more reliable processing with the screen off, see [battery settings](companion/README.md#battery-settings).
+**Optional controls.** Install the [signed Studio 1.5.0 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.5.2/Studio-1.5.0.apk) and grant Studio KernelSU access. For more reliable processing with the screen off, see [battery settings](companion/README.md#battery-settings).
 
 <details>
 <summary>Developer guides and offline tests</summary>

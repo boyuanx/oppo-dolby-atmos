@@ -2,6 +2,13 @@
 
 [Earlier development and device tests](docs/PROGRESS.md)
 
+## 1.5.2 (2026-12-23)
+
+- Fixed a BusyBox parsing error that could leave the Dolby decoder unmounted at startup while Studio reported `spatial-active`.
+- Rebuild and install combined module 0.30 with the [1.5.2 builder](module/README.md#build-the-module-zip). It includes decoder 1.5, Studio EQ 0.26 and bt14. Keep the existing signed Studio 1.5.0 APK.
+
+[ColorOS 17.0.2 recovery tests](product/effect/LAB.md#combined-module-030) confirmed Android decoder discovery, reference AAC and Atmos decoding, and the Spatial Audio setting in Apple Music 7.1.0.
+
 ## 1.5.1 (2026-12-23)
 
 - Build combined module 0.29 with `python3 build_modules.py /path/to/rom.zip`. The [offline builder](module/README.md#build-the-module-zip) needs only the donor ROM. The installer generates the codec XML from the phone’s active software codec APEX.

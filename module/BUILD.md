@@ -18,7 +18,7 @@ cp build/compat/compat "$OUT/"
 bash product/effect/build.sh "$EQ" "$COMMON" "$EQ/sys" tx
 cp "$EQ/libatmoseqlab.so" "$OUT/"
 bash product/effect/spatial/build_lfe.sh "$EQ" "$COMMON" "$OUT/libstudiolfe.so" "$SRC/libswspatializeraidl.so"
-python3 -B module/make_kit.py "$OUT" "$OUT/AtmosBuilder-Find-X9-Ultra-1.5.1.zip"
+python3 -B module/make_kit.py "$OUT" "$OUT/AtmosBuilder-Find-X9-Ultra-1.5.2.zip"
 ```
 
 The kit builder checks all six generated artifacts against their pinned hashes. Follow the [kit guide](README.md) to supply the donor ROM and generate the private `Dolby-Atmos-Find-X9-Ultra.zip`.
