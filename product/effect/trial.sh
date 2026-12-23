@@ -63,7 +63,7 @@ lab=libatmoseqlab.so
 config=/odm/etc/audio_effects_config.xml
 cfgsha=52118a780a5cec614e1d806d6305d7fbceb6d45d723b14971437ad755251c290
 labsha=c88e5933d7f6ddf51d1e6dd892fa1b6717a4064f47866806d311d11d3f2ea42e
-protree=37d1d58e4d107d0b7d2bbcdd5a41ddd6fadfc21d97657fc05f20f495b31e9ac3
+protree=d8d7a2bbd447e07265161a9636eeb31ace2380ceb0d43be331d1eb525b97d680
 procfg=a30de80e062998d4b25db6690800be173a28c3987a8d5604971f7469d7316282
 pro_rollback() {
     trap - EXIT HUP INT TERM

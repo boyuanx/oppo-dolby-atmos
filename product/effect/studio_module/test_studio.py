@@ -1,6 +1,8 @@
 """Offline package and shell checks with no device or audio service access."""
+import hashlib
 from os import link
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +18,18 @@ TRIAL = HERE.parent / "trial.sh"
 
 
 class Package(unittest.TestCase):
+    def test_overlay_digests_match_the_pinned_library(self):
+        # trial.sh pins the stock effects folder with and without the EQ library.
+        script = TRIAL.read_text()
+        pins = dict(re.findall(r"^(tree|labsha|protree)=([0-9a-f]{64})$", script, re.M))
+        stock = (HERE / "soundfx.sha256").read_text().splitlines()
+        def tree(lines):
+            ordered = sorted(lines, key=lambda line: line.split()[1])
+            return hashlib.sha256("".join(line + "\n" for line in ordered).encode()).hexdigest()
+        self.assertEqual(pins["labsha"], build_zip.PIN)
+        self.assertEqual(tree(stock), pins["tree"])
+        self.assertEqual(tree(stock + [f"{pins['labsha']}  libatmoseqlab.so"]), pins["protree"])
+
     def test_rejects_wrong_library(self):
         with tempfile.TemporaryDirectory() as tmp:
             library, output = Path(tmp) / "lib.so", Path(tmp) / "studio.zip"
