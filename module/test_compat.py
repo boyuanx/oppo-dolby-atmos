@@ -35,7 +35,7 @@ class Compatibility(unittest.TestCase):
 
         def compile_c(name, source):
             obj = work / f"{name}.o"
-            subprocess.run([TOOL / "bin/aarch64-linux-android36-clang", "-x", "c", "-fPIC",
+            subprocess.run([TOOL / "bin/clang", "--target=aarch64-linux-android", "-x", "c", "-fPIC",
                             "-c", "-", "-o", obj], input=source, text=True, check=True)
             return obj
 
