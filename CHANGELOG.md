@@ -2,6 +2,14 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
+## 1.4.0 (2026-12-23)
+
+- Build one KernelSU ZIP for Dolby decoding, Studio EQ and the bt13 spatializer. One **Action** checks the decoder first and then Studio. Each component keeps its own status and recovery checks.
+- The OPPO Find X9 Ultra (CPH2841) version check now accepts ColorOS 17.x. The codec APEX and audio files must still match. Only 17.0.1.200(EX01) was tested.
+- Studio now highlights the active stereo Dolby selection in copper. Tap the selected speaker or LFE again to return to the shared EQ. This frees up the space used by **All channels**.
+- [Phone tests](product/effect/LAB.md#combined-module-027) passed for AAC, Atmos decoding and silent stereo and 7.1.4 EQ after a live module update. Automatic activation after reboot remains untested.
+- Install Studio separately (version code 74). The [offline builder](module/README.md) produces module 0.27 with decoder 1.2 and Studio EQ 0.26.
+
 ## 1.3.0 (2026-12-22)
 
 - Fixed a possible audio hang after an invalid sample or a stalled spatializer. Studio now folds the 7.1.4 signal to stereo and keeps playing.
@@ -12,7 +20,7 @@ This changelog starts with Studio 1.0.0. Earlier development and device tests ar
 - Studio checks playback less often while nothing changes. Headroom stays correct while 7.1.4 playback is paused.
 - Added 0.1 dB steps for screen readers, on the slider and the graph.
 - Module activation recovers from an interrupted attempt, reports `stale-overlay` after an update without rollback, and shows `reboot-required` when rollback fails.
-- Install the signed app (version code 73) before activating Studio module 0.26 with bt13. The app still supports bt12. Keep your working decoder and follow the [upgrade instructions](module/README.md#upgrading-studio).
+- Install the signed app (version code 73) before activating Studio module 0.26 with bt13. The app still supports bt12. The published 1.3.0 offline kit builds two module ZIPs. Keep your working decoder and follow the [1.3.0 upgrade instructions](https://github.com/boyuanx/oppo-dolby-atmos/blob/aba85d520cc43ac0e60b2498ecc216f93dc5658a/module/README.md#upgrading-studio).
 
 ## 1.2.1 (2026-12-22)
 
@@ -25,12 +33,12 @@ This changelog starts with Studio 1.0.0. Earlier development and device tests ar
 - Dolby Mobile now applies Intelligent EQ before Surround and Bass on supported headphone routes. The manual stereo EQ, Dolby Atmos upmix and native 7.1.4 paths retain their processing order.
 - Fixed the volume drop when enabling Dolby Mobile. Bass uses its full strength with peak protection. Start at Bass 0 and raise it gradually, especially on bass-heavy tracks.
 - **Settings → Battery optimization** shows Android’s optimization status, warns about background restrictions and links to battery settings and Studio app info. On ColorOS, also check **Allow background activity** manually.
-- Install the signed app (version code 71) before activating Studio module 0.25 with bt12. The app still supports bt11 with the previous processing order. Keep your working decoder and follow the [upgrade instructions](module/README.md#upgrading-studio).
+- Install the signed app (version code 71) before activating Studio module 0.25 with bt12. The app still supports bt11 with the previous processing order. Keep your working decoder and follow the [1.2.0 upgrade instructions](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.2.0/module/README.md#upgrading-studio).
 - With Mobile IEQ on, other stereo sounds playing at the same time may also receive Mobile processing on the shared headphone output.
 
 ## 1.1.0 (2026-12-21)
 
-- The offline builder generates the decoder and Studio bt11 KernelSU ZIPs together from the matching Xiaomi.eu ROM and original OPPO codec XML. See the [installation guide](module/README.md).
+- The offline builder generates the decoder and Studio bt11 KernelSU ZIPs together from the matching Xiaomi.eu ROM and original OPPO codec XML. See the [1.1.0 installation guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.1.0/module/README.md).
 - Choose Off, Dolby Mobile or Dolby Atmos for headphone stereo playback. Studio shows **Upmixed to 5.1.2** when the renderer confirms processing. Native Atmos retains its 7.1.4 controls.
 - Dolby Mobile and the upmixer share stereo Intelligent EQ. Native Atmos remembers IEQ separately. Settings → Learn More explains each mode.
 - Fixed delayed EQ recovery when meter reads fail before the helper exits and when stereo IEQ switches to or from a manual curve.

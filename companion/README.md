@@ -1,4 +1,4 @@
-# Studio 1.3.0
+# Studio 1.4.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -135,7 +135,7 @@ and zero stereo enhancement on shutdown before releasing it.
 
 Basic (5 bands), Advanced (10) and Pro (31) use the same [Atmos EQ Studio session effect](../product/effect/README.md). Switching modes keeps the selected speaker, room and playback effect in place. All three modes reserve headroom for overlapping boosts plus a 1 dB margin. Without the effect, settings remain editable.
 
-Tap the band count (such as **10 bands**) beside the presets to choose a mode. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Screen readers offer the same steps as actions on the slider and graph. Tap **Channel level** for trim or **All channels** for the shared curve. The shared slider always edits a frequency. Automatic headroom and stored preamp values still apply.
+Tap the band count (such as **10 bands**) beside the presets to choose a mode. Tap a speaker or the **LFE** grille. Drag a graph point or tap a frequency and adjust its gain in 0.1 dB steps with the slider. Screen readers offer the same steps as actions on the slider and graph. Tap **Channel level** for trim. Tap the selected speaker or **LFE** grille again to return to the shared curve. The shared slider always edits a frequency. Automatic headroom and stored preamp values still apply.
 
 Double-tap a graph point or tap its dB value to reset just that band. On a speaker, this clears the local adjustment and retains the shared gain. The circular arrow resets the whole selected channel.
 
