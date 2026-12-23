@@ -1,4 +1,4 @@
-"""Offline checks for the two-module release command."""
+"""Offline checks for the single-module release command."""
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +10,17 @@ import make_kit
 import package
 import rom
 from product.effect.studio_module import build_zip
+
+
+def decoder_files():
+    files = {name: (package.HERE / "hooks" / name).read_bytes() for name in package.HOOKS}
+    return {**files, "module.prop": package.PROPS, "skip_mount": b"", "probe.jar": b"probe",
+            package.PREFIX + "bin/mediaswcodec": b"service"}
+
+
+def studio_files():
+    files = {name: (build_zip.HERE / name).read_bytes() for name in build_zip.FILES}
+    return {**files, "skip_mount": b"", build_zip.LIB: b"effect"}
 
 
 class CombinedBuilder(unittest.TestCase):
@@ -49,32 +60,44 @@ class CombinedBuilder(unittest.TestCase):
                 self.build()
             extract.assert_not_called()
 
-    def test_pair_or_no_output(self):
-        def decoder(stage, xml, path, root):
-            package.archive({"module.prop": b"decoder"}, path)
-
-        def studio(eq, path, spatial, dap, lfe):
+    def test_single_archive_or_no_output(self):
+        def studio(eq, spatial, dap, lfe):
             self.assertEqual(lfe, self.root / build_zip.LFE_LIB)
             self.assertEqual(dap.name, "dax-default.xml")
-            package.archive({"module.prop": b"studio"}, path)
+            return studio_files()
 
         with patch.object(rom, "extract_studio") as extract, \
                 patch.object(builder.patch_vendor, "prepare"), \
-                patch.object(package, "build_decoder", side_effect=decoder), \
-                patch.object(build_zip, "build", side_effect=ValueError("bad spatializer")) as build:
+                patch.object(package, "decoder_entries", side_effect=lambda *args: decoder_files()), \
+                patch.object(build_zip, "studio_entries", side_effect=ValueError("bad spatializer")) as build:
             with self.assertRaisesRegex(ValueError, "bad spatializer"):
                 self.build()
             self.assertFalse(self.output.exists())
             extract.reset_mock()
             build.side_effect = studio
+            (self.root / "combined").symlink_to(package.HERE / "combined")
             self.build()
             extract.assert_called_once()
             self.assertTrue(extract.call_args.kwargs["include_decoder"])
-            self.assertEqual(sorted(p.name for p in self.output.iterdir()), [builder.DECODER, builder.STUDIO])
+            self.assertEqual(list(self.output.iterdir()), [self.output / builder.MODULE])
+            with ZipFile(self.output / builder.MODULE) as module:
+                self.assertIn(b"id=atmos_studio_eq\n", module.read("module.prop"))
+                self.assertEqual(module.read("skip_mount"), b"")
+                self.assertEqual(module.read(package.PREFIX + "bin/mediaswcodec"), b"service")
+                self.assertEqual(module.read(build_zip.LIB), b"effect")
+                self.assertFalse(any(name.endswith(".zip") for name in module.namelist()))
+                for hook in ("action.sh", "boot-completed.sh", "post-fs-data.sh", "post-mount.sh"):
+                    self.assertTrue(module.getinfo(hook).external_attr >> 16 & 0o111)
+
+    def test_reject_unexpected_collision(self):
+        studio = studio_files()
+        studio["probe.jar"] = b"conflict"
+        with self.assertRaisesRegex(ValueError, "collision"):
+            builder.combine(decoder_files(), studio, package.HERE)
 
     def test_public_kit_allowlist(self):
         # Substitute only the project-built inputs, keeping the real kit file list.
-        manifest = package.HERE.parent / "evidence/oppo-live/files.sha256"
+        manifest = package.HERE / "files.sha256"
         pins = {Path(name).name: digest for digest, name in
                 (line.split() for line in manifest.read_text().splitlines())}
         for name in ("mediaswcodec", "libdmshal.so", "probe.jar", "libswspatializeraidl.so", "donor.zip"):
@@ -84,6 +107,7 @@ class CombinedBuilder(unittest.TestCase):
             make_kit.make(self.root, self.root / "kit.zip")
         with ZipFile(self.root / "kit.zip") as kit:
             names = set(kit.namelist())
+            self.assertTrue({"combined/" + name for name in builder.COMBINED} <= names)
             self.assertEqual({n for n in names if n.endswith(".so")},
                              {"libdmshal.so", build_zip.LIB, build_zip.LFE_LIB})
             self.assertFalse(any(n.endswith((".zip", ".xml", ".img", ".p12")) for n in names))

@@ -2,6 +2,23 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Combined module 0.27
+
+On 2026-12-23, the OPPO Find X9 Ultra running CPH2841_17.0.1.200(EX01) and software codec APEX 372042380 switched from separate modules to the combined decoder 1.2, Studio EQ 0.26 and bt13 spatializer. The boot ID was unchanged. This was a manual hot-swap with temporary root. It did not exercise a fresh KernelSU install or the boot hooks.
+
+The first read-only remount failed and the rollback restored both old components. On retry, KernelSU BusyBox remounted the new service read-only. The six unchanged decoder files kept their existing mounts. The running service matched the [new service hash](../../module/files.sha256). The decoder reported `ready`, Studio reported `spatial-active`, and the spatializer verified against its manifest. A second **Action** left the codec, media, audio server and audio HAL process IDs unchanged.
+
+| Phone check | Observed result |
+| --- | --- |
+| AAC-LC control | 385,024 PCM bytes, end of stream |
+| Dolby Digital Plus JOC | 100 access units, 600,572 PCM bytes, end of stream |
+| Stereo at 48 kHz | 62 band edits, 5/10/31-band modes and Dolby Mobile passed. Block counts advanced from 0 to 12 to 104. |
+| 7.1.4 at 48 kHz | 372 band edits and 5/10/31-band modes passed with mask `0x2d63f`. Block counts advanced from 0 to 24 to 88. |
+
+Both [public probe](../../public_probe/README.md) PCM hashes matched the [earlier clear reference](../../evidence/oppo-live/short-clear/public.jsonl). Direct encoded playback was unavailable on this route. The decoder tests ran in memory.
+
+The EQ tests used the lab caller’s own silent sessions on the speaker route. At media volume zero the effect attached but its block counter stayed at zero. Both tests passed one step above zero. Volume was restored to zero and both test apps were removed. These checks did not measure audible output, exercise Apple Music playback or test the final versioned 1.4.0 APK on the phone.
+
 ## Studio 0.26
 
 An isolated phone test opened bt12 and bt13 in a private process with the

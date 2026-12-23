@@ -28,7 +28,11 @@ class Packager(unittest.TestCase):
 
     def test_pins(self):
         root = Path(__file__).resolve().parents[1] / "evidence"
-        pins = (root / "oppo-live/files.sha256").read_bytes().splitlines(True)
+        pins = (package.HERE / "files.sha256").read_bytes().splitlines(True)
+        # The service changed. All donor, adapter and XML pins remain identical.
+        original = (root / "oppo-live/files.sha256").read_bytes().splitlines(True)
+        self.assertEqual(pins[1:], original[1:])
+        self.assertIn("TRIAL=" + pins[0][:64].decode(), (package.HERE / "hooks/common.sh").read_text())
         digest = hashlib.sha256(b"".join(sorted(pins))).hexdigest()
         self.assertIn(digest, (package.HERE / "hooks/common.sh").read_text())
         for name, value in package.rom.LIBRARY_PINS.items():

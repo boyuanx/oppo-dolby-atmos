@@ -116,6 +116,13 @@ class Trial(unittest.TestCase):
         self.assertTrue((self.root / "data/adb/atmos-spatializer-trial.before").is_file())
         self.assertFalse((self.root / "data/local").exists())
 
+    def test_coloros_major(self):
+        self.phone.prop("ro.build.display.id", "CPH2841_16.1.0.100(EX01)")
+        self.assertNotEqual(self.run_script("module-activate")[0], 0)
+        self.assertFalse(self.overlay.exists())
+        self.phone.prop("ro.build.display.id", "CPH2841_17.1.0.100(EX01)")
+        self.assertEqual(self.run_script("module-activate"), (0, ["running"]))
+
     def test_updated_module_reports_the_old_overlay(self):
         self.run_script("module-activate")
         self.install("second")
