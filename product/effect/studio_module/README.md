@@ -1,21 +1,21 @@
 # Studio boot installation
 
 This optional KernelSU module is specific to CPH2841_17.0.1.200(EX01).
-The base package installs the Studio 0.25 EQ effect. The combined package
+The base package installs the Studio 0.26 EQ effect. The combined package
 adds the tested system spatializer and its recovery monitor. Both use the
 same module ID and work alongside the separate Atmos decoder module. Use
 the [matching Studio companion](../../../companion/README.md) for profile controls.
 
 ## Build
 
-For the released bt12 package, use the [one-command builder](../../../module/README.md). The steps below are for developers building a separate package from local artifacts.
+For the released bt13 package, use the [one-command builder](../../../module/README.md). The steps below are for developers building a separate package from local artifacts.
 
 Run the following command from the repository root with the verified local
 Studio kit. The builder refuses to overwrite an existing ZIP.
 
 ```sh
 python3 -B product/effect/studio_module/build_zip.py \
-  build/AtmosEQ-0.25-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
+  build/AtmosEQ-0.26-CPH2841/libatmoseqlab.so build/Studio-EQ.zip
 ```
 
 For the combined lab package append `--spatial "$SRC"` and choose a fresh
@@ -84,8 +84,8 @@ without the upstream TxDolby insert or a physical output.
 
 ## Installation and status
 
-**Update Studio before activating a new adapter.** Pair the bt12 build of
-the APK with the bt12 ZIP. The 1.1.0 release uses bt11 for both. The new app also recognizes bt10 for native
+**Update Studio before activating a new adapter.** Pair Studio 1.3.0
+with the bt13 ZIP. The app still supports bt12. The 1.1.0 release uses bt11 for both. The new app also recognizes bt10 for native
 Atmos Live EQ and bt7 through bt9 for channel meters. Older apps that do
 not recognize the new digest disable explicit headphone routing hints.
 

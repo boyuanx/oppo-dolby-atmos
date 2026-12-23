@@ -22,7 +22,7 @@ def build(source, xml, output, root=package.HERE):
         raise ValueError("Install patchelf 0.19.3 to prepare the spatializer")
     eq, adapter = root / build_zip.LIB, root / build_zip.LFE_LIB
     if package.sha(eq.read_bytes()) != build_zip.PIN or package.sha(adapter.read_bytes()) != build_zip.LFE_PIN:
-        raise ValueError("Expected the Studio 0.25 EQ and bt13 adapter from the release kit")
+        raise ValueError("Expected the Studio 0.26 EQ and bt13 adapter from the release kit")
     output.parent.mkdir(parents=True, exist_ok=True)
     # Publish the pair only after both packagers finish their own ZIP verification.
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:

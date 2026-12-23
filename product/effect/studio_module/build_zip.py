@@ -1,4 +1,4 @@
-"""Build the local KernelSU ZIP from the pinned Atmos EQ Studio 0.25 library."""
+"""Build the local KernelSU ZIP from the pinned Atmos EQ Studio 0.26 library."""
 import argparse
 from pathlib import Path
 import sys
@@ -43,7 +43,7 @@ def build(library, output, spatial=None, speaker_dap=None, keep_virtualizer=Fals
         raise ValueError("--keep-virtualizer requires --speaker-dap")
     data = library.read_bytes()
     if sha(data) != PIN:
-        raise ValueError("Supply the pinned Atmos EQ Studio 0.25 arm64 library")
+        raise ValueError("Supply the pinned Atmos EQ Studio 0.26 arm64 library")
     entries = {name: (HERE / name).read_bytes() for name in FILES}
     entries.update({LIB: data, "skip_mount": b"", "trial.sh": (HERE.parent / "trial.sh").read_bytes()})
     if spatial is not None:

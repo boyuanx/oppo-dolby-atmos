@@ -20,7 +20,7 @@ Play Dolby Atmos tracks in Apple Music on your rooted OPPO Find X9 Ultra. Use th
   <sub><strong>Dolby Mobile</strong> &nbsp;·&nbsp; <strong>Native Atmos (7.1.4)</strong> &nbsp;·&nbsp; <strong>Settings</strong></sub>
 </p>
 
-[Studio 1.2.1 changelog](CHANGELOG.md)
+[Studio 1.3.0 changelog](CHANGELOG.md)
 
 Emulator previews use simulated playback, sample meter levels and replayed Dolby EQ readings.
 
@@ -29,7 +29,7 @@ Emulator previews use simulated playback, sample meter levels and replayed Dolby
 Studio switches presets as you listen. When an Atmos song ends and a stereo track comes on, your stereo EQ kicks back in. You can also give your headphones a little more bass without changing how the phone speaker sounds.
 
 - **Stereo** — Choose Off, Dolby Mobile or Dolby Atmos on headphones. Dolby Mobile and the 5.1.2 upmixer share your Intelligent EQ setting.
-- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt12 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
+- **Dolby Atmos** — Tune individual channels or turn on Intelligent EQ. With the bt12 or bt13 adapter, you can watch all 12 meters and see Dolby’s adjustments on the live EQ graph.
 - **EQ and presets** — Choose 5, 10 or 31 bands. Studio adjusts headroom automatically. Save your presets or share them as JSON.
 
 The 12 meters show the 7.1.4 mix going **into** Android’s spatializer. The [recorded Apple Music session](evidence/oppo-live/apple-music/live.log) had stereo output.
@@ -52,9 +52,9 @@ The built-in speaker, Bluetooth A2DP and a USB-C headset have been [tested on th
 
 ## Get started
 
-Already running Studio 1.2.0 with bt12? Install just the [signed APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.2.1/Studio-1.2.1.apk).
+Already running Studio with bt12? Install the [signed APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/download/v1.3.0/Studio-1.3.0.apk) first, then [upgrade the Studio module](module/README.md#upgrading-studio) to bt13.
 
-1. Download the [signed Studio 1.2.1 APK](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.1) and the [offline builder from 1.2.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
+1. Download the signed Studio APK and the offline builder from the [1.3.0 release](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.3.0). Install the APK, grant Studio KernelSU access and [set up background activity](companion/README.md#battery-settings).
 2. [Follow the installation guide](module/README.md) to save your stock codec XML. Extract the builder on macOS or Linux and run the following command with the Xiaomi.eu NEZHA OS3.0.312.0.WPACNXM ROM.
 
 ```sh

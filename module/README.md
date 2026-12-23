@@ -1,6 +1,6 @@
 # Build both OPPO Find X9 Ultra modules
 
-Use the **AtmosBuilder-CPH2841-1.2.0.zip** asset from the [Studio 1.2.0 release](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.0). Extract it on your computer. The builder runs offline. Only the two ZIPs it creates belong in KernelSU.
+Use the **AtmosBuilder-CPH2841-1.3.0.zip** asset from the [Studio 1.3.0 release](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.3.0). Extract it on your computer. The builder runs offline. Only the two ZIPs it creates belong in KernelSU.
 
 ## Check compatibility
 
@@ -33,7 +33,7 @@ python3 build_modules.py /path/to/rom.zip stock.xml modules
 | Generated file | Purpose | KernelSU status when ready |
 | --- | --- | --- |
 | `modules/Atmos-Decoder-CPH2841.zip` | Apple Music Dolby Atmos decoding | `ready` |
-| `modules/Studio-bt12-CPH2841.zip` | Studio 0.25 EQ, spatializer, stereo upmix, meters and Intelligent EQ | `spatial-active` |
+| `modules/Studio-bt13-CPH2841.zip` | Studio 0.26 EQ, spatializer, stereo upmix, meters and Intelligent EQ | `spatial-active` |
 
 The builder verifies both partitions before reading their contents, checks the extracted libraries and tuning, prepares the local compatibility changes and verifies both ZIPs before publishing the directory. The generated ZIPs contain donor files. **Keep both private.**
 
@@ -43,11 +43,11 @@ If the XML fails verification, check that it came from the versioned APEX above.
 
 ## Activate
 
-1. Install [Studio 1.2.1](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.2.1) before activating bt12. Open Studio and grant KernelSU access. Release-signed 1.x users can update in place. For a differently signed debug build, export your presets before switching signatures.
+1. Install [Studio 1.3.0](https://github.com/boyuanx/oppo-dolby-atmos/releases/tag/v1.3.0) before activating bt13. Open Studio and grant KernelSU access. Release-signed 1.x users can update in place. For a differently signed debug build, export your presets before switching signatures.
    In phone settings, find **Studio** under **Battery optimization** and choose **Don’t optimize** or **Allow background usage → Unrestricted**. On ColorOS, also open **Studio → App info → Battery usage** and turn on **Allow background activity** so effects can recover with the screen off.
 2. Configure Magic Mount RS with only `apex` added to the default KernelSU partitions list. Check for conflicting system/apex overlays. The decoder checks the exact MMRS configuration including whitespace. The tested SHA-256 is `7190add45c08a9cf83be46bf04ade88a8ba28901e01fef06b04080b524e8fb97` (stock KernelSU config with `partitions = ["apex"]`).
-3. For an existing active Studio module, first follow **Upgrading Studio** below. Install the **decoder** ZIP in KernelSU. Existing users with the working 1.x decoder can keep it. Install the **Studio** ZIP for bt12. Pause playback, calls and recording before activation because audio services restart.
-4. For a fresh temporary-root installation, restore temporary root and use the KernelSU soft reboot workflow. Allow boot to complete. See the [Studio module guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.2.0/product/effect/studio_module/README.md#installation-and-status).
+3. For an existing active Studio module, first follow **Upgrading Studio** below. Install the **decoder** ZIP in KernelSU. Existing users with the working 1.x decoder can keep it. Install the **Studio** ZIP for bt13. Pause playback, calls and recording before activation because audio services restart.
+4. For a fresh temporary-root installation, restore temporary root and use the KernelSU soft reboot workflow. Allow boot to complete. See the [Studio module guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.3.0/product/effect/studio_module/README.md#installation-and-status).
 5. Check each module's status. Use **Action** on the affected module while audio is idle to retry.
 
 ```sh
@@ -76,8 +76,8 @@ adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/spatial.sh rollback"'
 adb shell 'su -c "sh /data/adb/modules/atmos_studio_eq/trial.sh rollback"'
 ```
 
-Wait for `stock-restored` after each active layer. Stop if a check fails. Let the old monitor exit, which can take a minute. Install the new Studio ZIP in KernelSU. On temporary-root phones with an in-place update, verify that the active module directory contains version 0.25, then use **Action** while idle. If KernelSU only staged the update, follow its activation workflow before using **Action**. Confirm `spatial-active` and turn Studio back on. If Action reports `stale-overlay`, the old spatializer is still mounted. Run the first command above, then use Action again.
+Wait for `stock-restored` after each active layer. Stop if a check fails. Let the old monitor exit, which can take a minute. Install the new Studio ZIP in KernelSU. On temporary-root phones with an in-place update, verify that the active module directory contains version 0.26, then use **Action** while idle. If KernelSU only staged the update, follow its activation workflow before using **Action**. Confirm `spatial-active` and turn Studio back on. If Action reports `stale-overlay`, the old spatializer is still mounted. Run the first command above, then use Action again.
 
 ## Recovery
 
-Turn off Studio and disable the affected modules in KernelSU. Restore the previous MMRS partition settings if disabling the decoder. Fully reboot when safe to clear temporary mounts. Confirm ordinary playback before removing disabled modules. See the [decoder recovery guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.2.0/evidence/oppo-live/README.md#state-and-recovery) and [Studio status guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.2.0/product/effect/studio_module/README.md#installation-and-status).
+Turn off Studio and disable the affected modules in KernelSU. Restore the previous MMRS partition settings if disabling the decoder. Fully reboot when safe to clear temporary mounts. Confirm ordinary playback before removing disabled modules. See the [decoder recovery guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.3.0/evidence/oppo-live/README.md#state-and-recovery) and [Studio status guide](https://github.com/boyuanx/oppo-dolby-atmos/blob/v1.3.0/product/effect/studio_module/README.md#installation-and-status).

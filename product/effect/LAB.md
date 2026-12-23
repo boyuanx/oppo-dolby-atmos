@@ -2,6 +2,25 @@
 
 The [Oppo trial](README.md) uses the AIDL V3 build. The legacy build is emulator-only. They share a filename and have different HAL interfaces. Keep the output directories separate.
 
+## Studio 0.26
+
+An isolated phone test opened bt12 and bt13 in a private process with the
+real renderer and no playback. It sent 10 ms blocks while selecting each
+stereo effect.
+
+| Check | bt12 | bt13 |
+| --- | ---: | ---: |
+| Longest selection call | 182 ms | 1.8 ms |
+| Blocks over 10 ms while selecting | 54 | 0 |
+| Block after an invalid sample | no reply, client timed out at 1 s | processed |
+
+These runs used ordinary shell priority. At audio priority bt13 had no block
+over 10 ms, including rapid switching. bt12 was not timed at that priority.
+
+With bt13 active, Apple Music stereo and a generated 7.1.4 stream played
+through the system spatializer on the muted speaker. The 10-second 7.1.4
+stream had no underruns. The owner then checked playback by ear.
+
 ## Studio 0.25
 
 On the OPPO, bt12 runs IEQ before Dolby Mobile. The isolated adapter test

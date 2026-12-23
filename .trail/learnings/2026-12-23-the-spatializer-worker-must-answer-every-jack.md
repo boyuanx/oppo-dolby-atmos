@@ -23,7 +23,8 @@ touches:
 - Treating every bypass error as an unreadable dump: Studio and the OPPO effect then processed together without end. Only a tail that is still draining may be tolerated.
 
 ## Watch out
-- Verified only with host mocks on 2026-12-22. The vendor library has not been tested on a phone with creation overlapping live processing.
+- Verified on a phone on 2026-12-22, including second renderer creation during paced processing and headphone playback checked by ear.
+- Rebuilding the EQ library also changes the effects folder digest (`protree` in `product/effect/trial.sh`). A stale value makes activation restore stock audio.
 - Install the matching app before the bt13 module. Older apps do not recognize the new adapter digest.
 
 In the code: product/effect/spatial/port_loop.h, renderer_fallback.h, renderer_worker.h, speaker_lfe.cpp, companion/RootEngine.java, companion/StereoBypass.java

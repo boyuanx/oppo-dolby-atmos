@@ -1,4 +1,4 @@
-# Studio 1.2.1
+# Studio 1.3.0
 
 Android 13+ panel for the rooted Oppo port. Build with JDK 17, Android SDK 36 and Build Tools 36.0.0.
 See [DESIGN.md](DESIGN.md) for Studio UI typography, color, and layout guidelines.
@@ -14,8 +14,8 @@ Studio starts the monitor after Android sends `BOOT_COMPLETED`, or
 `MY_PACKAGE_REPLACED` following an app update, if either output has
 processing enabled. Turning both outputs off stops automatic
 startup. With one output off, the monitor stays available to detect a route
-change. Boot behavior with separate settings and startup after an update
-have not been tested.
+change. Startup after an update worked on the phone. Boot behavior with
+separate settings has not been tested.
 
 If the root helper connects but its first exchange fails, Studio restarts it
 after one and three seconds, then shows the EQ as unavailable and tries again

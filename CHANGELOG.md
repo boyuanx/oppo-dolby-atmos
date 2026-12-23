@@ -2,9 +2,7 @@
 
 This changelog starts with Studio 1.0.0. Earlier development and device tests are recorded in [PROGRESS.md](PROGRESS.md).
 
-## Unreleased
-
-Not yet tested on a phone. Install the new app before the bt13 module.
+## 1.3.0 (2026-12-22)
 
 - Fixed a possible audio hang after an invalid sample or a stalled spatializer. Studio now folds the 7.1.4 signal to stereo and keeps playing.
 - EQ changes are heard while you drag. Selecting stereo upmix or Intelligent EQ no longer waits for the second renderer to load.
@@ -14,6 +12,7 @@ Not yet tested on a phone. Install the new app before the bt13 module.
 - Studio checks playback less often while nothing changes. Headroom stays correct while 7.1.4 playback is paused.
 - Added 0.1 dB steps for screen readers, on the slider and the graph.
 - Module activation recovers from an interrupted attempt, reports `stale-overlay` after an update without rollback, and shows `reboot-required` when rollback fails.
+- Install the signed app (version code 73) before activating Studio module 0.26 with bt13. The app still supports bt12. Keep your working decoder and follow the [upgrade instructions](module/README.md#upgrading-studio).
 
 ## 1.2.1 (2026-12-22)
 
